@@ -97,7 +97,7 @@ publish:
   releaseType: release
 
 win:
-  icon: build/installer-resources/icon.ico
+  icon: public/icons/icon.ico
   artifactName: "${productName}-Setup-${version}-${arch}.${ext}"
   target:
     - target: nsis
@@ -114,11 +114,10 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: WealthRio
-  installerIcon: build/installer-resources/icon.ico
-  uninstallerIcon: build/installer-resources/icon.ico
-  installerHeaderIcon: build/installer-resources/icon.ico
+  installerIcon: public/icons/icon.ico
+  uninstallerIcon: public/icons/icon.ico
+  installerHeaderIcon: public/icons/icon.ico
   deleteAppDataOnUninstall: false
-  include: build/installer-resources/installer.nsh
 
 portable:
   artifactName: "${productName}-Portable-${version}-${arch}.${ext}"

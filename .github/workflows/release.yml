@@ -69,9 +69,6 @@ jobs:
           - platform: windows
             os: windows-latest
             build_cmd: npx electron-builder --win --x64
-          - platform: linux
-            os: ubuntu-latest
-            build_cmd: npx electron-builder --linux --x64
 
     runs-on: ${{ matrix.os }}
     steps:
@@ -111,10 +108,7 @@ jobs:
           name: wealthrio-desktop-${{ matrix.platform }}
           path: |
             release/*.exe
-            release/*.zip
-            release/*.AppImage
-            release/*.deb
             release/*.blockmap
-            release/latest*.yml
+            release/latest.yml
           if-no-files-found: warn
           retention-days: 14

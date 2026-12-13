@@ -103,9 +103,9 @@ WealthRio runs natively as a cross-platform Desktop Application (Windows, macOS,
 
 ### Creating a GitHub Release & Triggering Auto-Update
 
-Auto-updates are delivered **only** when a semantic version release is published to GitHub Releases with update metadata (`latest.yml`, `latest-mac.yml`, `latest-linux.yml`) — a normal `git push` does **not** publish a desktop update.
+Windows auto-updates are delivered **only** when a semantic version release is published to GitHub Releases with Windows update metadata (`latest.yml`) — a normal `git push` does **not** publish a desktop update.
 
-1. Bump the version in `package.json` (e.g. `1.0.0` -> `1.0.1` for PATCH, `1.1.0` for MINOR, `2.0.0` for MAJOR):
+1. Bump the version in `package.json` and synchronize `package-lock.json` (e.g. `1.0.0` -> `1.0.1` for PATCH, `1.1.0` for MINOR, `2.0.0` for MAJOR):
    ```bash
    npm version patch --no-git-tag-version
    ```
@@ -120,7 +120,7 @@ Auto-updates are delivered **only** when a semantic version release is published
    git tag v1.0.1
    git push origin v1.0.1
    ```
-4. GitHub Actions (`.github/workflows/release.yml`) automatically verifies TypeScript/Vite/server builds, compiles Windows/macOS/Linux installers + `latest*.yml` metadata, and publishes the GitHub Release using `secrets.GITHUB_TOKEN`.
+4. GitHub Actions (`.github/workflows/release.yml`) automatically verifies TypeScript/Vite/server builds, packages Windows x64 NSIS and portable installers + `latest.yml` metadata, and publishes the GitHub Release using `secrets.GITHUB_TOKEN`.
 5. Existing desktop users open **Help → Check for Updates** (or click the **Update Center** button in the top bar / Settings), review the changelog, click **Download Update**, monitor real-time progress, and click **Restart and Install**.
 
 > **Note on Existing Architecture Notes**: Pre-existing repository files [`docs/ARCHITECTURE_AND_FORMULAS.md`](./docs/ARCHITECTURE_AND_FORMULAS.md) and [`docs/INVESTOS_EXPANSION_AUDIT_AND_PLAN.md`](./docs/INVESTOS_EXPANSION_AUDIT_AND_PLAN.md) remain preserved alongside this complete Phase 1–8 documentation suite. Where historical notes differ (such as schema table count: the current schema defines **72** `pgTable` tables rather than 57), this suite reflects the live audited codebase.
