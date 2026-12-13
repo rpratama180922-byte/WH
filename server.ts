@@ -1,0 +1,498 @@
+import 'dotenv/config';
+import express from 'express';
+import http from 'node:http';
+import path from 'node:path';
+import fs from 'node:fs';
+import zlib from 'node:zlib';
+
+const COMPRESSIBLE_CT_RE = /^(text\/|application\/(json|javascript|xml|xhtml\+xml)|image\/svg\+xml)/i;
+
+function compressionMiddleware(): express.RequestHandler {
+  return (req, res, next) => {
+    const accept = String(req.headers['accept-encoding'] || '');
+    const useBr = accept.includes('br');
+    const useGzip = !useBr && accept.includes('gzip');
+    if ((!useBr && !useGzip) || req.method === 'HEAD') return next();
+
+    const origSend = res.send.bind(res);
+    const origJson = res.json.bind(res);
+
+    const sendCompressed = (rawBuf: Buffer, contentType?: string) => {
+      if (res.headersSent || rawBuf.length < 1024) {
+        if (contentType && !res.getHeader('Content-Type')) {
+          res.setHeader('Content-Type', contentType);
+        }
+        return origSend(rawBuf);
+      }
+      const ct = String(res.getHeader('Content-Type') || contentType || '');
+      if (ct && !COMPRESSIBLE_CT_RE.test(ct)) {
+        return origSend(rawBuf);
+      }
+      const finish = (err: Error | null, compressed: Buffer) => {
+        if (err || res.headersSent) {
+          if (!res.headersSent) origSend(rawBuf);
+          return;
+        }
+        res.setHeader('Content-Encoding', useBr ? 'br' : 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.removeHeader('Content-Length');
+        if (contentType && !res.getHeader('Content-Type')) {
+          res.setHeader('Content-Type', contentType);
+        }
+        origSend(compressed);
+      };
+      if (useBr) {
+        zlib.brotliCompress(
+          rawBuf,
+          { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } },
+          finish
+        );
+      } else {
+        zlib.gzip(rawBuf, { level: 5 }, finish);
+      }
+      return res;
+    };
+
+    res.json = ((body: unknown) => {
+      const jsonStr = typeof body === 'string' ? body : JSON.stringify(body);
+      return sendCompressed(Buffer.from(jsonStr, 'utf-8'), 'application/json; charset=utf-8');
+    }) as typeof res.json;
+
+    res.send = ((body?: unknown) => {
+      if (typeof body === 'string') {
+        return sendCompressed(Buffer.from(body, 'utf-8'));
+      }
+      if (Buffer.isBuffer(body)) {
+        return sendCompressed(body);
+      }
+      return origSend(body);
+    }) as typeof res.send;
+
+    return next();
+  };
+}
+
+type LogLevel = 'INFO' | 'WARN' | 'ERROR' | 'DEBUG';
+
+function logStructured(level: LogLevel, event: string, meta?: Record<string, unknown>) {
+  if (level === 'DEBUG' && process.env.NODE_ENV === 'production') return;
+  const entry = {
+    ts: new Date().toISOString(),
+    level,
+    event,
+    ...(meta ?? {}),
+  };
+  const line = JSON.stringify(entry);
+  if (level === 'ERROR') console.error(line);
+  else if (level === 'WARN') console.warn(line);
+  else console.log(line);
+}
+
+function buildErrorEnvelope(code: string, message: string, details: unknown = null) {
+  return {
+    success: false,
+    error: code,
+    message,
+    errorDetail: {
+      code,
+      message,
+      details: process.env.NODE_ENV === 'production' ? null : details,
+    },
+  };
+}
+
+function isOriginAllowed(origin: string | undefined, hostHeader: string | undefined): boolean {
+  if (!origin) return true;
+  if (hostHeader) {
+    try {
+      const originHost = new URL(origin).host.toLowerCase();
+      if (originHost === hostHeader.toLowerCase()) return true;
+    } catch {
+      return false;
+    }
+  }
+  const allowList = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (allowList.includes(origin)) return true;
+  return false;
+}
+
+async function startServer() {
+  const app = express();
+  const httpServer = http.createServer(app);
+  const isProd = process.env.NODE_ENV === 'production';
+  const parseValidPort = (raw?: string): number => {
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= 1024 && n <= 65535 ? n : 0;
+  };
+  const envPort = parseValidPort(process.env.PORT);
+  const nginxPort = parseValidPort(process.env.NGINX_PORT);
+  const defaultAppPort = parseValidPort(process.env.DEFAULT_APP_PORT) || 3000;
+  const appPort = parseValidPort(process.env.APP_PORT);
+  const PORT =
+    appPort ||
+    (!isProd || (nginxPort > 0 && envPort === nginxPort)
+      ? defaultAppPort
+      : envPort || defaultAppPort);
+
+  app.set('trust proxy', 1);
+  app.use(compressionMiddleware());
+  app.use(express.json({ limit: '15mb' }));
+  app.use('/api', (err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (err instanceof SyntaxError && 'body' in (err as object)) {
+      return res.status(400).json(buildErrorEnvelope('INVALID_JSON', 'Payload JSON tidak valid.'));
+    }
+    return next(err);
+  });
+
+  app.use('/api', (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    res.setHeader('Vary', 'Origin, X-Workspace-User, Authorization');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+
+    const origin = req.headers.origin;
+    const forwardedHost = (req.headers['x-forwarded-host'] as string | undefined) || req.headers.host;
+    if (origin && isOriginAllowed(origin, forwardedHost)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Content-Type, Authorization, X-Workspace-User, X-Workspace-Name, X-Requested-With'
+      );
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    } else if (origin) {
+      logStructured('WARN', 'cors_origin_blocked', { origin, path: req.path });
+      if (req.method === 'OPTIONS') {
+        return res.status(403).json(buildErrorEnvelope('CORS_FORBIDDEN', 'Origin tidak diizinkan.'));
+      }
+    }
+
+    if (req.method === 'OPTIONS') {
+      return res.status(204).end();
+    }
+
+    const startMs = performance.now();
+    res.on('finish', () => {
+      const durationMs = Math.round(performance.now() - startMs);
+      if (req.path === '/ping' && res.statusCode < 400) return;
+      const lvl: LogLevel = res.statusCode >= 500 ? 'ERROR' : res.statusCode >= 400 ? 'WARN' : 'DEBUG';
+      logStructured(lvl, 'api_request', {
+        method: req.method,
+        path: req.path,
+        status: res.statusCode,
+        durationMs,
+      });
+    });
+
+    next();
+  });
+
+  app.get('/api/ping', (_req, res) => {
+    res.json({ ok: true, ts: new Date().toISOString() });
+  });
+
+  const apiRouter = express.Router();
+
+  const backendReadyPromise = (async () => {
+    const [
+      { resolveDatabaseBackend, getDatabaseRuntimeStatus },
+      { rateLimit },
+      { healthRouter },
+      { marketRouter, warmMarketResponseCache },
+      { portfolioRouter },
+      { simulationRouter },
+      { quantRouter, warmDailyBriefCache },
+      { quantV1Router },
+      { intelligenceRouter },
+      { smartMoneyRouter },
+      { physicsRouter },
+      { qlibRouter },
+      { algoTradingRouter },
+      { econophysicsRouter },
+      { auditRouter },
+      { systemAtlasRouter },
+      { architectureRouter },
+      { dataIntelligenceRouter },
+      { researchWorkbenchRouter },
+      { phase2Router, experimentsRouter },
+      { phase3Router },
+      { securityRouter },
+      { unifiedCoreRouter },
+      { ensureLivePricesFresh },
+      { marketAutoRefreshScheduler },
+      { registerNotificationSocketServer },
+      { checkPythonQuantHealth },
+    ] = await Promise.all([
+      import('./src/db/index.ts'),
+      import('./src/middleware/auth.ts'),
+      import('./src/server/routes/health.ts'),
+      import('./src/server/routes/market.ts'),
+      import('./src/server/routes/portfolio.ts'),
+      import('./src/server/routes/simulation.ts'),
+      import('./src/server/routes/quant.ts'),
+      import('./src/server/routes/quantV1.ts'),
+      import('./src/server/routes/intelligence.ts'),
+      import('./src/server/routes/smartMoney.ts'),
+      import('./src/server/routes/physics.ts'),
+      import('./src/server/routes/qlib.ts'),
+      import('./src/server/routes/algoTrading.ts'),
+      import('./src/server/routes/econophysics.ts'),
+      import('./src/server/routes/audit.ts'),
+      import('./src/server/routes/systemAtlas.ts'),
+      import('./src/server/routes/architecture.ts'),
+      import('./src/server/routes/dataIntelligence.ts'),
+      import('./src/server/routes/researchWorkbench.ts'),
+      import('./src/server/routes/phase2.ts'),
+      import('./src/server/routes/phase3.ts'),
+      import('./src/server/routes/security.ts'),
+      import('./src/server/routes/unifiedCore.ts'),
+      import('./src/services/marketData/syncService.ts'),
+      import('./src/services/marketData/autoRefreshScheduler.ts'),
+      import('./src/server/services/portfolioAlertEngine.ts'),
+      import('./src/server/services/pythonQuantRunner.ts'),
+    ]);
+
+    await resolveDatabaseBackend();
+    const [dbStat, pyStat] = await Promise.all([getDatabaseRuntimeStatus(), checkPythonQuantHealth()]);
+    logStructured('INFO', 'backend_initialized', {
+      env: process.env.NODE_ENV || 'development',
+      dbMode: dbStat.mode,
+      pythonAvailable: pyStat.available,
+      pythonModulesOk: pyStat.modulesAvailable,
+      aiActive: true,
+    });
+
+    apiRouter.use('/', healthRouter);
+    apiRouter.use('/security', securityRouter);
+    apiRouter.use('/', rateLimit(360, 60_000));
+    apiRouter.use('/v1/core', unifiedCoreRouter);
+    apiRouter.use('/v1/intelligence', intelligenceRouter);
+    apiRouter.use('/v1/data-center', dataIntelligenceRouter);
+    apiRouter.use('/v1/research-workbench', researchWorkbenchRouter);
+    apiRouter.use('/v1/phase2', phase2Router);
+    apiRouter.use('/v1/experiments', experimentsRouter);
+    apiRouter.use('/v1', quantV1Router);
+    apiRouter.use('/smart-money', smartMoneyRouter);
+    apiRouter.use('/physics', physicsRouter);
+    apiRouter.use('/qlib', qlibRouter);
+    apiRouter.use('/algo-trading', algoTradingRouter);
+    apiRouter.use('/econophysics', econophysicsRouter);
+    apiRouter.use('/audit', auditRouter);
+    apiRouter.use('/system-atlas', systemAtlasRouter);
+    apiRouter.use('/architecture', architectureRouter);
+    apiRouter.use('/market', marketRouter);
+    apiRouter.use('/', portfolioRouter);
+    apiRouter.use('/', simulationRouter);
+    apiRouter.use('/', quantRouter);
+    apiRouter.use('/', phase3Router);
+
+    // Structured JSON 404 for unknown API routes
+    apiRouter.use((_req, res) => {
+      res.status(404).json(buildErrorEnvelope('NOT_FOUND', 'Endpoint API tidak ditemukan.'));
+    });
+
+    // Ensure unexpected Express errors on /api/* always return JSON instead of default HTML
+    apiRouter.use((err: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+      logStructured('ERROR', 'unhandled_api_error', {
+        method: req.method,
+        path: req.path,
+        message: err instanceof Error ? err.message : String(err),
+      });
+      if (res.headersSent) return;
+      res
+        .status(500)
+        .json(
+          buildErrorEnvelope(
+            'INTERNAL_ERROR',
+            isProd
+              ? 'Terjadi kesalahan internal server.'
+              : err instanceof Error
+                ? err.message
+                : 'Terjadi kesalahan internal server.',
+            err instanceof Error ? err.stack : null
+          )
+        );
+    });
+
+    registerNotificationSocketServer(httpServer);
+
+    const refreshIntervalMin = Number(process.env.MARKET_AUTO_REFRESH_MINUTES || 15);
+    marketAutoRefreshScheduler.start(refreshIntervalMin);
+
+    ensureLivePricesFresh()
+      .then(() => Promise.all([warmMarketResponseCache(), warmDailyBriefCache()]))
+      .catch((err) => {
+        logStructured('WARN', 'initial_market_warmup_failed', {
+          message: err instanceof Error ? err.message : String(err),
+        });
+      });
+  })();
+
+  backendReadyPromise.catch((err) => {
+    logStructured('ERROR', 'backend_init_failed', {
+      message: err instanceof Error ? err.message : String(err),
+    });
+  });
+
+  app.use('/api', async (req, res, next) => {
+    try {
+      await backendReadyPromise;
+      return apiRouter(req, res, next);
+    } catch (err) {
+      if (res.headersSent) return;
+      return res
+        .status(500)
+        .json(
+          buildErrorEnvelope(
+            'INITIALIZATION_ERROR',
+            isProd
+              ? 'Backend gagal melakukan inisialisasi.'
+              : err instanceof Error
+                ? err.message
+                : 'Backend gagal melakukan inisialisasi.'
+          )
+        );
+    }
+  });
+
+  app.use('/api', (err: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    logStructured('ERROR', 'api_boundary_error', {
+      method: req.method,
+      path: req.path,
+      message: err instanceof Error ? err.message : String(err),
+    });
+    if (res.headersSent) return;
+    res
+      .status(500)
+      .json(
+        buildErrorEnvelope(
+          'INTERNAL_ERROR',
+          isProd
+            ? 'Terjadi kesalahan internal server.'
+            : err instanceof Error
+              ? err.message
+              : 'Terjadi kesalahan internal server.'
+        )
+      );
+  });
+
+  const BROWSER_PYTHON_MODULES = new Set([
+    'quant_cli.py',
+    'engine_v2.py',
+    'analytics_v2.py',
+    'indicators.py',
+    'data_pipeline.py',
+    'dsl_evaluator.py',
+    'quant_intelligence.py',
+    'smart_money_lab.py',
+    'physics_surge_engine.py',
+    'backtester.py',
+  ]);
+  const pythonDir = process.env.WEALTHRIO_PYTHON_DIR
+    ? path.resolve(process.env.WEALTHRIO_PYTHON_DIR)
+    : path.resolve(process.cwd(), 'python');
+  app.get('/python-runtime/:filename', (req, res) => {
+    const filename = path.basename(String(req.params.filename || ''));
+    if (!BROWSER_PYTHON_MODULES.has(filename)) {
+      return res.status(404).send('Python module not found.');
+    }
+    const target = path.join(pythonDir, filename);
+    if (!fs.existsSync(target)) {
+      return res.status(404).send('Python module not found.');
+    }
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    return res.sendFile(target);
+  });
+
+  if (!isProd) {
+    const vitePromise = import('vite').then(({ createServer }) =>
+      createServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      })
+    );
+    app.use(async (req, res, next) => {
+      try {
+        const vite = await vitePromise;
+        return vite.middlewares(req, res, next);
+      } catch (err) {
+        return next(err);
+      }
+    });
+  } else {
+    const distDir = process.env.WEALTHRIO_DIST_DIR
+      ? path.resolve(process.env.WEALTHRIO_DIST_DIR)
+      : path.resolve(process.cwd(), 'dist');
+    app.use(
+      express.static(distDir, {
+        etag: true,
+        maxAge: '1h',
+        setHeaders(res, filePath) {
+          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (filePath.endsWith('index.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
+    app.get('*', (req, res) => {
+      if (req.path.startsWith('/api')) {
+        return res.status(404).json(buildErrorEnvelope('NOT_FOUND', 'Endpoint API tidak ditemukan.'));
+      }
+      const indexHtml = path.join(distDir, 'index.html');
+      if (fs.existsSync(indexHtml)) {
+        res.setHeader('Cache-Control', 'no-cache');
+        return res.sendFile(indexHtml);
+      }
+      return res.status(404).send('Build artifacts not found.');
+    });
+  }
+
+  httpServer.keepAliveTimeout = 65_000;
+  httpServer.headersTimeout = 66_000;
+  const rawHost = process.env.APP_HOST?.trim() || '';
+  const HOST =
+    rawHost && (rawHost === 'localhost' || rawHost.includes('.') || rawHost.includes(':'))
+      ? rawHost
+      : '0.0.0.0';
+  httpServer.on('error', (err) => {
+    logStructured('ERROR', 'server_listen_error', {
+      port: PORT,
+      host: HOST,
+      message: err instanceof Error ? err.message : String(err),
+    });
+  });
+  httpServer.listen(PORT, HOST, () => {
+    logStructured('INFO', 'server_listening', {
+      port: PORT,
+      host: HOST,
+      mode: isProd ? 'production' : 'development',
+    });
+  });
+
+  const gracefulShutdown = (signal: string) => {
+    logStructured('INFO', 'server_shutting_down', { signal });
+    httpServer.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 3000).unref();
+  };
+  process.once('SIGTERM', () => gracefulShutdown('SIGTERM'));
+  process.once('SIGINT', () => gracefulShutdown('SIGINT'));
+}
+
+startServer().catch((err) => {
+  logStructured('ERROR', 'server_startup_failed', {
+    message: err instanceof Error ? err.message : String(err),
+  });
+  process.exit(1);
+});

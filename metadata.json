@@ -1,0 +1,8 @@
+{
+  "name": "WealthRio",
+  "description": "Platform Intelijen Investasi Pribadi untuk Pasar Modal Indonesia (844 Emiten Tbk BEI/IDX) dengan Microsoft Qlib AI Quant Lab (Alpha158/Alpha360 + LightGBM), Studio Visualisasi Matplotlib, Smart Money Lab, analitik portofolio, dan Strategic Insight + Rekomendasi Tindakan di setiap modul.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

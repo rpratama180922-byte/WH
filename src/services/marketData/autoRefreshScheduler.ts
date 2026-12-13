@@ -1,0 +1,516 @@
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+import { eq, sql } from 'drizzle-orm';
+import { db } from '../../db/index.ts';
+import {
+  assets,
+  fxRates,
+  marketPrices,
+  marketStatistics,
+  dataSyncJobs,
+  dataSyncLogs,
+} from '../../db/schema.ts';
+import {
+  DataSynchronizationService,
+  ensureMarketMasterSeeded,
+} from './syncService.ts';
+import { domainEventBus } from '../../server/services/domainEventBus.ts';
+
+export interface AutoRefreshRunRecord {
+  runId: string;
+  startedAt: string;
+  finishedAt: string;
+  durationMs: number;
+  trigger: 'STARTUP' | 'SCHEDULED' | 'MANUAL';
+  engine: 'PYTHON_MULTI_SOURCE' | 'TS_PROVIDER_FALLBACK';
+  status: 'SUCCESS' | 'PARTIAL' | 'FAILED';
+  requestedSymbols: number;
+  updatedSymbols: number;
+  usdIdr: number | null;
+  sources: string[];
+  message: string;
+}
+
+export interface AutoRefreshStatus {
+  enabled: boolean;
+  intervalMinutes: number;
+  running: boolean;
+  lastRunAt: string | null;
+  nextRunAt: string | null;
+  lastDurationMs: number | null;
+  lastEngine: 'PYTHON_MULTI_SOURCE' | 'TS_PROVIDER_FALLBACK' | null;
+  lastUpdatedSymbols: number;
+  totalCatalogSymbols: number;
+  fxRates: Record<string, number>;
+  sources: Array<{ name: string; status: 'ACTIVE' | 'STANDBY' | 'DEGRADED' }>;
+  recentRuns: AutoRefreshRunRecord[];
+}
+
+interface PythonCollectorPayload {
+  collectedAt?: string;
+  durationMs?: number;
+  sources?: string[];
+  stats?: {
+    requestedSymbols?: number;
+    quotesOk?: number;
+    quotesFailed?: number;
+    fundamentalsOk?: number;
+  };
+  fx?: {
+    usdIdr?: number;
+    rates?: Record<string, number>;
+    crossSourceSpreadPct?: number;
+  };
+  quotes?: Record<
+    string,
+    {
+      ok: boolean;
+      symbol: string;
+      price?: number;
+      prevClose?: number;
+      high52w?: number;
+      low52w?: number;
+      avgVolume30d?: number;
+      latestVolume?: number;
+      latestDate?: string;
+      bars?: Array<{
+        date: string;
+        open: number;
+        high: number;
+        low: number;
+        close: number;
+        adjClose: number;
+        volume: number;
+      }>;
+    }
+  >;
+}
+
+class MarketAutoRefreshScheduler {
+  private enabled = true;
+  private intervalMinutes = 15;
+  private running = false;
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private lastRunAt: string | null = null;
+  private nextRunAt: string | null = null;
+  private lastDurationMs: number | null = null;
+  private lastEngine: 'PYTHON_MULTI_SOURCE' | 'TS_PROVIDER_FALLBACK' | null = null;
+  private lastUpdatedSymbols = 0;
+  private totalCatalogSymbols = 0;
+  private latestFxRates: Record<string, number> = {};
+  private activeSources: Array<{ name: string; status: 'ACTIVE' | 'STANDBY' | 'DEGRADED' }> = [
+    { name: 'BEI Full-Market Scanner (840+ Emiten)', status: 'ACTIVE' },
+    { name: 'Yahoo Finance IDX (.JK)', status: 'ACTIVE' },
+    { name: 'Yahoo Finance Fundamentals', status: 'ACTIVE' },
+    { name: 'Frankfurter ECB FX', status: 'ACTIVE' },
+    { name: 'Open ExchangeRate API', status: 'ACTIVE' },
+  ];
+  private recentRuns: AutoRefreshRunRecord[] = [];
+
+  start(intervalMinutes = 15) {
+    this.intervalMinutes = Math.max(5, Math.min(240, Math.round(intervalMinutes)));
+    this.enabled = true;
+    this.scheduleTimer();
+  }
+
+  stop() {
+    this.enabled = false;
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+    this.nextRunAt = null;
+  }
+
+  updateConfig(opts: { enabled?: boolean; intervalMinutes?: number }) {
+    if (typeof opts.intervalMinutes === 'number' && Number.isFinite(opts.intervalMinutes)) {
+      this.intervalMinutes = Math.max(5, Math.min(240, Math.round(opts.intervalMinutes)));
+    }
+    if (typeof opts.enabled === 'boolean') {
+      this.enabled = opts.enabled;
+    }
+    if (this.enabled) {
+      this.scheduleTimer();
+    } else {
+      this.stop();
+    }
+    return this.getStatus();
+  }
+
+  private scheduleTimer() {
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+    if (!this.enabled) {
+      this.nextRunAt = null;
+      return;
+    }
+    const ms = this.intervalMinutes * 60_000;
+    this.nextRunAt = new Date(Date.now() + ms).toISOString();
+    this.timer = setInterval(() => {
+      this.nextRunAt = new Date(Date.now() + ms).toISOString();
+      void this.triggerRefresh('SCHEDULED');
+    }, ms);
+    if (typeof this.timer.unref === 'function') {
+      this.timer.unref();
+    }
+  }
+
+  async getStatus(): Promise<AutoRefreshStatus> {
+    if (this.totalCatalogSymbols === 0) {
+      try {
+        await ensureMarketMasterSeeded();
+        const rows = await db.select({ id: assets.id }).from(assets);
+        this.totalCatalogSymbols = rows.length;
+      } catch {
+        // ignore
+      }
+    }
+    return {
+      enabled: this.enabled,
+      intervalMinutes: this.intervalMinutes,
+      running: this.running,
+      lastRunAt: this.lastRunAt,
+      nextRunAt: this.enabled ? this.nextRunAt : null,
+      lastDurationMs: this.lastDurationMs,
+      lastEngine: this.lastEngine,
+      lastUpdatedSymbols: this.lastUpdatedSymbols,
+      totalCatalogSymbols: this.totalCatalogSymbols,
+      fxRates: this.latestFxRates,
+      sources: this.activeSources,
+      recentRuns: this.recentRuns.slice(0, 10),
+    };
+  }
+
+  private runPythonCollector(symbols: string[], range = '1mo'): Promise<PythonCollectorPayload> {
+    return new Promise((resolve, reject) => {
+      const pyDir = process.env.WEALTHRIO_PYTHON_DIR
+        ? path.resolve(process.env.WEALTHRIO_PYTHON_DIR)
+        : path.resolve(process.cwd(), 'python');
+      const scriptPath = path.join(pyDir, 'idx_multi_source_fetcher.py');
+      const pyBin = process.env.PYTHON_BIN || (process.platform === 'win32' ? 'python' : 'python3');
+      const args = [scriptPath];
+      if (symbols.length > 40) {
+        args.push('--all-bei');
+      } else {
+        args.push('--symbols', symbols.join(','));
+      }
+      args.push('--range', range, '--bars', '--workers', '10');
+      const child = spawn(pyBin, args, {
+        cwd: process.cwd(),
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+
+      let stdout = '';
+      let stderr = '';
+      const timer = setTimeout(() => {
+        child.kill('SIGKILL');
+        reject(new Error('Python multi-source collector timeout (45s)'));
+      }, 45_000);
+
+      child.stdout.on('data', (chunk: Buffer) => {
+        stdout += chunk.toString('utf-8');
+      });
+      child.stderr.on('data', (chunk: Buffer) => {
+        stderr += chunk.toString('utf-8');
+      });
+      child.on('error', (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        if (code !== 0) {
+          reject(new Error(`Python collector exited with code ${code}: ${stderr.slice(0, 200)}`));
+          return;
+        }
+        try {
+          const parsed = JSON.parse(stdout.trim()) as PythonCollectorPayload;
+          resolve(parsed);
+        } catch (err) {
+          reject(
+            new Error(
+              `Gagal mengurai output JSON kolektor Python: ${err instanceof Error ? err.message : String(err)}`
+            )
+          );
+        }
+      });
+    });
+  }
+
+  async triggerRefresh(
+    trigger: 'STARTUP' | 'SCHEDULED' | 'MANUAL' = 'MANUAL',
+    opts?: { symbols?: string[]; range?: string }
+  ): Promise<AutoRefreshRunRecord> {
+    if (this.running) {
+      return (
+        this.recentRuns[0] ?? {
+          runId: `run-${Date.now()}`,
+          startedAt: new Date().toISOString(),
+          finishedAt: new Date().toISOString(),
+          durationMs: 0,
+          trigger,
+          engine: this.lastEngine ?? 'PYTHON_MULTI_SOURCE',
+          status: 'PARTIAL',
+          requestedSymbols: 0,
+          updatedSymbols: 0,
+          usdIdr: this.latestFxRates.USD_IDR ?? null,
+          sources: [],
+          message: 'Pembaruan otomatis sedang berjalan.',
+        }
+      );
+    }
+
+    this.running = true;
+    const startedAt = new Date().toISOString();
+    const startMs = Date.now();
+    const runId = `autorefresh-${startMs}`;
+
+    try {
+      await ensureMarketMasterSeeded();
+      const allAssets = await db.select().from(assets);
+      this.totalCatalogSymbols = allAssets.length;
+      const assetBySymbol = new Map(allAssets.map((a) => [a.symbol, a]));
+
+      const targetSymbols = opts?.symbols?.length
+        ? opts.symbols.map((s) => s.toUpperCase()).filter((s) => assetBySymbol.has(s))
+        : allAssets.map((a) => a.symbol);
+
+      let updatedCount = 0;
+      let usdIdr: number | null = null;
+      let engine: 'PYTHON_MULTI_SOURCE' | 'TS_PROVIDER_FALLBACK' = 'PYTHON_MULTI_SOURCE';
+      let sourcesUsed: string[] = [];
+
+      try {
+        const pyPayload = await this.runPythonCollector(targetSymbols, opts?.range ?? '1mo');
+        sourcesUsed = pyPayload.sources ?? ['Yahoo Finance IDX (.JK)', 'Frankfurter ECB FX'];
+
+        // 1. Upsert multi-source FX rates
+        if (pyPayload.fx?.usdIdr && pyPayload.fx.usdIdr > 1000) {
+          usdIdr = pyPayload.fx.usdIdr;
+          this.latestFxRates = pyPayload.fx.rates ?? { USD_IDR: usdIdr };
+          const today = new Date().toISOString().slice(0, 10);
+          await db
+            .insert(fxRates)
+            .values({
+              baseCurrency: 'USD',
+              quoteCurrency: 'IDR',
+              rateDate: today,
+              rate: usdIdr.toFixed(6),
+              sourceProvider: 'PYTHON_MULTI_SOURCE',
+            })
+            .onConflictDoUpdate({
+              target: [fxRates.baseCurrency, fxRates.quoteCurrency, fxRates.rateDate],
+              set: {
+                rate: sql`excluded.rate`,
+                sourceProvider: sql`excluded.source_provider`,
+              },
+            });
+        }
+
+        // 2. Batch upsert stock prices & 52W market statistics (10x faster for 840+ BEI stocks)
+        const quotes = pyPayload.quotes ?? {};
+        const batchedPriceRows: Array<{
+          assetId: string;
+          priceDate: string;
+          open: string;
+          high: string;
+          low: string;
+          close: string;
+          adjClose: string;
+          volume: string;
+          tradingValue: string;
+          sourceProvider: string;
+        }> = [];
+        const batchedStatRows: Array<{
+          assetId: string;
+          statDate: string;
+          marketCap: string | null;
+          avgVolume30d: string;
+          high52w: string | null;
+          low52w: string | null;
+          sourceProvider: string;
+        }> = [];
+
+        for (const [sym, q] of Object.entries(quotes)) {
+          if (!q?.ok) continue;
+          const asset = assetBySymbol.get(sym);
+          if (!asset) continue;
+
+          const bars = q.bars ?? [];
+          if (bars.length > 0) {
+            for (const b of bars.slice(-30)) {
+              batchedPriceRows.push({
+                assetId: asset.id,
+                priceDate: b.date,
+                open: b.open.toFixed(4),
+                high: b.high.toFixed(4),
+                low: b.low.toFixed(4),
+                close: b.close.toFixed(4),
+                adjClose: b.adjClose.toFixed(4),
+                volume: String(Math.round(b.volume)),
+                tradingValue: (b.close * b.volume).toFixed(2),
+                sourceProvider: 'YAHOO_IDX',
+              });
+            }
+          }
+
+          if (q.price && q.price > 0) {
+            const shares = Number(asset.sharesOutstanding ?? 0);
+            const statDate = q.latestDate ?? new Date().toISOString().slice(0, 10);
+            batchedStatRows.push({
+              assetId: asset.id,
+              statDate,
+              marketCap: shares > 0 ? (q.price * shares).toFixed(2) : null,
+              avgVolume30d: String(Math.round(q.avgVolume30d ?? q.latestVolume ?? 0)),
+              high52w: q.high52w ? q.high52w.toFixed(4) : null,
+              low52w: q.low52w ? q.low52w.toFixed(4) : null,
+              sourceProvider: 'YAHOO_IDX',
+            });
+          }
+
+          updatedCount++;
+        }
+
+        if (batchedPriceRows.length > 0) {
+          await db
+            .insert(marketPrices)
+            .values(batchedPriceRows)
+            .onConflictDoUpdate({
+              target: [marketPrices.assetId, marketPrices.priceDate],
+              set: {
+                open: sql`excluded.open`,
+                high: sql`excluded.high`,
+                low: sql`excluded.low`,
+                close: sql`excluded.close`,
+                adjClose: sql`excluded.adj_close`,
+                volume: sql`excluded.volume`,
+                tradingValue: sql`excluded.trading_value`,
+                sourceProvider: sql`excluded.source_provider`,
+                fetchedAt: new Date(),
+              },
+            });
+        }
+
+        if (batchedStatRows.length > 0) {
+          await db
+            .insert(marketStatistics)
+            .values(batchedStatRows)
+            .onConflictDoUpdate({
+              target: [marketStatistics.assetId, marketStatistics.statDate],
+              set: {
+                marketCap: sql`excluded.market_cap`,
+                avgVolume30d: sql`excluded.avg_volume_30d`,
+                high52w: sql`excluded.high_52w`,
+                low52w: sql`excluded.low_52w`,
+                sourceProvider: sql`excluded.source_provider`,
+              },
+            });
+        }
+
+        this.activeSources = [
+          { name: 'BEI Full-Market Scanner (840+ Emiten)', status: updatedCount > 0 ? 'ACTIVE' : 'STANDBY' },
+          { name: 'Yahoo Finance IDX (.JK)', status: updatedCount > 0 ? 'ACTIVE' : 'DEGRADED' },
+          { name: 'Yahoo Finance Fundamentals', status: 'ACTIVE' },
+          { name: 'Frankfurter ECB FX', status: usdIdr ? 'ACTIVE' : 'STANDBY' },
+          { name: 'Open ExchangeRate API', status: usdIdr ? 'ACTIVE' : 'STANDBY' },
+        ];
+      } catch (pyErr) {
+        // Fallback to native TypeScript DataSynchronizationService
+        engine = 'TS_PROVIDER_FALLBACK';
+        sourcesUsed = ['Yahoo Finance IDX Feed (Node Fallback)'];
+        const svc = new DataSynchronizationService();
+        const tsRes = await svc.syncLivePrices(targetSymbols.slice(0, 45));
+        updatedCount = tsRes.updatedSymbols.length;
+        this.activeSources = [
+          { name: 'Yahoo Finance IDX (.JK)', status: updatedCount > 0 ? 'ACTIVE' : 'DEGRADED' },
+          { name: 'Kolektor Python Multi-Sumber', status: 'STANDBY' },
+        ];
+        console.warn('Python collector fallback:', pyErr instanceof Error ? pyErr.message : pyErr);
+      }
+
+      const finishedAt = new Date().toISOString();
+      const durationMs = Date.now() - startMs;
+      const status: 'SUCCESS' | 'PARTIAL' | 'FAILED' =
+        updatedCount >= Math.max(1, Math.floor(targetSymbols.length * 0.6))
+          ? 'SUCCESS'
+          : updatedCount > 0
+            ? 'PARTIAL'
+            : 'FAILED';
+
+      const record: AutoRefreshRunRecord = {
+        runId,
+        startedAt,
+        finishedAt,
+        durationMs,
+        trigger,
+        engine,
+        status,
+        requestedSymbols: targetSymbols.length,
+        updatedSymbols: updatedCount,
+        usdIdr,
+        sources: sourcesUsed,
+        message:
+          updatedCount > 0
+            ? `${updatedCount} dari ${targetSymbols.length} emiten BEI berhasil diperbarui (${(durationMs / 1000).toFixed(1)} dtk).`
+            : 'Pembaruan berjalan dengan data cadangan karena sumber eksternal tidak merespons.',
+      };
+
+      this.lastRunAt = finishedAt;
+      this.lastDurationMs = durationMs;
+      this.lastEngine = engine;
+      this.lastUpdatedSymbols = updatedCount;
+      this.recentRuns = [record, ...this.recentRuns].slice(0, 15);
+      if (this.enabled) {
+        this.nextRunAt = new Date(Date.now() + this.intervalMinutes * 60_000).toISOString();
+      }
+
+      // Log into dataSyncJobs / dataSyncLogs for Data Intelligence Center traceability
+      try {
+        const [job] = await db
+          .insert(dataSyncJobs)
+          .values({
+            providerCode: engine === 'PYTHON_MULTI_SOURCE' ? 'PYTHON_MULTI_SOURCE' : 'YAHOO_IDX',
+            jobType: `AUTO_REFRESH_${trigger}`,
+            status,
+            recordsProcessed: updatedCount,
+            recordsRejected: Math.max(0, targetSymbols.length - updatedCount),
+            errorSummary: status === 'SUCCESS' ? null : record.message,
+            finishedAt: new Date(finishedAt),
+          })
+          .returning();
+        if (job) {
+          await db.insert(dataSyncLogs).values({
+            jobId: job.id,
+            level: status === 'FAILED' ? 'WARN' : 'INFO',
+            symbol: null,
+            message: `[${engine}] ${record.message}`,
+          });
+        }
+      } catch {
+        // non-blocking telemetry
+      }
+
+      void domainEventBus.publish({
+        eventName: 'MarketPriceUpdated',
+        entityType: 'MARKET_CATALOG',
+        entityId: runId,
+        sourceModule: 'autoRefreshScheduler',
+        payload: {
+          source: engine,
+          updatedSymbols: updatedCount,
+          usdIdr,
+          syncedAt: finishedAt,
+        },
+        persistAudit: false,
+      });
+
+      return record;
+    } finally {
+      this.running = false;
+    }
+  }
+}
+
+export const marketAutoRefreshScheduler = new MarketAutoRefreshScheduler();

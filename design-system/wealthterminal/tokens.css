@@ -1,0 +1,126 @@
+/* WealthRio Meridian x Mercury (awesome-design-md) — Exportable CSS Design Tokens */
+:root {
+  --wt-bg: #FBFCFD;
+  --wt-navy: #FFFFFF;
+  --wt-surface: #FFFFFF;
+  --wt-elevated: #F4F5FA;
+  --wt-text: #28253B;
+  --wt-muted: #554E7B;
+  --wt-border: #E4E5EF;
+  --wt-border-strong: #CDD0E2;
+  --wt-blue: #5266EB;
+  --wt-blue-fill: #5266EB;
+  --wt-blue-hover: #4154D6;
+  --wt-blue-soft: #EDECFB;
+  --wt-positive: #157347;
+  --wt-negative: #C1272D;
+  --wt-warning: #B45309;
+  --wt-cyan: #0E7490;
+
+  --wt-legend-live: #0F6B43;
+  --wt-legend-live-dot: #10B981;
+  --wt-legend-live-bg: #ECFDF5;
+  --wt-legend-live-border: #A7F3D0;
+
+  --wt-legend-assumption: #3F51CC;
+  --wt-legend-assumption-dot: #5266EB;
+  --wt-legend-assumption-bg: #EDECFB;
+  --wt-legend-assumption-border: #C7CEFA;
+
+  --wt-legend-simulation: #6D28D9;
+  --wt-legend-simulation-dot: #7C3AED;
+  --wt-legend-simulation-bg: #F5F3FF;
+  --wt-legend-simulation-border: #DDD6FE;
+
+  --wt-legend-quant: #0E697F;
+  --wt-legend-quant-dot: #0891B2;
+  --wt-legend-quant-bg: #ECFEFF;
+  --wt-legend-quant-border: #A5F3FC;
+
+  --wt-legend-benchmark: #9A4D08;
+  --wt-legend-benchmark-dot: #D97706;
+  --wt-legend-benchmark-bg: #FFFBEB;
+  --wt-legend-benchmark-border: #FDE68A;
+
+  --wt-legend-risk: #B4232C;
+  --wt-legend-risk-dot: #DC2626;
+  --wt-legend-risk-bg: #FEF2F2;
+  --wt-legend-risk-border: #FECACA;
+
+  --wt-legend-ai: #9D174D;
+  --wt-legend-ai-dot: #DB2777;
+  --wt-legend-ai-bg: #FDF2F8;
+  --wt-legend-ai-border: #FBCFE8;
+
+  --wt-chart-1: #5266EB;
+  --wt-chart-2: #157347;
+  --wt-chart-3: #7C3AED;
+  --wt-chart-4: #0891B2;
+  --wt-chart-5: #D97706;
+  --wt-chart-6: #C1272D;
+  --wt-chart-7: #DB2777;
+  --wt-chart-8: #70707D;
+}
+
+.dark {
+  --wt-bg: #111119;
+  --wt-navy: #171721;
+  --wt-surface: #1B1B27;
+  --wt-elevated: #242434;
+  --wt-text: #EDEDF3;
+  --wt-muted: #A6A6BC;
+  --wt-border: #2A2A3C;
+  --wt-border-strong: #3C3C54;
+  --wt-blue: #8C9EFF;
+  --wt-blue-fill: #5266EB;
+  --wt-blue-hover: #6A7BF2;
+  --wt-blue-soft: rgba(82, 102, 235, 0.2);
+  --wt-positive: #2DD4A0;
+  --wt-negative: #FF747D;
+  --wt-warning: #F5B74F;
+  --wt-cyan: #38D9E8;
+
+  --wt-legend-live: #34D399;
+  --wt-legend-live-dot: #10B981;
+  --wt-legend-live-bg: rgba(16, 185, 129, 0.14);
+  --wt-legend-live-border: rgba(52, 211, 153, 0.35);
+
+  --wt-legend-assumption: #60A5FA;
+  --wt-legend-assumption-dot: #3B82F6;
+  --wt-legend-assumption-bg: rgba(59, 130, 246, 0.15);
+  --wt-legend-assumption-border: rgba(96, 165, 250, 0.38);
+
+  --wt-legend-simulation: #C4B5FD;
+  --wt-legend-simulation-dot: #A78BFA;
+  --wt-legend-simulation-bg: rgba(139, 92, 246, 0.16);
+  --wt-legend-simulation-border: rgba(196, 181, 253, 0.36);
+
+  --wt-legend-quant: #22D3EE;
+  --wt-legend-quant-dot: #06B6D4;
+  --wt-legend-quant-bg: rgba(6, 182, 212, 0.15);
+  --wt-legend-quant-border: rgba(34, 211, 238, 0.36);
+
+  --wt-legend-benchmark: #FBBF24;
+  --wt-legend-benchmark-dot: #F59E0B;
+  --wt-legend-benchmark-bg: rgba(245, 158, 11, 0.15);
+  --wt-legend-benchmark-border: rgba(251, 191, 36, 0.36);
+
+  --wt-legend-risk: #FB7185;
+  --wt-legend-risk-dot: #F43F5E;
+  --wt-legend-risk-bg: rgba(244, 63, 94, 0.15);
+  --wt-legend-risk-border: rgba(251, 113, 133, 0.38);
+
+  --wt-legend-ai: #F472B6;
+  --wt-legend-ai-dot: #EC4899;
+  --wt-legend-ai-bg: rgba(236, 72, 153, 0.15);
+  --wt-legend-ai-border: rgba(244, 114, 182, 0.36);
+
+  --wt-chart-1: #58B4FF;
+  --wt-chart-2: #2DD4A0;
+  --wt-chart-3: #A78BFA;
+  --wt-chart-4: #22D3EE;
+  --wt-chart-5: #FBBF24;
+  --wt-chart-6: #FB7185;
+  --wt-chart-7: #F472B6;
+  --wt-chart-8: #94A3B8;
+}

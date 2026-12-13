@@ -1,0 +1,348 @@
+/**
+ * WealthRio Platform Architecture Registry
+ * Defines the 7 Unified Investment Intelligence Modules, 12 Shared Core Services,
+ * and backward-compatible route consolidation mappings.
+ */
+
+export type UnifiedModuleId =
+  | 'MOD_01_MARKET_OPPORTUNITY'
+  | 'MOD_02_EQUITY_RESEARCH'
+  | 'MOD_03_QUANT_STRATEGY'
+  | 'MOD_04_SMART_MONEY'
+  | 'MOD_05_PORTFOLIO_RISK'
+  | 'MOD_06_DECISION_AI'
+  | 'MOD_07_GOVERNANCE';
+
+export interface UnifiedModuleSpec {
+  id: UnifiedModuleId;
+  code: string;
+  title: string;
+  shortTitle: string;
+  basePath: string;
+  description: string;
+  primaryResponsibility: string;
+  legacyRoutes: string[];
+  subTabs: Array<{ id: string; label: string; description: string }>;
+}
+
+export interface SharedCoreServiceSpec {
+  id: string;
+  name: string;
+  responsibility: string;
+  canonicalFiles: string[];
+  consumers: UnifiedModuleId[];
+}
+
+export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
+  {
+    id: 'MOD_01_MARKET_OPPORTUNITY',
+    code: '01',
+    title: 'Market Opportunity Intelligence',
+    shortTitle: 'Peluang Pasar',
+    basePath: '/market-opportunity',
+    description:
+      'Pusat penemuan peluang pasar BEI: pulse IHSG, heatmap sektor, emiten Tbk, screener multi-faktor, dividen, watchlist, dan peringkat kandidat saham.',
+    primaryResponsibility: 'Market discovery, sector rotation, stock screening, liquidity & dividend screening',
+    legacyRoutes: ['/markets', '/stocks', '/screener', '/sectors', '/dividends', '/watchlists'],
+    subTabs: [
+      { id: 'overview', label: 'Opportunity Hub', description: 'Ringkasan peluang pasar, rezim IHSG & radar kandidat teratas' },
+      { id: 'markets', label: 'Pasar & Heatmap', description: 'IHSG, LQ45, heatmap sektoral & makro global' },
+      { id: 'stocks', label: 'Direktori Tbk', description: 'Katalog lengkap emiten Bursa Efek Indonesia' },
+      { id: 'screener', label: 'Screener', description: 'Penyaring fundamental, rasio kualitas & teknikal' },
+      { id: 'sectors', label: 'Rotasi Sektor', description: 'Analisis rotasi & distribusi 11 sektor IDX-IC' },
+      { id: 'dividends', label: 'Dividen & Aksi', description: 'Jadwal cum-date, yield neto & aksi korporasi' },
+      { id: 'watchlists', label: 'Watchlist & Alert', description: 'Daftar pantauan harga target & alarm kondisi' },
+    ],
+  },
+  {
+    id: 'MOD_02_EQUITY_RESEARCH',
+    code: '02',
+    title: 'Equity Research & Valuation Workbench',
+    shortTitle: 'Riset & Valuasi',
+    basePath: '/equity-research',
+    description:
+      'Satu Company Research Workspace aktif per ticker: profil bisnis, kualitas laba, moat, proyeksi 3-statement, valuasi multi-model (DCF/DDM/APV/RI/Graham), tesis, debat Bull/Bear & bukti.',
+    primaryResponsibility: 'Canonical per-ticker company research workspace, financial normalization & multi-model valuation',
+    legacyRoutes: ['/research', '/valuation', '/research-workbench', '/stocks/:symbol'],
+    subTabs: [
+      { id: 'workspace', label: 'Company Workspace', description: 'Pusat riset aktif per ticker, moat, tesis & bukti' },
+      { id: 'valuation', label: 'Valuation Studio', description: 'DCF, Reverse DCF, DDM, APV, Residual Income, Owner Earnings & Graham' },
+      { id: 'statements', label: 'Fundamental & Narasi', description: 'Laporan keuangan 3-statement, kualitas akrual & copilot' },
+      { id: 'workbench', label: 'Workbench 20-Modul', description: 'Alur kerja riset institusional lengkap 20 submodul' },
+    ],
+  },
+  {
+    id: 'MOD_03_QUANT_STRATEGY',
+    code: '03',
+    title: 'Quantitative Strategy & Trading Lab',
+    shortTitle: 'Lab Kuantitatif',
+    basePath: '/quant-studio',
+    description:
+      'Quant Research Workspace terpadu yang menjaga perbedaan metodologi Technical, Econometrics, Stochastic, Qlib BEI, Physics Surge, Econophysics, Algo Trading & Backtesting via Quant Execution Core.',
+    primaryResponsibility: 'Scientific alpha research, backtest standardization & deployment risk gate',
+    legacyRoutes: [
+      '/technical',
+      '/quant-lab',
+      '/backtest',
+      '/algo-trading',
+      '/econophysics',
+      '/derivatives-bonds',
+    ],
+    subTabs: [
+      { id: 'overview', label: 'Quant Command', description: 'Peta metodologi kuantitatif, Execution Core & Deployment Risk Gate' },
+      { id: 'technical', label: 'Teknikal', description: 'Grafik candlestick, multi-timeframe & indikator teknikal' },
+      { id: 'econometrics', label: 'Ekonometrika & MC', description: 'GARCH, PCA, stasioneritas, SDE stokastik & Monte Carlo' },
+      { id: 'backtesting', label: 'Backtesting Core', description: 'Engine JS/Python terpadu, Strategy Builder & Strategy Library' },
+      { id: 'validation', label: 'Validasi & Optimasi', description: 'Optimization, Walk-Forward, Monte Carlo, Journal & Risk Attribution' },
+      { id: 'qlib', label: 'Qlib AI BEI', description: 'Factor Mining Alpha158/360 & LightGBM Top-K BEI' },
+      { id: 'physics', label: 'Physics Surge', description: 'Termodinamika pasar, criticality, entropy & Hurst' },
+      { id: 'econophysics', label: 'Econophysics', description: 'Stylized facts, MF-DFA, RMT network, herding & simulasi ABM' },
+      { id: 'algo', label: 'Algo Desk', description: 'Screening algo, kill-switch, paper trading & audit eksekusi' },
+      { id: 'fixed-income', label: 'Obligasi & Derivatif', description: 'YTM SBN, durasi modifikasi, konveksitas & opsi Black-Scholes' },
+    ],
+  },
+  {
+    id: 'MOD_04_SMART_MONEY',
+    code: '04',
+    title: 'Smart Money & Market Microstructure',
+    shortTitle: 'Smart Money',
+    basePath: '/smart-money-lab',
+    description:
+      'Analisis partisipasi institusional & mikrostruktur BEI dengan pemisahan ketat: VERIFIED DATA, PROXY, POTENTIAL, HYPOTHESIS, dan DATA NOT AVAILABLE.',
+    primaryResponsibility: 'Volume anomaly, OHLCV institutional flow proxy, broker L2 parser, order book & event study',
+    legacyRoutes: ['/smart-money-lab', '/smart-money-lab/:symbol'],
+    subTabs: [
+      { id: 'lab', label: 'Microstructure Lab', description: 'Scanner RVOL, Proxy Akumulasi, Stock 360, Broker L2 & Event Study' },
+    ],
+  },
+  {
+    id: 'MOD_05_PORTFOLIO_RISK',
+    code: '05',
+    title: 'Portfolio & Risk Office',
+    shortTitle: 'Portofolio & Risiko',
+    basePath: '/portfolio-office',
+    description:
+      'Satu buku besar transaksi kanonik, dasbor eksekutif portofolio, analitik VaR/CVaR & stress test, simulasi multi-industri, serta Portfolio Suitability Evaluator.',
+    primaryResponsibility: 'Canonical portfolio ledger, risk analytics, rebalancing, IPS mandate & suitability gate',
+    legacyRoutes: ['/dashboard', '/portfolio', '/holdings', '/transactions', '/risk', '/portfolio-simulation'],
+    subTabs: [
+      { id: 'overview', label: 'Ringkasan & Suitability', description: 'Dasbor eksekutif portofolio, KPI, alokasi & uji kecocokan kandidat saham' },
+      { id: 'portfolios', label: 'Portofolio & Rekening', description: 'Manajemen portofolio, kas RDN & aturan IPS' },
+      { id: 'holdings', label: 'Kepemilikan', description: 'Posisi lot, harga rata-rata & unrealized P/L' },
+      { id: 'transactions', label: 'Buku Besar Transaksi', description: 'Satu ledger kanonik beli, jual, dividen & mutasi kas' },
+      { id: 'risk', label: 'Analitik Risiko', description: 'VaR 95/99%, CVaR, Euler decomposition, korelasi & optimizer' },
+      { id: 'simulator', label: 'Simulasi Multi-Industri', description: 'Simulasi alokasi 11 sektor & 19 industri BEI' },
+    ],
+  },
+  {
+    id: 'MOD_06_DECISION_AI',
+    code: '06',
+    title: 'Investment Decision & AI Command Center',
+    shortTitle: 'Keputusan & AI',
+    basePath: '/decision-command',
+    description:
+      'Pusat tata kelola keputusan investasi 12-bidang, Komite 12-Peran, Digital Twin, Knowledge Graph, Predictive Risk Surveillance, Jurnal & Laporan Institusional.',
+    primaryResponsibility: 'Structured decision governance, post-mortem attribution, surveillance & read-only AI orchestration',
+    legacyRoutes: [
+      '/decision-hub',
+      '/digital-twin',
+      '/knowledge-graph',
+      '/research-assistant',
+      '/risk-surveillance',
+      '/learning-feedback',
+      '/journal',
+      '/reports',
+    ],
+    subTabs: [
+      { id: 'decision-hub', label: 'Decision Ledger', description: 'Keputusan terstruktur, komite 12-peran & scorecard 7 dimensi' },
+      { id: 'digital-twin', label: 'Digital Twin', description: 'Simulasi skenario Base/Bull/Bear/Stress & sensitivitas Tornado' },
+      { id: 'knowledge-graph', label: 'Knowledge Graph', description: 'Graf relasi emiten, sektor, pengendali, makro & risiko' },
+      { id: 'research-assistant', label: 'Asisten Riset AI', description: 'Orkestrator riset otonom (read-only, tanpa auto-approve)' },
+      { id: 'risk-surveillance', label: 'Risk Surveillance', description: 'Deteksi anomali & peringatan dini drawdown' },
+      { id: 'learning-feedback', label: 'Learning Loop', description: 'Evaluasi hasil keputusan & umpan balik pembelajaran' },
+      { id: 'journal', label: 'Jurnal Investasi', description: 'Catatan tesis & evaluasi post-mortem' },
+      { id: 'reports', label: 'Pusat Laporan', description: 'Ekspor laporan PDF, Excel & CSV institusional' },
+    ],
+  },
+  {
+    id: 'MOD_07_GOVERNANCE',
+    code: '07',
+    title: 'Data & Model Governance Center',
+    shortTitle: 'Data & Tata Kelola',
+    basePath: '/governance-center',
+    description:
+      'Pusat tata kelola data, kelayakan data rekomendasi (Eligibility Gate), Model Registry, System Audit (UWSAE), System Atlas, Knowledge Center & Pengaturan.',
+    primaryResponsibility: 'Data quality quarantine gate, model risk governance, system audit, knowledge hub & settings',
+    legacyRoutes: [
+      '/data-intelligence',
+      '/data-center',
+      '/model-registry',
+      '/system-audit',
+      '/system-atlas',
+      '/architecture-workflows',
+      '/learning',
+      '/academy',
+      '/visual-legend',
+      '/settings',
+    ],
+    subTabs: [
+      { id: 'data-intelligence', label: 'Data Governance 17', description: 'Registry, Quality Gate, PiT, Lineage, Freshness & DR' },
+      { id: 'data-ops', label: 'Operasi Data', description: 'Sinkronisasi BEI, status provider & browser Python runtime' },
+      { id: 'model-registry', label: 'Model Registry', description: 'Inventaris 18 model, Model Cards & status validasi' },
+      { id: 'system-audit', label: 'System Audit', description: 'UWSAE audit otomatis arsitektur, keamanan, performa & WCAG' },
+      { id: 'system-atlas', label: 'System Atlas', description: 'Peta 28 sub-sistem, tabel DB, API & analisis dampak' },
+      { id: 'architecture', label: 'Arsitektur & Flow', description: 'Diagram Mermaid & dokumentasi alur lintas modul' },
+      { id: 'knowledge', label: 'Pusat Pengetahuan', description: 'Buku ajar, Lab Akademik & Legenda Visual Provenance' },
+      { id: 'settings', label: 'Pengaturan', description: 'Tema, kepadatan UI, backup Drive, keamanan & AI provider' },
+    ],
+  },
+];
+
+export const SHARED_CORE_SERVICES: SharedCoreServiceSpec[] = [
+  {
+    id: 'CORE_01_MARKET_DATA',
+    name: 'Unified Market Data Service',
+    responsibility: 'Ingesti harga harian/intraday BEI, indeks acuan (^JKSE/LQ45), FX & kalender ekonomi.',
+    canonicalFiles: ['src/services/marketData/syncService.ts', 'src/server/routes/market.ts'],
+    consumers: ['MOD_01_MARKET_OPPORTUNITY', 'MOD_02_EQUITY_RESEARCH', 'MOD_03_QUANT_STRATEGY', 'MOD_04_SMART_MONEY', 'MOD_05_PORTFOLIO_RISK', 'MOD_07_GOVERNANCE'],
+  },
+  {
+    id: 'CORE_02_FINANCIAL_REPO',
+    name: 'Financial Data Repository',
+    responsibility: 'Penyimpanan terstandar laporan keuangan 3-statement, rasio & Point-in-Time publication date.',
+    canonicalFiles: ['src/server/services/dataGovernance/governedDataService.ts', 'src/db/schema.ts'],
+    consumers: ['MOD_01_MARKET_OPPORTUNITY', 'MOD_02_EQUITY_RESEARCH', 'MOD_05_PORTFOLIO_RISK', 'MOD_06_DECISION_AI', 'MOD_07_GOVERNANCE'],
+  },
+  {
+    id: 'CORE_03_INSTRUMENT_REGISTRY',
+    name: 'Unified Stock Identity & Instrument Registry',
+    responsibility: 'Identitas emiten kanonik (symbol, yahooSymbol, sektor IDX-IC, syariah, corporate actions).',
+    canonicalFiles: ['src/services/marketData/idxUniverse.ts', 'src/db/schema.ts'],
+    consumers: ['MOD_01_MARKET_OPPORTUNITY', 'MOD_02_EQUITY_RESEARCH', 'MOD_03_QUANT_STRATEGY', 'MOD_04_SMART_MONEY', 'MOD_05_PORTFOLIO_RISK', 'MOD_06_DECISION_AI', 'MOD_07_GOVERNANCE'],
+  },
+  {
+    id: 'CORE_04_RECOMMENDATION_INTELLIGENCE',
+    name: 'Recommendation Intelligence & Suitability Service',
+    responsibility: 'Peringkat peluang saham per perspektif modul (Opportunity, Research, Quant, Smart Money, Portfolio Fit, Decision) + gerbang kelayakan data.',
+    canonicalFiles: ['src/lib/core/recommendationIntelligence.ts', 'src/server/routes/unifiedCore.ts'],
+    consumers: ['MOD_01_MARKET_OPPORTUNITY', 'MOD_02_EQUITY_RESEARCH', 'MOD_03_QUANT_STRATEGY', 'MOD_04_SMART_MONEY', 'MOD_05_PORTFOLIO_RISK', 'MOD_06_DECISION_AI'],
+  },
+  {
+    id: 'CORE_05_EVIDENCE_PROVENANCE',
+    name: 'Evidence & Provenance Service',
+    responsibility: 'Pelacakan sumber bukti, status VERIFIED DATA / PROXY / POTENTIAL / HYPOTHESIS / DATA NOT AVAILABLE.',
+    canonicalFiles: ['src/lib/sharedContracts.ts', 'src/lib/designTokens.ts', 'src/server/services/researchWorkbench/workbenchService.ts'],
+    consumers: ['MOD_02_EQUITY_RESEARCH', 'MOD_04_SMART_MONEY', 'MOD_06_DECISION_AI', 'MOD_07_GOVERNANCE'],
+  },
+  {
+    id: 'CORE_06_FINANCIAL_CALC',
+    name: 'Financial Calculation Service',
+    responsibility: 'Perhitungan deterministik XIRR, FIFO/AVG cost ledger, DCF, DDM, APV, Owner Earnings, Graham, DuPont & Beneish.',
+    canonicalFiles: ['src/lib/finance.ts', 'src/lib/quantModels.ts', 'src/lib/phase1Intelligence.ts', 'src/lib/quantExpansion.ts'],
+    consumers: ['MOD_01_MARKET_OPPORTUNITY', 'MOD_02_EQUITY_RESEARCH', 'MOD_05_PORTFOLIO_RISK', 'MOD_06_DECISION_AI'],
+  },
+  {
+    id: 'CORE_07_QUANT_EXECUTION',
+    name: 'Quant Execution Core',
+    responsibility: 'Kontrak asumsi eksekusi BEI standar (lot 100, fee 0.15%/0.25%, slippage, T+2, corporate action), adapter lintas engine & gerbang validasi strategi.',
+    canonicalFiles: ['src/lib/core/quantExecutionCore.ts', 'src/lib/phase2Quantitative.ts'],
+    consumers: ['MOD_03_QUANT_STRATEGY', 'MOD_05_PORTFOLIO_RISK', 'MOD_07_GOVERNANCE'],
+  },
+  {
+    id: 'CORE_08_RISK_VALIDATION',
+    name: 'Risk & Validation Service',
+    responsibility: 'VaR/CVaR, Euler decomposition, stress test, IPS check, kelayakan data & Strategy Deployment Risk Gate.',
+    canonicalFiles: ['src/lib/phase2Quantitative.ts', 'src/lib/core/recommendationIntelligence.ts', 'src/lib/core/quantExecutionCore.ts'],
+    consumers: ['MOD_03_QUANT_STRATEGY', 'MOD_05_PORTFOLIO_RISK', 'MOD_06_DECISION_AI', 'MOD_07_GOVERNANCE'],
+  },
+  {
+    id: 'CORE_09_AI_ORCHESTRATION',
+    name: 'AI Orchestration Service (Strict Advisory Guardrail)',
+    responsibility: 'Orkestrator narasi & sintesis riset multi-provider; dilarang mengubah asumsi model, mengeksekusi order, atau menyetujui keputusan otomatis.',
+    canonicalFiles: ['src/server/services/aiProviderService.ts', 'src/server/services/geminiModel.ts'],
+    consumers: ['MOD_01_MARKET_OPPORTUNITY', 'MOD_02_EQUITY_RESEARCH', 'MOD_03_QUANT_STRATEGY', 'MOD_04_SMART_MONEY', 'MOD_06_DECISION_AI'],
+  },
+  {
+    id: 'CORE_10_EVENTS_NOTIFICATIONS',
+    name: 'Notification & Domain Event Service',
+    responsibility: 'Domain Event Bus in-memory/audit & WebSocket alert portofolio serta smart alert.',
+    canonicalFiles: ['src/server/services/domainEventBus.ts', 'src/server/services/portfolioAlertEngine.ts'],
+    consumers: ['MOD_01_MARKET_OPPORTUNITY', 'MOD_05_PORTFOLIO_RISK', 'MOD_06_DECISION_AI', 'MOD_07_GOVERNANCE'],
+  },
+  {
+    id: 'CORE_11_WORKSPACE_IDENTITY',
+    name: 'Workspace & Identity Service',
+    responsibility: 'Isolasi multi-workspace user, autentikasi Firebase/PIN lock & preferensi terminal.',
+    canonicalFiles: ['src/middleware/auth.ts', 'src/context/SecurityContext.tsx', 'src/lib/workspaceUsers.ts'],
+    consumers: ['MOD_01_MARKET_OPPORTUNITY', 'MOD_02_EQUITY_RESEARCH', 'MOD_03_QUANT_STRATEGY', 'MOD_04_SMART_MONEY', 'MOD_05_PORTFOLIO_RISK', 'MOD_06_DECISION_AI', 'MOD_07_GOVERNANCE'],
+  },
+  {
+    id: 'CORE_12_AUDIT_REPORTING',
+    name: 'Audit & Reporting Service',
+    responsibility: 'UWSAE system audit, full app backup/restore, export CSV/XLSX/PDF institusional & System Atlas.',
+    canonicalFiles: ['src/server/routes/audit.ts', 'src/server/services/fullAppBackupService.ts', 'src/lib/exporters.ts'],
+    consumers: ['MOD_05_PORTFOLIO_RISK', 'MOD_06_DECISION_AI', 'MOD_07_GOVERNANCE'],
+  },
+];
+
+export function resolveUnifiedModuleFromPath(pathname: string): UnifiedModuleSpec {
+  const clean = pathname.split('?')[0].toLowerCase();
+  if (
+    clean.startsWith('/market-opportunity') ||
+    clean.startsWith('/markets') ||
+    (clean.startsWith('/stocks') && !clean.match(/^\/stocks\/[a-z0-9]+/)) ||
+    clean.startsWith('/screener') ||
+    clean.startsWith('/sectors') ||
+    clean.startsWith('/dividends') ||
+    clean.startsWith('/watchlists')
+  ) {
+    return UNIFIED_MODULES[0];
+  }
+  if (
+    clean.startsWith('/equity-research') ||
+    clean.startsWith('/research-workbench') ||
+    (clean.startsWith('/research') && !clean.startsWith('/research-assistant')) ||
+    clean.startsWith('/valuation') ||
+    /^\/stocks\/[a-z0-9]+/i.test(clean)
+  ) {
+    return UNIFIED_MODULES[1];
+  }
+  if (
+    clean.startsWith('/quant-studio') ||
+    clean.startsWith('/quant-lab') ||
+    clean.startsWith('/technical') ||
+    clean.startsWith('/backtest') ||
+    clean.startsWith('/algo-trading') ||
+    clean.startsWith('/econophysics') ||
+    clean.startsWith('/derivatives-bonds')
+  ) {
+    return UNIFIED_MODULES[2];
+  }
+  if (clean.startsWith('/smart-money-lab')) {
+    return UNIFIED_MODULES[3];
+  }
+  if (
+    clean.startsWith('/portfolio-office') ||
+    clean.startsWith('/dashboard') ||
+    clean.startsWith('/portfolio') ||
+    clean.startsWith('/holdings') ||
+    clean.startsWith('/transactions') ||
+    (clean.startsWith('/risk') && !clean.startsWith('/risk-surveillance'))
+  ) {
+    return UNIFIED_MODULES[4];
+  }
+  if (
+    clean.startsWith('/decision-command') ||
+    clean.startsWith('/decision-hub') ||
+    clean.startsWith('/digital-twin') ||
+    clean.startsWith('/knowledge-graph') ||
+    clean.startsWith('/research-assistant') ||
+    clean.startsWith('/risk-surveillance') ||
+    clean.startsWith('/learning-feedback') ||
+    clean.startsWith('/journal') ||
+    clean.startsWith('/reports')
+  ) {
+    return UNIFIED_MODULES[5];
+  }
+  return UNIFIED_MODULES[6];
+}

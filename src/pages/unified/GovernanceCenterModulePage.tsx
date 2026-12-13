@@ -1,0 +1,109 @@
+import React, { useEffect, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { UNIFIED_MODULES } from '../../lib/core/platformArchitecture.ts';
+import { ModuleWorkspaceShell } from '../../components/unified/ModuleWorkspaceShell.tsx';
+import { DataEligibilityGateBanner } from '../../components/unified/StockOpportunityPanel.tsx';
+import { DataIntelligenceCenterPage } from '../DataIntelligenceCenterPage.tsx';
+import { DataCenterPage, SettingsPage } from '../WorkspaceToolsPages.tsx';
+import { ModelRegistryPage } from '../phase3/ModelRegistryPage.tsx';
+import { SystemAuditEnginePage } from '../SystemAuditEnginePage.tsx';
+import { SystemAtlasPage } from '../SystemAtlasPage.tsx';
+import { ArchitectureAndWorkflowsPage } from '../ArchitectureAndWorkflowsPage.tsx';
+import { LearningHubPage } from '../LearningHubPage.tsx';
+import { AcademicResearchLabPage } from '../AcademicResearchLabPage.tsx';
+import { VisualLegendCenterPage } from '../VisualLegendCenterPage.tsx';
+
+const MODULE_07 = UNIFIED_MODULES[6];
+
+type KnowledgeSubTab = 'learning' | 'academy' | 'visual-legend';
+
+export function GovernanceCenterModulePage({
+  initialTab,
+  initialKnowledgeSub,
+}: {
+  initialTab?: string;
+  initialKnowledgeSub?: KnowledgeSubTab;
+} = {}) {
+  const { tab: paramTab } = useParams<{ tab?: string }>();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+
+  const [activeTab, setActiveTab] = useState<string>(initialTab || paramTab || 'data-intelligence');
+  const urlSub = searchParams.get('sub') as KnowledgeSubTab | null;
+  const [knowledgeSub, setKnowledgeSub] = useState<KnowledgeSubTab>(
+    initialKnowledgeSub || urlSub || 'learning'
+  );
+
+  useEffect(() => {
+    if (initialTab || paramTab) {
+      setActiveTab(initialTab || paramTab || 'data-intelligence');
+    }
+  }, [initialTab, paramTab]);
+
+  useEffect(() => {
+    if (initialKnowledgeSub) {
+      setKnowledgeSub(initialKnowledgeSub);
+    } else if (urlSub && ['learning', 'academy', 'visual-legend'].includes(urlSub)) {
+      setKnowledgeSub(urlSub);
+    }
+  }, [initialKnowledgeSub, urlSub]);
+
+  const handleTabChange = (nextTab: string) => {
+    setActiveTab(nextTab);
+    navigate(nextTab === 'data-intelligence' ? '/governance-center' : `/governance-center/${nextTab}`);
+  };
+
+  return (
+    <ModuleWorkspaceShell module={MODULE_07} activeTab={activeTab} onSelectTab={handleTabChange}>
+      {activeTab === 'data-intelligence' && (
+        <div className="space-y-4">
+          <DataEligibilityGateBanner />
+          <DataIntelligenceCenterPage />
+        </div>
+      )}
+
+      {activeTab === 'data-ops' && (
+        <div className="space-y-4">
+          <DataEligibilityGateBanner />
+          <DataCenterPage />
+        </div>
+      )}
+
+      {activeTab === 'model-registry' && <ModelRegistryPage />}
+      {activeTab === 'system-audit' && <SystemAuditEnginePage />}
+      {activeTab === 'system-atlas' && <SystemAtlasPage />}
+      {activeTab === 'architecture' && <ArchitectureAndWorkflowsPage />}
+
+      {activeTab === 'knowledge' && (
+        <div className="space-y-4">
+          <div className="wt-glass rounded-xl border border-[var(--wt-border)] p-3 flex flex-wrap items-center gap-2">
+            {[
+              { id: 'learning' as const, label: 'Buku Ajar Sistem WealthRio' },
+              { id: 'academy' as const, label: 'Lab Akademik & Rumus Interaktif' },
+              { id: 'visual-legend' as const, label: 'Legenda Visual & Provenance' },
+            ].map((k) => (
+              <button
+                key={k.id}
+                type="button"
+                onClick={() => setKnowledgeSub(k.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                  knowledgeSub === k.id
+                    ? 'bg-[var(--wt-blue-fill)] text-white'
+                    : 'text-[var(--wt-muted)] hover:text-[var(--wt-text)] hover:bg-[var(--wt-elevated)]'
+                }`}
+              >
+                {k.label}
+              </button>
+            ))}
+          </div>
+
+          {knowledgeSub === 'learning' && <LearningHubPage />}
+          {knowledgeSub === 'academy' && <AcademicResearchLabPage />}
+          {knowledgeSub === 'visual-legend' && <VisualLegendCenterPage />}
+        </div>
+      )}
+
+      {activeTab === 'settings' && <SettingsPage />}
+    </ModuleWorkspaceShell>
+  );
+}

@@ -1,0 +1,19 @@
+node_modules/
+build/*
+!build/installer-resources/
+dist/
+dist-electron/
+release/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+.data/
+__pycache__/
+*.pyc
+
+# Runtime Qlib / MLflow generated data & caches
+data/qlib_bei/
+mlruns/
+home/
