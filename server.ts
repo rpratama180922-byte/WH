@@ -4,6 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
+import { shutdownPythonQuantWorkers, warmPythonQuantWorker } from './src/server/services/pythonQuantRunner.ts';
 
 const COMPRESSIBLE_CT_RE = /^(text\/|application\/(json|javascript|xml|xhtml\+xml)|image\/svg\+xml)/i;
 
@@ -269,6 +270,12 @@ async function startServer() {
       aiActive: true,
     });
 
+    // Pre-warm the persistent quant worker so the first interactive request skips interpreter
+    // start-up + engine imports (run in the background, never blocks server readiness).
+    if (pyStat.available) {
+      void warmPythonQuantWorker();
+    }
+
     apiRouter.use('/', healthRouter);
     apiRouter.use('/security', securityRouter);
     apiRouter.use('/', rateLimit(360, 60_000));
@@ -481,10 +488,16 @@ async function startServer() {
 
   const gracefulShutdown = (signal: string) => {
     logStructured('INFO', 'server_shutting_down', { signal });
+    // Keep workers alive until in-flight requests finish, then stop them so no orphan Python
+    // processes remain (the `exit` hook is a final safety net).
     httpServer.close(() => {
+      shutdownPythonQuantWorkers();
       process.exit(0);
     });
-    setTimeout(() => process.exit(0), 3000).unref();
+    setTimeout(() => {
+      shutdownPythonQuantWorkers();
+      process.exit(0);
+    }, 3000).unref();
   };
   process.once('SIGTERM', () => gracefulShutdown('SIGTERM'));
   process.once('SIGINT', () => gracefulShutdown('SIGINT'));

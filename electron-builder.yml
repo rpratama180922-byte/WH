@@ -92,8 +92,8 @@ extraResources:
 
 publish:
   provider: github
-  owner: shoesre7-wq
-  repo: WealthRio
+  owner: rpratama180922-byte
+  repo: WH
   releaseType: release
 
 win:

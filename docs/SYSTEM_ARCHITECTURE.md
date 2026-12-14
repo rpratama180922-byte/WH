@@ -62,6 +62,10 @@ This document describes the **actual implemented architecture** verified from `s
 
 ## 5. Python Analytics Engine
 
+- **Warm Worker Pool (`src/server/services/pythonQuantRunner.ts` -> `python/quant_worker.py`)**:
+  - `quant_cli.py` and `backtester.py` actions are served by a persistent, pre-warmed Python worker over a JSON-lines protocol (`stdin`/`stdout`, UTF-8) instead of a fresh interpreter per request. Interpreter start-up + engine imports are paid once at server boot (`warmPythonQuantWorker()`), not on every call — interactive requests typically drop from ~0.3–2 s of overhead to single-digit milliseconds before compute.
+  - The pool defaults to **2 workers** (`WEALTHRIO_PYTHON_WORKERS`, 1–4) so a long backtest cannot block a scanner request; per-request timeouts recycle a wedged worker, an idle worker shuts down after 10 minutes (`WEALTHRIO_PYTHON_WORKER_IDLE_MS`), and `WEALTHRIO_PYTHON_WORKER=0` disables the pool.
+  - Any worker failure (missing script, unsupported runtime, crash) transparently falls back to the original one-shot subprocess path, keeping the API contract unchanged. Health checks reuse the warm worker for module verification, so `/api/runtime/health` reports true warm-path latency.
 - **Subprocess Bridge (`src/server/routes/quant.ts` -> `python/backtester.py`)**:
   - `POST /api/backtest/run` gathers universe prices, dividends, listing/delisting dates, historical index membership, and latest ratio records from PostgreSQL/`mockDb`, formats a JSON payload, and streams it over `stdin` to `python3 python/backtester.py`.
   - `python/backtester.py` uses pure Python standard library (`json`, `sys`, `math`, `statistics`)—requiring **zero** `pip` packages (`numpy`/`pandas` not required)—and enforces IDX 100-share lots, buy/sell broker fees, `0.1%` final sales tax, slippage, `10%` net dividend reinvestment/cash credit, T+0 signal -> next-bar or same-close deterministic execution with strict price look-ahead guards and survivorship checks.
