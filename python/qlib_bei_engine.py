@@ -94,8 +94,16 @@ def _dependency_install_command() -> str:
     return f'"{sys.executable}" -m pip install pyqlib==0.9.7 lightgbm'
 
 
-def _supported_runtime_setup_command() -> str:
-    return "powershell -ExecutionPolicy Bypass -File scripts\\setup-qlib-python.ps1"
+def _supported_runtime_setup_command(application_root: Optional[Path] = None) -> str:
+    root = application_root or Path(__file__).resolve().parent.parent
+    script_candidates = (
+        root / "scripts" / "setup-qlib-python.ps1",
+        root / "qlib-setup" / "scripts" / "setup-qlib-python.ps1",
+    )
+    for script_path in script_candidates:
+        if script_path.is_file():
+            return f'powershell -ExecutionPolicy Bypass -File "{script_path.resolve()}"'
+    return "powershell -ExecutionPolicy Bypass -File <repository>\\scripts\\setup-qlib-python.ps1"
 
 
 def _probe_qlib_modules() -> Tuple[bool, Optional[str], bool, Optional[str], Optional[str]]:

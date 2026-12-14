@@ -115,6 +115,20 @@ class QlibRuntimeStatusTests(unittest.TestCase):
                 self.assertIsNone(engine._find_dump_bin_script())
                 self.assertIn(missing_script, engine._dump_bin_script_error())
 
+    def test_runtime_setup_command_resolves_source_and_packaged_resource_paths(self):
+        with tempfile.TemporaryDirectory() as root:
+            root_path = Path(root)
+            source_script = root_path / "scripts" / "setup-qlib-python.ps1"
+            source_script.parent.mkdir(parents=True)
+            source_script.write_text("# source setup\n", encoding="utf-8")
+            self.assertIn(str(source_script.resolve()), engine._supported_runtime_setup_command(root_path))
+
+            source_script.unlink()
+            packaged_script = root_path / "qlib-setup" / "scripts" / "setup-qlib-python.ps1"
+            packaged_script.parent.mkdir(parents=True)
+            packaged_script.write_text("# packaged setup\n", encoding="utf-8")
+            self.assertIn(str(packaged_script.resolve()), engine._supported_runtime_setup_command(root_path))
+
 
 if __name__ == "__main__":
     unittest.main()

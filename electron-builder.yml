@@ -80,6 +80,10 @@ extraResources:
       - "*.py"
       - "requirements.txt"
       - "!test_*.py"
+  - from: python/requirements-qlib.txt
+    to: qlib-setup/python/requirements-qlib.txt
+  - from: scripts/setup-qlib-python.ps1
+    to: qlib-setup/scripts/setup-qlib-python.ps1
   - from: public/icons
     to: icons
     filter:
