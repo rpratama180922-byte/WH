@@ -340,13 +340,13 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
 
       {/* Floating Liquid Glass SideNavigation (Desktop) + Slide Drawer (Mobile) */}
       <aside
-        className={`print:hidden fixed lg:sticky top-0 lg:top-3 left-0 z-50 h-[100dvh] lg:h-[calc(100dvh-1.5rem)] lg:m-3 lg:mr-0 flex flex-col wt-glass-rail rounded-none lg:rounded-2xl overflow-hidden transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] wt-safe-top wt-safe-bottom ${
+        className={`print:hidden fixed lg:sticky top-0 lg:top-2 left-0 z-50 h-[100dvh] lg:h-[calc(100dvh-1rem)] lg:m-2 lg:mr-0 flex flex-col wt-glass-rail rounded-none lg:rounded-xl overflow-hidden transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] wt-safe-top wt-safe-bottom ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-        } ${collapsed ? 'w-[72px]' : 'w-[252px]'} shrink-0`}
+        } ${collapsed ? 'w-[72px]' : 'w-[238px]'} shrink-0`}
         aria-label="Navigasi Utama"
       >
         {/* Brand Header */}
-        <div className="h-[58px] px-3.5 flex items-center justify-between border-b border-[var(--wt-border)] shrink-0">
+        <div className="h-[52px] px-3 flex items-center justify-between border-b border-[var(--wt-border)] shrink-0">
           <Link
             to="/portfolio-office"
             className="flex items-center gap-2.5 min-w-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wt-blue)]/40"
@@ -407,7 +407,7 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
 
         {/* IHSG Live Benchmark Micro-Tile inside SideNavigation */}
         {!collapsed && ihsg && (
-          <div className="px-3.5 py-2.5 border-b border-[var(--wt-border)] bg-[var(--wt-elevated)]/65">
+          <div className="px-3 py-2 border-b border-[var(--wt-border)] bg-[var(--wt-elevated)]/65">
             <div className="flex items-center justify-between text-[10.5px] gap-1">
               <span className="font-semibold text-[var(--wt-muted)]">IHSG (^JKSE)</span>
               <div className="flex items-center gap-1.5">
@@ -443,7 +443,7 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
 
         {/* Sidebar Quick Module Filter (OpenUI5 SideNavigation Search) */}
         {!collapsed && (
-          <div className="px-2.5 pt-2.5 pb-1.5 shrink-0">
+          <div className="px-2 pt-1.5 pb-1 shrink-0">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-[var(--wt-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -469,7 +469,7 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Collapsible OpenUI5 Navigation Groups */}
-        <nav className="flex-1 overflow-y-auto py-2 px-2 space-y-1.5">
+        <nav className="flex-1 overflow-y-auto py-1.5 px-2 space-y-1">
           {filteredNavGroups.map((group) => {
             const isSearching = navFilter.trim().length > 0;
             const isOpen = collapsed || isSearching || expandedGroups.has(group.label);
@@ -523,7 +523,7 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
                             onMouseEnter={() => prefetchRouteChunk(item.to)}
                             onPointerDown={() => prefetchRouteChunk(item.to)}
                             className={() =>
-                              `flex items-center gap-2.5 px-2.5 min-h-[36px] lg:min-h-0 lg:h-8 rounded-lg text-[12px] transition-colors duration-100 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wt-blue)]/40 ${
+                              `flex items-center gap-2 px-2.5 min-h-[36px] lg:min-h-0 lg:h-7 rounded-lg text-[12px] transition-colors duration-100 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wt-blue)]/40 ${
                                 itemIsActive
                                   ? 'ui5-sidenav-item-active'
                                   : 'font-medium text-[var(--wt-muted)] hover:bg-[var(--wt-elevated)] hover:text-[var(--wt-text)]'
@@ -545,7 +545,7 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
 
         {/* Active Workspace User Card & Release Version Footer */}
         {!collapsed && (
-          <div className="p-3 border-t border-[var(--wt-border)] bg-[var(--wt-elevated)]/55 space-y-2">
+          <div className="p-2.5 border-t border-[var(--wt-border)] bg-[var(--wt-elevated)]/55 space-y-1.5">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-full bg-[var(--wt-blue-fill)] text-white font-mono font-bold text-xs flex items-center justify-center shrink-0">
                 {userInitial}
@@ -586,10 +586,10 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
         {/* Top Command ShellBar */}
         <header
           className={`print:hidden ${
-            uiPreferences.interface.stickyHeader ? 'sticky top-0 lg:top-3 z-30 wt-sticky-header' : 'relative z-20 lg:mt-3'
-          } wt-safe-top ui5-shellbar lg:mx-5 lg:rounded-2xl`}
+            uiPreferences.interface.stickyHeader ? 'sticky top-0 lg:top-2 z-30 wt-sticky-header' : 'relative z-20 lg:mt-2'
+          } wt-safe-top ui5-shellbar lg:mx-4 lg:rounded-xl`}
         >
-          <div className="h-[54px] px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-3">
+          <div className="h-[48px] px-3 sm:px-3 flex items-center justify-between gap-2 sm:gap-2.5">
             {/* Left Zone: Mobile toggle + Route Context Breadcrumb + Global Stock Search */}
             <div className="flex items-center gap-2 sm:gap-2.5 flex-1 min-w-0 max-w-2xl" ref={searchWrapRef}>
               <button
@@ -1117,7 +1117,7 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
           <div
             data-testid="market-overview-strip"
             aria-label="Strip Ringkasan Pasar BEI"
-            className="print:hidden lg:mx-5 lg:mt-2.5 rounded-none lg:rounded-[12px] bg-[var(--wt-glass-bg)] border-b lg:border border-[var(--wt-glass-border)] px-3 sm:px-4"
+            className="print:hidden lg:mx-4 lg:mt-2 rounded-none lg:rounded-[10px] bg-[var(--wt-glass-bg)] border-b lg:border border-[var(--wt-glass-border)] px-3 sm:px-3"
           >
             <div className="max-w-[1600px] mx-auto flex items-center justify-between gap-3 py-1.5 overflow-x-auto wt-no-scrollbar text-[10.5px] sm:text-[11px] font-mono tabular-nums whitespace-nowrap">
               <div className="flex items-center gap-2 sm:gap-3 shrink-0">
@@ -1189,7 +1189,7 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Main Scrollable Canvas */}
-        <main className="flex-1 min-w-0 p-2.5 sm:p-5 lg:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-6 max-w-[1600px] w-full mx-auto space-y-3.5 sm:space-y-4 overflow-x-clip">
+        <main className="flex-1 min-w-0 p-2.5 sm:p-4 lg:p-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-4 max-w-[1600px] w-full mx-auto space-y-3 overflow-x-clip">
           <ModuleBriefAndInsightBar />
           {children}
         </main>

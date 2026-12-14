@@ -61,8 +61,8 @@ export function PageHeader({
   const showSecondary = uiPrefs.interface.showSecondaryInfo;
 
   return (
-    <div className="ui5-dynamic-header px-4 py-3.5 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
-      <div className="min-w-0 flex-1 space-y-1">
+    <div className="ui5-dynamic-header px-3 py-2.5 flex flex-col xl:flex-row xl:items-center justify-between gap-2">
+      <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
           <h1 className="font-heading text-[17px] sm:text-[20px] lg:text-[22px] font-bold tracking-[-0.02em] text-[var(--wt-text)] text-balance leading-snug">
             {title}
@@ -216,7 +216,7 @@ export function MetricStrip({
   return (
     <div
       data-testid={testId}
-      className={`grid ${colClasses} gap-2.5 sm:gap-3 ${className}`}
+      className={`grid ${colClasses} gap-2 ${className}`}
     >
       {items.map((item) => {
         const toneClass =

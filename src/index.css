@@ -186,12 +186,12 @@
   html[data-density="compact"] {
     --density-scale: 0.86;
     --spacing-unit: 0.25rem;
-    --card-padding: 0.75rem;
-    --section-header-py: 0.5rem;
-    --table-row-height: 2rem;
-    --table-cell-px: 0.625rem;
-    --table-cell-py: 0.35rem;
-    --control-height: 1.875rem;
+    --card-padding: 0.6875rem;
+    --section-header-py: 0.4375rem;
+    --table-row-height: 1.875rem;
+    --table-cell-px: 0.5625rem;
+    --table-cell-py: 0.3125rem;
+    --control-height: 1.8125rem;
   }
 
   html[data-density="default"] {

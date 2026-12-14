@@ -130,7 +130,7 @@ export const ModuleBriefAndInsightBar = React.memo(function ModuleBriefAndInsigh
       className="print:hidden wt-glass overflow-hidden"
     >
       {/* Compact Header Strip */}
-      <div className="px-3.5 sm:px-4 py-2.5 bg-[var(--wt-elevated)]/40 border-b border-[var(--wt-border)]/80 flex flex-wrap items-center justify-between gap-2">
+      <div className="px-3 py-2 bg-[var(--wt-elevated)]/40 border-b border-[var(--wt-border)]/80 flex flex-wrap items-center justify-between gap-1.5">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-[var(--wt-text)]">
             <Info className="w-3.5 h-3.5 text-[var(--wt-blue-text)] shrink-0" />
