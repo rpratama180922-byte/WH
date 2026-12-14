@@ -21,7 +21,9 @@ export const physicsRouter = Router();
 const backtestJobs = new Map<
   string,
   { jobId: string; status: 'RUNNING' | 'COMPLETED' | 'FAILED'; result?: Record<string, unknown>; error?: string }
->();
+>;
+
+const MAX_UNIVERSE_SYMBOLS = 50;
 
 function normalizeSymbol(sym: string): string {
   return String(sym || '')
@@ -227,7 +229,24 @@ physicsRouter.get('/health', async (req, res) => {
 physicsRouter.get('/universe', optionalAuth, async (req: AuthRequest, res) => {
   try {
     const ctx = await loadPhysicsContext({ userId: req.dbUser?.id });
-    const items = ctx.assets.map((a) => {
+
+    // Apply limit/pagination: max 50 symbols, with optional search
+    let search = String(req.query.search || '').trim().toLowerCase();
+    let limit = Number(req.query.limit);
+    if (!limit || limit > MAX_UNIVERSE_SYMBOLS) limit = MAX_UNIVERSE_SYMBOLS;
+    if (limit < 1) limit = 1;
+
+    let filtered = ctx.assets;
+    if (search) {
+      filtered = filtered.filter((a) =>
+        normalizeSymbol(a.symbol).toLowerCase().includes(search) ||
+        a.name.toLowerCase().includes(search) ||
+        (a.sector ? a.sector.toLowerCase().includes(search) : false)
+      );
+    }
+    if (filtered.length > limit) filtered = filtered.slice(0, limit);
+
+    const items = filtered.map((a) => {
       const sym = normalizeSymbol(a.symbol);
       const last = a.prices[a.prices.length - 1];
       const prev = a.prices[a.prices.length - 2];
@@ -243,12 +262,16 @@ physicsRouter.get('/universe', optionalAuth, async (req: AuthRequest, res) => {
         tier34Snapshots: (ctx.orderFlowBySymbol[sym] ?? []).length,
       };
     });
-    res.json({ count: items.length, items });
+    res.json({ count: items.length, items, limit, search });
   } catch (err) {
     console.error('GET /api/physics/universe error:', err);
     res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal memuat universe Physics Engine.' });
   }
 });
+
+// ============================================================================
+// 2. IDX SURGE SCANNER & MARKET PHYSICS OVERVIEW
+// ============================================================================
 
 // ============================================================================
 // 2. IDX SURGE SCANNER & MARKET PHYSICS OVERVIEW
@@ -265,11 +288,41 @@ physicsRouter.get('/scanner', optionalAuth, async (req: AuthRequest, res) => {
     const signalState = String(req.query.signalState || '').trim();
     const sector = String(req.query.sector || '').trim();
 
+    // --- Accept explicit symbols list (max 50), otherwise use curated default ---
+    let symbols: string[] = [];
+    const rawSymbols = String(req.query.symbols || '').trim();
+    if (rawSymbols) {
+      symbols = rawSymbols.split(',').map(s => normalizeSymbol(s)).filter(Boolean);
+    }
+    // Enforce max 50 symbols
+    if (symbols.length > MAX_UNIVERSE_SYMBOLS) {
+      symbols = symbols.slice(0, MAX_UNIVERSE_SYMBOLS);
+    }
+    if (symbols.length === 0) {
+      // Use first 50 assets from context as default
+      const ctxDefault = await loadPhysicsContext({ userId: req.dbUser?.id });
+      symbols = ctxDefault.assets.slice(0, MAX_UNIVERSE_SYMBOLS).map((a) => normalizeSymbol(a.symbol));
+    }
+
     const ctx = await loadPhysicsContext({ userId: req.dbUser?.id });
+
+    // Filter ctx.assets to only the selected symbols
+    const selectedAssets = ctx.assets.filter((a) => symbols.includes(normalizeSymbol(a.symbol)));
+    const selectedIntraday = symbols.reduce((acc, sym) => {
+      const asset = ctx.assets.find((a) => normalizeSymbol(a.symbol) === sym);
+      if (asset) acc[sym] = ctx.intradayBySymbol[sym] ?? [];
+      return acc;
+    }, {} as Record<string, Array<Record<string, unknown>>>);
+    const selectedOrderFlow = symbols.reduce((acc, sym) => {
+      const asset = ctx.assets.find((a) => normalizeSymbol(a.symbol) === sym);
+      if (asset) acc[sym] = ctx.orderFlowBySymbol[sym] ?? [];
+      return acc;
+    }, {} as Record<string, Array<Record<string, unknown>>>);
+
     const out = await runPhysicsPython('physics_scanner', {
-      assets: ctx.assets,
-      intradayBySymbol: ctx.intradayBySymbol,
-      orderFlowBySymbol: ctx.orderFlowBySymbol,
+      assets: selectedAssets,
+      intradayBySymbol: selectedIntraday,
+      orderFlowBySymbol: selectedOrderFlow,
       filters: {
         horizon,
         targetPct: Number.isFinite(targetPct) ? targetPct : 2,

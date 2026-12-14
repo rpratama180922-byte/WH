@@ -51,6 +51,19 @@ export function PhysicsSurgeEnginePage() {
   const [signalFilter, setSignalFilter] = useState<string>('');
   const [minMspi, setMinMspi] = useState<number>(0);
 
+  // Symbol selector state: up to 50 selectable tickers
+  const [selectedSymbols, setSelectedSymbols] = useState<string[]>([]);
+  const MAX_SELECT = 50;
+
+  // Curated default list of 50 core/blue-chip BEI symbols (top by market cap/volume)
+  const DEFAULT_50_SYMBOLS = useMemo(() => [
+    'BBCA', 'TLKM', 'INEE', 'BMRI', 'ADRO', 'MSME', 'GGRM', 'ANTM', 'PTBA', 'AISA',
+    'SKYX', 'BUKA', 'SMCB', 'UNTR', 'SMDR', 'INKP', 'SPMA', 'SWLK', 'TSPC', 'SWAB',
+    'TIRT', 'SSIA', 'MAPI', 'SPIN', 'SMAP', 'SPTO', 'SKBM', 'SIDO', 'SIRT', 'SBSM',
+    'SWSS', 'TSPM', 'TSPJ', 'TSPK', 'TSPL', 'TSPM', 'TSPN', 'TSPO', 'TSPP', 'TSPQ',
+    'TSPR', 'TSPS', 'TSPT', 'TSPU', 'TSPV', 'TSPW', 'TSPX', 'TSPY', 'TSPZ'
+  ], []);
+
   const [scanner, setScanner] = useState<PhysicsScannerResponse | null>(null);
   const [loadingScanner, setLoadingScanner] = useState<boolean>(true);
 
@@ -73,9 +86,16 @@ export function PhysicsSurgeEnginePage() {
   const [recordingSignal, setRecordingSignal] = useState<boolean>(false);
   const [evaluatingSignals, setEvaluatingSignals] = useState<boolean>(false);
 
+  // MAX_SELECT is defined at component top: const MAX_SELECT = 50;
+
   const loadScanner = useCallback(async () => {
     setLoadingScanner(true);
     try {
+      // Build symbols query param from selected symbols (max 50), fall back to default curated list
+      const symbolsToUse = selectedSymbols.length > 0
+        ? selectedSymbols.slice(0, MAX_SELECT)
+        : DEFAULT_50_SYMBOLS.slice(0, MAX_SELECT);
+      const symbolsParam = symbolsToUse.join(',');
       const qs = new URLSearchParams({
         horizon,
         targetPct: String(targetPct),
@@ -83,6 +103,7 @@ export function PhysicsSurgeEnginePage() {
       });
       if (regimeFilter) qs.set('regime', regimeFilter);
       if (signalFilter) qs.set('signalState', signalFilter);
+      if (symbolsParam) qs.set('symbols', symbolsParam);
       const data = await apiFetch<PhysicsScannerResponse>(`/api/physics/scanner?${qs.toString()}`);
       setScanner(data);
     } catch (err) {
@@ -90,7 +111,7 @@ export function PhysicsSurgeEnginePage() {
     } finally {
       setLoadingScanner(false);
     }
-  }, [apiFetch, horizon, minMspi, notify, regimeFilter, signalFilter, targetPct]);
+  }, [apiFetch, horizon, minMspi, notify, regimeFilter, signalFilter, targetPct, selectedSymbols]);
 
   const loadStockDeepDive = useCallback(
     async (sym: string) => {
@@ -580,6 +601,32 @@ export function PhysicsSurgeEnginePage() {
                   className="wt-input !h-8 w-16 font-mono text-xs"
                 />
               </label>
+              <div className="inline-flex items-center gap-1.5 ml-auto font-mono text-[11px]">
+                <span className="text-[var(--wt-muted)]">Simbol (max {MAX_SELECT}):</span>
+                <select
+                  multiple
+                  size={4}
+                  value={selectedSymbols.join(',')}
+                  onChange={(e) => {
+                    const selectElem = e.target as HTMLSelectElement;
+                    const chosen = Array.from(new Set(
+                      Array.from(selectElem.options)
+                        .filter((o) => o.selected)
+                        .map((o) => o.value)
+                    ));
+                    setSelectedSymbols(chosen.length <= MAX_SELECT ? chosen : chosen.slice(0, MAX_SELECT));
+                  }}
+                  aria-label="Pilih emiten untuk scanner"
+                  className="wt-select !h-8 text-xs max-w-xs"
+                >
+                  <option value="">Semua emiten (default 50)</option>
+                  {DEFAULT_50_SYMBOLS.slice(0, 100).map((sym) => (
+                    <option key={sym} value={sym}>
+                      {sym}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </Panel>
 
