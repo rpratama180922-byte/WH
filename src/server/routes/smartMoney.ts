@@ -25,7 +25,7 @@ import {
 
 export const smartMoneyRouter = Router();
 
-function runSmartMoneyPython(action: string, payload: unknown, timeoutMs = 45_000): Promise<Record<string, unknown>> {
+function runSmartMoneyPython(action: string, payload: unknown, timeoutMs = 180_000): Promise<Record<string, unknown>> {
   return execPythonJsonScript({
     scriptRelativePath: 'python/quant_cli.py',
     stdinPayload: { action, payload },

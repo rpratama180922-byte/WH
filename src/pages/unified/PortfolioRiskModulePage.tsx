@@ -48,8 +48,8 @@ export function PortfolioRiskModulePage({
     const holdings: PortfolioHoldingSlice[] = (activePortfolio?.summary.holdings ?? []).map((h) => ({
       symbol: h.symbol,
       sectorName: h.sectorName || 'Lainnya',
-      weightPct: h.weightPct,
-      marketValue: h.marketValue,
+      weightPct: h.weightPct ?? 0,
+      marketValue: h.marketValue ?? 0,
     }));
 
     return evaluatePortfolioSuitability({

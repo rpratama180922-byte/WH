@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ShieldCheck,
   Lock,
@@ -44,10 +44,20 @@ interface NetworkDiagResponse {
   internetReachable: boolean;
   modeLabel: string;
   checks: {
+    backendApi: { healthy: boolean; latencyMs: number };
+    database: { healthy: boolean; mode: string; latencyMs: number };
+    pythonRuntime: { healthy: boolean; latencyMs: number; message: string | null };
     yahooIdx: { healthy: boolean; latencyMs: number; message: string };
     fxUsdIdr: { healthy: boolean; latencyMs: number; source: string; rate: number | null; message: string };
     aiEngine: { healthy: boolean; provider: string; providerLabel: string; model: string; message: string };
     websocketClients: number;
+  };
+  assessment: {
+    category: 'STABLE' | 'ATTENTION' | 'OUTAGE';
+    summary: string;
+    generatedBy: 'AI' | 'RULES';
+    model: string | null;
+    scopeNote: string;
   };
 }
 
@@ -77,6 +87,10 @@ export function SecurityAiNetworkPanels() {
   // Network Diagnostics State
   const [netDiag, setNetDiag] = useState<NetworkDiagResponse | null>(null);
   const [checkingNet, setCheckingNet] = useState(false);
+  const [networkProbeError, setNetworkProbeError] = useState<string | null>(null);
+  const [frontendBackendError, setFrontendBackendError] = useState<string | null>(null);
+  const [networkRoundTripMs, setNetworkRoundTripMs] = useState<number | null>(null);
+  const networkCheckInFlight = useRef(false);
 
   useEffect(() => {
     if (pinStatus) {
@@ -98,14 +112,49 @@ export function SecurityAiNetworkPanels() {
     }
   }, []);
 
-  const runNetworkCheck = useCallback(async () => {
+  const runNetworkCheck = useCallback(async (notifyFailure = false) => {
+    if (networkCheckInFlight.current) return;
+    networkCheckInFlight.current = true;
     setCheckingNet(true);
     try {
-      const diag = await fetchJson<NetworkDiagResponse>('/api/health/network');
-      setNetDiag(diag);
-    } catch {
-      notify('error', 'Gagal menjalankan pemeriksaan jaringan.');
+      const [auditSucceeded, pingSucceeded] = await Promise.all([
+        fetchJson<NetworkDiagResponse>(
+          '/api/health/network',
+          {},
+          { retries: 1, timeoutMs: 8_000 }
+        ).then(
+          (diag) => {
+            setNetDiag(diag);
+            setNetworkProbeError(null);
+            return true;
+          },
+          (err: unknown) => {
+            setNetworkProbeError(err instanceof Error ? err.message : 'Audit jaringan tidak tersedia.');
+            return false;
+          }
+        ),
+        (async () => {
+          const startedAt = performance.now();
+          try {
+            await fetchJson('/api/health', {}, { retries: 1, timeoutMs: 5_000 });
+            setNetworkRoundTripMs(Math.max(1, Math.round(performance.now() - startedAt)));
+            setFrontendBackendError(null);
+            return true;
+          } catch (err) {
+            setNetworkRoundTripMs(null);
+            setFrontendBackendError(err instanceof Error ? err.message : 'Server backend tidak merespons.');
+            return false;
+          }
+        })(),
+      ]);
+      if (notifyFailure && (!auditSucceeded || !pingSucceeded)) {
+        notify('error', 'Gagal menjalankan pemeriksaan jaringan.');
+      }
+    } catch (err) {
+      setNetworkProbeError(err instanceof Error ? err.message : 'Pemeriksaan jaringan gagal.');
+      if (notifyFailure) notify('error', 'Gagal menjalankan pemeriksaan jaringan.');
     } finally {
+      networkCheckInFlight.current = false;
       setCheckingNet(false);
     }
   }, [notify]);
@@ -113,6 +162,17 @@ export function SecurityAiNetworkPanels() {
   useEffect(() => {
     void loadAiConfig();
     void runNetworkCheck();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void runNetworkCheck();
+    }, 60_000);
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') void runNetworkCheck();
+    };
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
   }, [loadAiConfig, runNetworkCheck]);
 
   const activePreset = aiConfig?.availableProviders.find((p) => p.id === selectedProvider) ?? null;
@@ -484,7 +544,7 @@ export function SecurityAiNetworkPanels() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => void runNetworkCheck()}
+                onClick={() => void runNetworkCheck(true)}
                 disabled={checkingNet}
                 className="wt-btn-secondary !h-7 !px-2.5 text-[11px]"
               >
@@ -503,6 +563,52 @@ export function SecurityAiNetworkPanels() {
             </div>
           }
         />
+        <div
+          data-testid="network-audit-summary"
+          aria-live="polite"
+          className="mx-3 mt-3 rounded-xl border border-[var(--wt-border)] bg-[var(--wt-elevated)]/50 p-3 space-y-1.5 text-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-[var(--wt-text)]">Audit Konektivitas Frontend dan Backend</span>
+            <span
+              className={`font-semibold ${
+                frontendBackendError || netDiag?.assessment.category === 'OUTAGE'
+                  ? 'text-[var(--wt-negative)]'
+                  : netDiag?.assessment.category === 'ATTENTION'
+                    ? 'text-[var(--wt-warning)]'
+                    : 'text-[var(--wt-positive)]'
+              }`}
+            >
+              {frontendBackendError
+                ? 'Frontend ↔ Backend: Terputus'
+                : netDiag?.assessment.category === 'OUTAGE'
+                  ? 'Gangguan'
+                  : netDiag?.assessment.category === 'ATTENTION'
+                    ? 'Perlu Perhatian'
+                    : netDiag?.assessment.category === 'STABLE'
+                      ? 'Stabil'
+                      : 'Memeriksa'}
+            </span>
+          </div>
+          <p className="text-[11px] text-[var(--wt-muted)]">
+            {networkProbeError
+              ? `Pembaruan audit gagal: ${networkProbeError}. Menampilkan hasil terakhir bila tersedia.`
+              : netDiag?.assessment.summary ?? 'Memeriksa konektivitas frontend dan backend...'}
+          </p>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[10.5px] tabular-nums text-[var(--wt-muted)]">
+            <span>Browser ↔ API: {frontendBackendError ? 'Terputus' : networkRoundTripMs === null ? 'Tidak terukur' : `${networkRoundTripMs} ms`}</span>
+            <span>API ↔ Database: {netDiag?.checks.database.healthy ? `${netDiag.checks.database.latencyMs} ms` : 'Tidak terhubung'}</span>
+            <span>Python runtime: {netDiag?.checks.pythonRuntime.healthy ? 'Terhubung' : 'Tidak tersedia'}</span>
+            <span>
+              Kategori: {netDiag?.assessment.generatedBy === 'AI' ? `AI (${netDiag.assessment.model})` : 'Aturan berbasis probe'}
+            </span>
+          </div>
+          <p className="text-[10px] text-[var(--wt-muted)]">
+            {netDiag?.assessment.scopeNote ?? 'Indikator konektivitas; bukan audit keamanan siber.'}
+            {netDiag?.checkedAt ? ` Terakhir berhasil diperiksa ${new Date(netDiag.checkedAt).toLocaleTimeString('id-ID')}.` : ''}
+            {' '}Pembaruan otomatis setiap 60 detik.
+          </p>
+        </div>
         <div className="wt-panel-pad grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
           <div className="p-3 rounded-xl border border-[var(--wt-border)] bg-[var(--wt-elevated)]/50 space-y-1">
             <div className="flex items-center justify-between gap-2">

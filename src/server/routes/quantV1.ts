@@ -1641,7 +1641,7 @@ quantV1Router.post('/market-regime', optionalAuth, async (req: AuthRequest, res)
       symbol: cleanSym,
       assets: pythonAssets,
       benchmarkPrices,
-    });
+    }, 180_000);
     res.json(out);
   } catch (err) {
     console.error('POST /api/v1/market-regime error:', err);

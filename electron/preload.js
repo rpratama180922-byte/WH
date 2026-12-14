@@ -37,6 +37,7 @@ const desktopAPI = Object.freeze({
   getAppInfo: () => ipcRenderer.invoke('app:get-info'),
 
   checkForUpdates: () => ipcRenderer.invoke('updater:check'),
+  setUpdateRepositoryUrl: (url) => ipcRenderer.invoke('updater:set-repository-url', url),
   downloadUpdate: () => ipcRenderer.invoke('updater:download'),
   cancelDownload: () => ipcRenderer.invoke('updater:cancel'),
   installUpdate: () => ipcRenderer.invoke('updater:install'),

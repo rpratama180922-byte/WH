@@ -27,6 +27,31 @@ test('fetchJson retries transient HTML proxy error responses and resolves valid 
   assert.deepEqual(data, { ok: true, count: 42 });
 });
 
+test('fetchJson retries a transient JSON 503 and recovers when the backend returns', async () => {
+  let calls = 0;
+  const recoveringFetch = (async () => {
+    calls++;
+    if (calls === 1) {
+      return new Response(JSON.stringify({ message: 'Backend sedang dimulai ulang.' }), {
+        status: 503,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    return new Response(JSON.stringify({ status: 'ok' }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  const data = await fetchJson<{ status: string }>(
+    '/api/runtime/health',
+    {},
+    { retries: 1, retryDelayMs: 5, fetchFn: recoveringFetch }
+  );
+  assert.equal(calls, 2);
+  assert.deepEqual(data, { status: 'ok' });
+});
+
 test('fetchJson throws clear non-SyntaxError message when HTML persists across retries', async () => {
   let calls = 0;
   const mockFetch = (async () => {

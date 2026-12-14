@@ -26,6 +26,71 @@ interface AxeViolationItem {
   route: string;
 }
 
+export function findUnlabeledControls(txt: string, rel: string): string[] {
+  const unlabeledTags: string[] = [];
+  const associatedLabelIds = new Set<string>();
+  for (const match of txt.matchAll(/<label\b[^>]*\bhtmlFor\s*=\s*["']([^"']+)["'][^>]*>/g)) {
+    if (match[1]) associatedLabelIds.add(match[1]);
+  }
+
+  let i = 0;
+  while (i < txt.length) {
+    if (txt[i] === '<') {
+      const m = txt.slice(i).match(/^<(select|img|input)\b/);
+      if (m) {
+        const tag = m[1];
+        let j = i + m[0].length;
+        let depth = 0;
+        let quote: string | null = null;
+        while (j < txt.length) {
+          const ch = txt[j];
+          if (quote) {
+            if (ch === '\\') {
+              j += 2;
+              continue;
+            }
+            if (ch === quote) quote = null;
+          } else {
+            if (ch === '"' || ch === "'" || ch === '`') quote = ch;
+            else if (ch === '{') depth++;
+            else if (ch === '}') depth = Math.max(0, depth - 1);
+            else if (ch === '>' && depth === 0) break;
+          }
+          j++;
+        }
+        const rawTag = txt.slice(i, j + 1);
+        const lineNum = txt.slice(0, i).split('\n').length;
+        const id = rawTag.match(/\bid\s*=\s*["']([^"']+)["']/)?.[1];
+        const hasLabel =
+          txt.lastIndexOf('<label', i) > txt.lastIndexOf('</label', i) ||
+          (id !== undefined && associatedLabelIds.has(id));
+        const hasExplicitName =
+          /\b(aria-label|aria-labelledby|title)\s*=/.test(rawTag) ||
+          (tag === 'input' && /\bplaceholder\s*=/.test(rawTag));
+
+        if (tag === 'select' && !hasExplicitName && !hasLabel) {
+          unlabeledTags.push(`select@${rel}:${lineNum}`);
+        } else if (tag === 'img' && !/\balt\s*=/.test(rawTag)) {
+          unlabeledTags.push(`img@${rel}:${lineNum}`);
+        } else if (
+          tag === 'input' &&
+          !rel.endsWith('NominalInput.tsx') &&
+          !/type\s*=\s*["']?(hidden|checkbox|radio)["']?/.test(rawTag) &&
+          !hasExplicitName &&
+          !hasLabel
+        ) {
+          unlabeledTags.push(`input@${rel}:${lineNum}`);
+        }
+        i = j + 1;
+        continue;
+      }
+    }
+    i++;
+  }
+
+  return unlabeledTags;
+}
+
 export async function runAccessibilityAudit(ctx: AuditExecutionContext): Promise<AuditModuleOutput> {
   const started = performance.now();
   const testCases: AuditTestCaseRecord[] = [];
@@ -60,51 +125,7 @@ export async function runAccessibilityAudit(ctx: AuditExecutionContext): Promise
       }
     });
 
-    let i = 0;
-    while (i < txt.length) {
-      if (txt[i] === '<') {
-        const m = txt.slice(i).match(/^<(select|img|input)\b/);
-        if (m) {
-          const tag = m[1];
-          let j = i + m[0].length;
-          let depth = 0;
-          let quote: string | null = null;
-          while (j < txt.length) {
-            const ch = txt[j];
-            if (quote) {
-              if (ch === '\\') {
-                j += 2;
-                continue;
-              }
-              if (ch === quote) quote = null;
-            } else {
-              if (ch === '"' || ch === "'" || ch === '`') quote = ch;
-              else if (ch === '{') depth++;
-              else if (ch === '}') depth = Math.max(0, depth - 1);
-              else if (ch === '>' && depth === 0) break;
-            }
-            j++;
-          }
-          const rawTag = txt.slice(i, j + 1);
-          const lineNum = txt.slice(0, i).split('\n').length;
-          if (tag === 'select' && !/\b(aria-label|aria-labelledby|title|id)\s*=/.test(rawTag)) {
-            unlabeledTags.push(`select@${rel}:${lineNum}`);
-          } else if (tag === 'img' && !/\balt\s*=/.test(rawTag)) {
-            unlabeledTags.push(`img@${rel}:${lineNum}`);
-          } else if (
-            tag === 'input' &&
-            !rel.endsWith('NominalInput.tsx') &&
-            !/type\s*=\s*["']?(hidden|checkbox|radio)["']?/.test(rawTag) &&
-            !/\b(aria-label|aria-labelledby|placeholder|title|id)\s*=/.test(rawTag)
-          ) {
-            unlabeledTags.push(`input@${rel}:${lineNum}`);
-          }
-          i = j + 1;
-          continue;
-        }
-      }
-      i++;
-    }
+    unlabeledTags.push(...findUnlabeledControls(txt, rel));
   }
 
   const staticDur = Math.max(1, Math.round(performance.now() - staticStart));

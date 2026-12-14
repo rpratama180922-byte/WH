@@ -35,6 +35,7 @@ import { formatIDR } from '../../lib/finance.ts';
 interface QlibStatusResponse {
   ok: boolean;
   wealthrioUniverseCount?: number;
+  issuers?: Array<{ symbol: string; name: string }>;
   environment?: {
     pythonVersion: string;
     qlibAvailable: boolean;
@@ -113,6 +114,7 @@ interface QlibWorkflowResult {
   config: {
     featureSet: 'Alpha158' | 'Alpha360';
     universe: string;
+    selectedSymbols?: string[];
     topk: number;
     nDrop: number;
     learningRate: number;
@@ -185,10 +187,10 @@ interface QlibWorkflowResult {
 }
 
 const UNIVERSE_OPTIONS = [
+  { value: 'custom', label: 'Pilihan Emiten (ceklist manual)' },
   { value: 'idx_top150', label: 'BEI Top 150 Likuid (Multi-Tahun)' },
   { value: 'idx_lq45', label: 'Indeks LQ45 (Blue Chips)' },
   { value: 'idx_syariah', label: 'Saham Syariah (ISSI)' },
-  { value: 'idx_all844', label: 'Seluruh 844 Emiten BEI' },
 ] as const;
 
 function formatUniverseLabel(code: string): string {
@@ -206,7 +208,9 @@ export const QlibBeiLabPage: React.FC = () => {
 
   // Workflow parameters
   const [featureSet, setFeatureSet] = useState<'Alpha158' | 'Alpha360'>('Alpha158');
-  const [universe, setUniverse] = useState<string>('idx_top150');
+  const [universe, setUniverse] = useState<string>('custom');
+  const [selectedIssuers, setSelectedIssuers] = useState<string[]>([]);
+  const [issuerFilter, setIssuerFilter] = useState('');
   const [topk, setTopk] = useState<number>(20);
   const [nDrop, setNDrop] = useState<number>(4);
   const [learningRate, setLearningRate] = useState<number>(0.05);
@@ -216,6 +220,19 @@ export const QlibBeiLabPage: React.FC = () => {
 
   const [activeRun, setActiveRun] = useState<QlibWorkflowResult | null>(null);
   const [activeTab, setActiveTab] = useState<'overview' | 'factors' | 'signals' | 'pipeline'>('overview');
+
+  const filteredIssuers = useMemo(() => {
+    const query = issuerFilter.trim().toLocaleLowerCase();
+    return (status?.issuers ?? []).filter(
+      (issuer) => !query || issuer.symbol.toLocaleLowerCase().includes(query) || issuer.name.toLocaleLowerCase().includes(query)
+    );
+  }, [issuerFilter, status?.issuers]);
+
+  const toggleIssuer = (symbol: string) => {
+    setSelectedIssuers((selected) =>
+      selected.includes(symbol) ? selected.filter((item) => item !== symbol) : [...selected, symbol]
+    );
+  };
 
   const fetchStatus = useCallback(async (autoLoadLatest = false) => {
     setLoadingStatus(true);
@@ -306,6 +323,7 @@ export const QlibBeiLabPage: React.FC = () => {
         body: JSON.stringify({
           featureSet,
           universe,
+          ...(universe === 'custom' ? { selectedSymbols: selectedIssuers } : {}),
           topk,
           nDrop,
           learningRate,
@@ -401,7 +419,7 @@ export const QlibBeiLabPage: React.FC = () => {
             <button
               type="button"
               onClick={handleRunWorkflow}
-              disabled={running || dumping || !storeReady}
+              disabled={running || dumping || !storeReady || (universe === 'custom' && selectedIssuers.length === 0)}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm disabled:opacity-50 transition-colors cursor-pointer"
             >
               {running ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
@@ -518,6 +536,7 @@ export const QlibBeiLabPage: React.FC = () => {
               Semesta Emiten BEI
             </label>
             <select
+              aria-label="Semesta Emiten BEI"
               value={universe}
               onChange={(e) => setUniverse(e.target.value)}
               className="w-full rounded-lg border border-[#CBD5E1] dark:border-[#2B354B] bg-[#F8FAFC] dark:bg-[#0F131D] px-2.5 py-1.5 text-xs text-[#0F172A] dark:text-[#F1F5F9]"
@@ -572,6 +591,7 @@ export const QlibBeiLabPage: React.FC = () => {
                 step={0.01}
                 min={0.01}
                 max={0.2}
+                aria-label="Learning rate"
                 value={learningRate}
                 onChange={(e) => setLearningRate(Number(e.target.value) || 0.05)}
                 className="w-full rounded-lg border border-[#CBD5E1] dark:border-[#2B354B] bg-[#F8FAFC] dark:bg-[#0F131D] px-2 py-1.5 text-xs text-[#0F172A] dark:text-[#F1F5F9]"
@@ -580,6 +600,7 @@ export const QlibBeiLabPage: React.FC = () => {
                 type="number"
                 min={15}
                 max={255}
+                aria-label="Jumlah leaves"
                 value={numLeaves}
                 onChange={(e) => setNumLeaves(Number(e.target.value) || 63)}
                 className="w-full rounded-lg border border-[#CBD5E1] dark:border-[#2B354B] bg-[#F8FAFC] dark:bg-[#0F131D] px-2 py-1.5 text-xs text-[#0F172A] dark:text-[#F1F5F9]"
@@ -597,6 +618,7 @@ export const QlibBeiLabPage: React.FC = () => {
                 type="number"
                 min={3}
                 max={12}
+                aria-label="Kedalaman maksimum"
                 value={maxDepth}
                 onChange={(e) => setMaxDepth(Number(e.target.value) || 6)}
                 className="w-full rounded-lg border border-[#CBD5E1] dark:border-[#2B354B] bg-[#F8FAFC] dark:bg-[#0F131D] px-2 py-1.5 text-xs text-[#0F172A] dark:text-[#F1F5F9]"
@@ -606,12 +628,71 @@ export const QlibBeiLabPage: React.FC = () => {
                 min={30}
                 max={400}
                 step={10}
+                aria-label="Jumlah boosting rounds"
                 value={numBoostRound}
                 onChange={(e) => setNumBoostRound(Number(e.target.value) || 120)}
                 className="w-full rounded-lg border border-[#CBD5E1] dark:border-[#2B354B] bg-[#F8FAFC] dark:bg-[#0F131D] px-2 py-1.5 text-xs text-[#0F172A] dark:text-[#F1F5F9]"
               />
             </div>
           </div>
+
+          {universe === 'custom' && (
+            <div className="mt-4 sm:col-span-2 lg:col-span-6 rounded-lg border border-[#E2E7F0] dark:border-[#232A3B] bg-[#F8FAFC] dark:bg-[#0F131D] p-3">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 mb-2">
+                <div className="flex-1">
+                  <label htmlFor="qlib-issuer-search" className="block text-[11px] font-medium text-[#475569] dark:text-[#94A3B8] mb-1">
+                    Cari emiten berdasarkan kode atau nama
+                  </label>
+                  <input
+                    id="qlib-issuer-search"
+                    type="search"
+                    value={issuerFilter}
+                    onChange={(event) => setIssuerFilter(event.target.value)}
+                    placeholder="Contoh: BBCA atau Bank Central"
+                    className="w-full rounded-lg border border-[#CBD5E1] dark:border-[#2B354B] bg-white dark:bg-[#141824] px-2.5 py-1.5 text-xs text-[#0F172A] dark:text-[#F1F5F9]"
+                  />
+                </div>
+                <div className="flex items-center gap-2 text-[11px] text-[#475569] dark:text-[#94A3B8] sm:pt-5">
+                  <span>{selectedIssuers.length} emiten dipilih</span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIssuers([])}
+                    disabled={selectedIssuers.length === 0}
+                    className="rounded border border-[#CBD5E1] dark:border-[#2B354B] px-2 py-1 disabled:opacity-50"
+                  >
+                    Hapus pilihan
+                  </button>
+                </div>
+              </div>
+              <div className="max-h-56 overflow-y-auto rounded border border-[#E2E7F0] dark:border-[#232A3B] bg-white dark:bg-[#141824]">
+                {filteredIssuers.length > 0 ? (
+                  filteredIssuers.map((issuer) => (
+                    <label
+                      key={issuer.symbol}
+                      className="flex items-center gap-2 border-b border-[#E2E7F0] dark:border-[#232A3B] px-2.5 py-1.5 last:border-b-0 text-xs text-[#0F172A] dark:text-[#F1F5F9]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedIssuers.includes(issuer.symbol)}
+                        onChange={() => toggleIssuer(issuer.symbol)}
+                      />
+                      <span className="font-mono font-semibold">{issuer.symbol}</span>
+                      <span className="text-[#64748B] dark:text-[#94A3B8]">{issuer.name}</span>
+                    </label>
+                  ))
+                ) : (
+                  <p className="px-3 py-4 text-center text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    {status?.issuers?.length ? 'Emiten tidak ditemukan.' : 'Daftar emiten belum tersedia.'}
+                  </p>
+                )}
+              </div>
+              {selectedIssuers.length === 0 && (
+                <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-300">
+                  Pilih setidaknya satu emiten. Tidak ada emiten yang diuji secara otomatis.
+                </p>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

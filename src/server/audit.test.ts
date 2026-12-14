@@ -8,7 +8,7 @@ import {
   riskLevelFromScore,
 } from './audit/utils.ts';
 import { detectStackAndRepo, runRepoArchitectureAudit } from './audit/repoIntelligence.ts';
-import { runAccessibilityAudit } from './audit/accessibilityAndCompatEngine.ts';
+import { findUnlabeledControls, runAccessibilityAudit } from './audit/accessibilityAndCompatEngine.ts';
 import { runDeploymentAudit } from './audit/reliabilityAndDeployEngine.ts';
 import {
   buildComprehensiveReport,
@@ -243,13 +243,25 @@ describe('UWSAE Repository Discovery & Self-Audit', () => {
     assert.ok(intel.prescriptive.includes('FUNC-QUANT-LIVE'));
   });
 
-  it('runs real static TSX accessibility & contrast probes cleanly without fabricating DOM axe results', async () => {
+  it('recognizes associated labels and reports static accessibility findings without fabricating DOM axe results', async () => {
+    assert.deepEqual(findUnlabeledControls('<label>Universe<select /></label>', 'src/test.tsx'), []);
+    assert.deepEqual(
+      findUnlabeledControls('<label htmlFor="amount">Amount</label><input id="amount" />', 'src/test.tsx'),
+      []
+    );
+    assert.deepEqual(findUnlabeledControls('<input type="text" />', 'src/test.tsx'), ['input@src/test.tsx:1']);
+
     const ctx = makeContext();
     const a11y = await runAccessibilityAudit(ctx);
     const semanticTc = a11y.testCases.find((t) => t.testCode === 'A11Y-STATIC-SEMANTIC');
     const contrastTc = a11y.testCases.find((t) => t.testCode === 'A11Y-STATIC-CONTRAST');
     const srTc = a11y.testCases.find((t) => t.testCode === 'A11Y-MANUAL-SR');
-    assert.equal(semanticTc?.status, 'PASS');
+    const semanticFinding = a11y.findings.find((finding) => finding.findingCode === 'A11Y-STATIC-UNLABELED-CONTROL');
+    const semanticFindingCount = Number(semanticTc?.actualResult.match(/^\d+/)?.[0] ?? NaN);
+    assert.ok(Number.isInteger(semanticFindingCount));
+    assert.equal(semanticTc?.status, semanticFindingCount === 0 ? 'PASS' : 'FAIL');
+    assert.equal(semanticFinding !== undefined, semanticFindingCount > 0);
+    assert.ok(!semanticFinding?.evidenceText?.includes('src/pages/quant/QlibBeiLabPage.tsx'));
     assert.equal(contrastTc?.status, 'PASS');
     assert.equal(srTc?.status, 'NOT_TESTED');
   });

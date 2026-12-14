@@ -15,7 +15,7 @@ const net = require('node:net');
 const path = require('node:path');
 
 const { createAppMenu } = require('./menu');
-const { registerIpcHandlers, validateExternalUrl } = require('./ipc-handlers');
+const { registerIpcHandlers, validateExternalUrl, isAllowedAuthNavigation } = require('./ipc-handlers');
 const { createUpdaterService } = require('./updater');
 
 const APP_NAME = 'WealthRio';
@@ -447,6 +447,16 @@ function createWindow(targetRoute = '') {
       const parsed = new URL(navigationUrl);
       const allowed = getAllowedOrigins();
       if (allowed.includes(parsed.origin)) {
+        return;
+      }
+      const firebaseConfig = (() => {
+        try {
+          return JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'firebase-applet-config.json'), 'utf8'));
+        } catch {
+          return {};
+        }
+      })();
+      if (isAllowedAuthNavigation(navigationUrl, firebaseConfig.authDomain)) {
         return;
       }
       event.preventDefault();

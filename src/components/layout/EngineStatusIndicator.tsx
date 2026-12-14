@@ -11,6 +11,7 @@ export function EngineStatusIndicator() {
     isPartial,
     checking,
     health,
+    frontendBackendLatencyMs,
     probeError,
     tooltip,
     refresh,
@@ -157,6 +158,17 @@ export function EngineStatusIndicator() {
                     <span className="text-[var(--wt-muted)]">Latensi Probe</span>
                     <span className="font-mono text-[var(--wt-text)]">{health.pythonLatencyMs ?? health.latencyMs} ms</span>
                   </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[var(--wt-muted)]">Frontend ↔ Backend</span>
+                    <span className="font-mono text-[var(--wt-text)]">
+                      {frontendBackendLatencyMs === null ? 'Belum terukur' : `${frontendBackendLatencyMs} ms`}
+                    </span>
+                  </div>
+                  {probeError && (
+                    <div className="p-2 rounded border border-[#EF4444]/40 bg-[#EF4444]/10 text-[10px] text-[#B91C1C] dark:text-[#F87171]">
+                      Probe terbaru gagal; detail di atas berasal dari hasil sukses terakhir.
+                    </div>
+                  )}
                   {health.quantMissingModules && health.quantMissingModules.length > 0 && (
                     <div className="p-2 rounded border border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[10px] font-mono text-[#92400E] dark:text-[#FBBF24]">
                       Modul bermasalah: {health.quantMissingModules.join(', ')}

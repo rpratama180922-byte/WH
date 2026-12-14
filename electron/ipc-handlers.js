@@ -44,6 +44,22 @@ function validateExternalUrl(rawUrl) {
   }
 }
 
+function isAllowedAuthNavigation(rawUrl, authDomain) {
+  if (typeof rawUrl !== 'string') return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'accounts.google.com' || host === 'accounts.google.co.id') return true;
+    if (typeof authDomain === 'string' && authDomain.trim()) {
+      return host === authDomain.trim().toLowerCase();
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 function registerIpcHandlers({
   updater,
   buildMeta,
@@ -58,6 +74,7 @@ function registerIpcHandlers({
     'app:get-info',
     'updater:get-state',
     'updater:check',
+    'updater:set-repository-url',
     'updater:download',
     'updater:cancel',
     'updater:install',
@@ -105,6 +122,11 @@ function registerIpcHandlers({
   ipcMain.handle('updater:check', async (event) => {
     assertTrusted(event, getAllowedOrigins, 'updater:check');
     return updater.checkForUpdates({ silent: false });
+  });
+
+  ipcMain.handle('updater:set-repository-url', (event, repositoryUrl) => {
+    assertTrusted(event, getAllowedOrigins, 'updater:set-repository-url');
+    return updater.setRepositoryUrl(repositoryUrl);
   });
 
   ipcMain.handle('updater:download', async (event) => {
@@ -164,5 +186,6 @@ function registerIpcHandlers({
 module.exports = {
   registerIpcHandlers,
   validateExternalUrl,
+  isAllowedAuthNavigation,
   isTrustedSender,
 };

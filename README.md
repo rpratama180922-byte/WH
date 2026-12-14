@@ -78,6 +78,14 @@ npm run electron:publish  # Build & publish installer + auto-update metadata to 
 
 ## Desktop Application Architecture (Electron + GitHub Auto-Update)
 
+### Google Sign-In Configuration
+
+- The identity sign-in requests only the Google/Firebase profile and email identity. It does not add Gmail or Google Drive scopes.
+- Public Firebase web configuration is in `firebase-applet-config.json`. Optional environment aliases are `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, and `VITE_FIREBASE_PROJECT_ID`; never put service-account private keys or OAuth client secrets in these variables or in the renderer.
+- Backend verification requires `FIREBASE_PROJECT_ID`, `REQUIRE_STRICT_AUTH=true`, and optionally `AUTHORIZED_USER_EMAIL`.
+- In Firebase Console → Authentication → Sign-in method, enable Google. Add the Firebase hosted callback `https://<VITE_FIREBASE_AUTH_DOMAIN>/__/auth/handler` and any deployed web app origin to Authorized domains.
+- In Electron, Firebase redirect navigation is allowed only for `accounts.google.com`, `accounts.google.co.id`, and the configured Firebase `authDomain`. The app callback remains the Electron app origin on `http://127.0.0.1:<port>` or the configured development URL.
+
 WealthRio runs natively as a cross-platform Desktop Application (Windows, macOS, Linux) powered by **Electron**, **electron-builder**, and **electron-updater** while keeping 100% of the existing web features, UI, routing, Python Quant Engine, and database layers intact.
 
 ### Desktop Directory Structure
@@ -122,5 +130,7 @@ Windows auto-updates are delivered **only** when a semantic version release is p
    ```
 4. GitHub Actions (`.github/workflows/release.yml`) automatically verifies TypeScript/Vite/server builds, packages Windows x64 NSIS and portable installers + `latest.yml` metadata, and publishes the GitHub Release using `secrets.GITHUB_TOKEN`.
 5. Existing desktop users open **Help → Check for Updates** (or click the **Update Center** button in the top bar / Settings), review the changelog, click **Download Update**, monitor real-time progress, and click **Restart and Install**.
+
+The update source can be changed in the desktop app's **Update Center** using a public HTTPS GitHub repository URL (`https://github.com/owner/repository`). The selected source is stored in the user's local app data and is used for both release checks and packaged Windows downloads.
 
 > **Note on Existing Architecture Notes**: Pre-existing repository files [`docs/ARCHITECTURE_AND_FORMULAS.md`](./docs/ARCHITECTURE_AND_FORMULAS.md) and [`docs/INVESTOS_EXPANSION_AUDIT_AND_PLAN.md`](./docs/INVESTOS_EXPANSION_AUDIT_AND_PLAN.md) remain preserved alongside this complete Phase 1–8 documentation suite. Where historical notes differ (such as schema table count: the current schema defines **72** `pgTable` tables rather than 57), this suite reflects the live audited codebase.

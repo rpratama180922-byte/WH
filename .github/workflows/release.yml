@@ -68,7 +68,7 @@ jobs:
         include:
           - platform: windows
             os: windows-latest
-            build_cmd: npx electron-builder --win --x64
+            build_cmd: npx electron-builder --win --x64 --config.publish.owner=rpratama180922-byte --config.publish.repo=WH
 
     runs-on: ${{ matrix.os }}
     steps:

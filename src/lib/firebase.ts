@@ -3,6 +3,8 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   onAuthStateChanged,
   signOut,
   type User,
@@ -10,17 +12,46 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 
 export const GOOGLE_DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'] as const;
+export const GOOGLE_IDENTITY_SCOPES = [] as const;
 
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
-export const googleAuthProvider = new GoogleAuthProvider();
+export const googleIdentityProvider = new GoogleAuthProvider();
+googleIdentityProvider.setCustomParameters({ prompt: 'select_account' });
+
+export const googleDriveAuthProvider = new GoogleAuthProvider();
 for (const scope of GOOGLE_DRIVE_SCOPES) {
-  googleAuthProvider.addScope(scope);
+  googleDriveAuthProvider.addScope(scope);
 }
-googleAuthProvider.setCustomParameters({ prompt: 'select_account' });
+googleDriveAuthProvider.setCustomParameters({ prompt: 'select_account' });
 
 let isSigningIn = false;
 let cachedDriveAccessToken: string | null = null;
+
+export async function googleIdentitySignIn(): Promise<void> {
+  await signInWithRedirect(auth, googleIdentityProvider);
+}
+
+export async function getRedirectIdentityResult(): Promise<User | null> {
+  const result = await getRedirectResult(auth);
+  return result?.user ?? null;
+}
+
+export async function getGoogleIdentityIdToken(forceRefresh = false): Promise<string | null> {
+  const user = auth.currentUser;
+  return user ? user.getIdToken(forceRefresh) : null;
+}
+
+export function subscribeToGoogleIdentity(
+  onChange: (user: User | null) => void
+): () => void {
+  return onAuthStateChanged(auth, onChange);
+}
+
+export async function googleIdentitySignOut(): Promise<void> {
+  cachedDriveAccessToken = null;
+  await signOut(auth);
+}
 
 export function initGoogleDriveAuth(
   onAuthSuccess?: (user: User, token: string) => void,
@@ -44,7 +75,7 @@ export function initGoogleDriveAuth(
 export async function googleDriveSignIn(): Promise<{ user: User; accessToken: string }> {
   isSigningIn = true;
   try {
-    const result = await signInWithPopup(auth, googleAuthProvider);
+    const result = await signInWithPopup(auth, googleDriveAuthProvider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
       throw new Error('Gagal memperoleh token akses Google Drive. Pastikan popup izin disetujui.');

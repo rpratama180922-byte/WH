@@ -1,3 +1,5 @@
+import { getGoogleIdentityIdToken } from './firebase.ts';
+
 export interface FetchJsonOptions {
   retries?: number;
   retryDelayMs?: number;
@@ -179,6 +181,14 @@ async function executeFetchJson<T = unknown>(
       const headers = new Headers(init.headers);
       if (!headers.has('Accept')) {
         headers.set('Accept', 'application/json');
+      }
+      if (!headers.has('Authorization')) {
+        try {
+          const idToken = await getGoogleIdentityIdToken();
+          if (idToken) headers.set('Authorization', `Bearer ${idToken}`);
+        } catch {
+          // Public/local API fallback remains available when auth state is unavailable.
+        }
       }
       if (attempt > 0 && isIdempotent) {
         headers.set('Cache-Control', 'no-cache, no-store');

@@ -137,7 +137,7 @@ test('buildResilientDailyBrief produces grounded Indonesian brief from IDX data 
     'Server Gemini sedang padat sementara.'
   );
 
-  assert.equal(payload.model, 'live-macro-feed');
+  assert.equal(payload.model, 'wealthrio-quant-id-v2');
   assert.equal(payload.tone, 'Optimis Terukur');
   assert.equal(payload.ihsgClose, 7680.5);
   assert.equal(payload.usdIdrRate, 15840);

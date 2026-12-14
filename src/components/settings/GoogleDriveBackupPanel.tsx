@@ -18,6 +18,10 @@ import { Panel, SectionHeader } from '../ui/TerminalPrimitives.tsx';
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import {
   initGoogleDriveAuth,
+  googleIdentitySignIn,
+  googleIdentitySignOut,
+  getRedirectIdentityResult,
+  subscribeToGoogleIdentity,
   googleDriveSignIn,
   googleDriveSignOut,
   getCachedDriveAccessToken,
@@ -141,6 +145,8 @@ export function GoogleDriveBackupPanel({ compact = false }: { compact?: boolean 
   const [driveToken, setDriveToken] = useState<string | null>(() => getCachedDriveAccessToken());
   const [needsAuth, setNeedsAuth] = useState(() => !getCachedDriveAccessToken());
   const [signingIn, setSigningIn] = useState(false);
+  const [identityUser, setIdentityUser] = useState<User | null>(null);
+  const [identitySigningIn, setIdentitySigningIn] = useState(false);
 
   const [savingLocal, setSavingLocal] = useState(false);
   const [lastLocalSave, setLastLocalSave] = useState<SaveLocalResponse | null>(null);
@@ -186,6 +192,11 @@ export function GoogleDriveBackupPanel({ compact = false }: { compact?: boolean 
       }
     );
     return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    void getRedirectIdentityResult().catch(() => undefined);
+    return subscribeToGoogleIdentity((user) => setIdentityUser(user));
   }, []);
 
   useEffect(() => {
@@ -259,6 +270,24 @@ export function GoogleDriveBackupPanel({ compact = false }: { compact?: boolean 
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Gagal membaca file cadangan JSON.');
     }
+  };
+
+  const handleIdentitySignIn = async () => {
+    setIdentitySigningIn(true);
+    try {
+      await googleIdentitySignIn();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal masuk dengan akun Google.';
+      setDriveError(msg);
+      notify('error', msg);
+      setIdentitySigningIn(false);
+    }
+  };
+
+  const handleIdentitySignOut = async () => {
+    await googleIdentitySignOut();
+    setIdentityUser(null);
+    notify('info', 'Identitas Google diputuskan.');
   };
 
   const handleGoogleSignIn = async () => {
@@ -499,6 +528,38 @@ export function GoogleDriveBackupPanel({ compact = false }: { compact?: boolean 
               <span>SHA-256: {lastLocalSave.checksumSha256.slice(0, 16)}…</span>
             </div>
           )}
+        </div>
+
+        <div className="p-3 rounded-lg border border-[var(--wt-border)] bg-[var(--wt-surface)]">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="font-semibold text-[var(--wt-text)]">Identitas Google</div>
+              <p className="text-[11px] text-[var(--wt-muted)]">
+                Masuk hanya untuk email dan profil akun. Tidak meminta akses Gmail atau Google Drive.
+              </p>
+            </div>
+            {identityUser ? (
+              <div className="flex items-center gap-2">
+                <div className="text-right">
+                  <div className="text-[11px] font-semibold text-[var(--wt-text)]">{identityUser.displayName || 'Akun Google'}</div>
+                  <div className="text-[10px] text-[var(--wt-muted)] font-mono">{identityUser.email}</div>
+                </div>
+                <button type="button" onClick={() => void handleIdentitySignOut()} className="px-3 py-1.5 rounded border border-[var(--wt-border-strong)] text-[11px]">
+                  Keluar
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handleIdentitySignIn()}
+                disabled={identitySigningIn}
+                data-testid="google-identity-signin-btn"
+                className="gsi-material-button inline-flex items-center gap-2 h-10 px-4 rounded-md border border-[#747775]/40 bg-white text-[#1F1F1F] text-[13px] disabled:opacity-60"
+              >
+                {identitySigningIn ? 'Menghubungkan...' : 'Sign in with Google'}
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Google Drive Cloud Backup Section */}

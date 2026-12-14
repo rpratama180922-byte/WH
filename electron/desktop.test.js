@@ -2,7 +2,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const EventEmitter = require('node:events');
+const fs = require('node:fs');
 const Module = require('node:module');
+const os = require('node:os');
 const path = require('node:path');
 
 // Stub minimal electron module for pure unit testing outside Electron runtime
@@ -11,6 +14,7 @@ const electronStub = {
     isPackaged: false,
     getVersion: () => '1.2.0',
     getName: () => 'WealthRio',
+    getPath: () => path.join(os.tmpdir(), 'wealthrio-updater-tests'),
   },
   net: {
     fetch: async () => ({
@@ -39,13 +43,26 @@ const electronStub = {
 };
 
 const origLoad = Module._load;
+let electronUpdaterStub = null;
 Module._load = function patchedLoad(request, parent, isMain) {
   if (request === 'electron') return electronStub;
+  if (request === 'electron-updater' && electronUpdaterStub) return electronUpdaterStub;
   return origLoad.apply(this, arguments);
 };
 
-const { compareSemver, formatReleaseNotes, createUpdaterService, MSG_UP_TO_DATE } = require('./updater');
-const { validateExternalUrl, isTrustedSender, registerIpcHandlers } = require('./ipc-handlers');
+const {
+  compareSemver,
+  formatReleaseNotes,
+  createUpdaterService,
+  parseGitHubRepositoryUrl,
+  MSG_UP_TO_DATE,
+} = require('./updater');
+const {
+  validateExternalUrl,
+  isAllowedAuthNavigation,
+  isTrustedSender,
+  registerIpcHandlers,
+} = require('./ipc-handlers');
 
 test('compareSemver compares semantic versions accurately', () => {
   assert.equal(compareSemver('1.0.1', '1.0.0'), 1);
@@ -62,6 +79,149 @@ test('formatReleaseNotes sanitizes HTML safely into plain text lines', () => {
   assert.ok(!cleaned.includes('<h3>'));
   assert.ok(cleaned.includes('Release v1.2.0'));
   assert.ok(cleaned.includes('- Fix chart'));
+});
+
+test('parseGitHubRepositoryUrl accepts repository URLs and rejects non-repository URLs', () => {
+  assert.deepEqual(parseGitHubRepositoryUrl(' https://github.com/acme/wealthrio/ '), {
+    owner: 'acme',
+    repo: 'wealthrio',
+    url: 'https://github.com/acme/wealthrio',
+  });
+  assert.deepEqual(parseGitHubRepositoryUrl('https://github.com/acme/wealthrio.git'), {
+    owner: 'acme',
+    repo: 'wealthrio',
+    url: 'https://github.com/acme/wealthrio',
+  });
+  assert.throws(() => parseGitHubRepositoryUrl('http://github.com/acme/wealthrio'));
+  assert.throws(() => parseGitHubRepositoryUrl('https://github.com/acme/wealthrio/releases'));
+  assert.throws(() => parseGitHubRepositoryUrl('https://github.com.evil.example/acme/wealthrio'));
+});
+
+test('updater saves the selected source and uses it for subsequent release checks', async () => {
+  const userDataPath = fs.mkdtempSync(path.join(os.tmpdir(), 'wealthrio-updater-'));
+  const originalFetch = electronStub.net.fetch;
+  const requestedUrls = [];
+  electronStub.net.fetch = async (url) => {
+    requestedUrls.push(url);
+    return originalFetch(url);
+  };
+
+  try {
+    const updater = createUpdaterService({
+      buildMeta: { appName: 'WealthRio', version: '1.2.0', buildNumber: 'test-source' },
+      broadcast: () => {},
+      userDataPath,
+    });
+    const invalid = updater.setRepositoryUrl('https://example.com/acme/wealthrio');
+    assert.equal(invalid.ok, false);
+    assert.equal(invalid.error, 'INVALID_REPOSITORY_URL');
+    const saved = updater.setRepositoryUrl('https://github.com/acme/wealthrio');
+    assert.equal(saved.ok, true);
+    assert.equal(saved.state.repositoryUrl, 'https://github.com/acme/wealthrio');
+    updater.dispose();
+
+    const restartedUpdater = createUpdaterService({
+      buildMeta: { appName: 'WealthRio', version: '1.2.0', buildNumber: 'test-source-reload' },
+      broadcast: () => {},
+      userDataPath,
+    });
+    assert.equal(restartedUpdater.getState().repositoryUrl, 'https://github.com/acme/wealthrio');
+    await restartedUpdater.checkForUpdates({ silent: false });
+    assert.equal(
+      requestedUrls[0],
+      'https://api.github.com/repos/acme/wealthrio/releases/latest'
+    );
+    restartedUpdater.dispose();
+  } finally {
+    electronStub.net.fetch = originalFetch;
+    fs.rmSync(userDataPath, { recursive: true, force: true });
+  }
+});
+
+test('packaged updater applies the saved source to electron-updater feed settings', () => {
+  const userDataPath = fs.mkdtempSync(path.join(os.tmpdir(), 'wealthrio-packaged-updater-'));
+  const originalPackaged = electronStub.app.isPackaged;
+  const feedSources = [];
+  const autoUpdater = new EventEmitter();
+  autoUpdater.setFeedURL = (source) => feedSources.push(source);
+  const originalAutoUpdater = electronUpdaterStub;
+  electronUpdaterStub = { autoUpdater, CancellationToken: class CancellationToken {} };
+
+  try {
+    electronStub.app.isPackaged = true;
+    const updater = createUpdaterService({
+      buildMeta: { appName: 'WealthRio', version: '1.2.0', buildNumber: 'test-packaged-source' },
+      broadcast: () => {},
+      userDataPath,
+    });
+    const initialSource = parseGitHubRepositoryUrl(updater.getState().repositoryUrl);
+    assert.deepEqual(feedSources[0], {
+      provider: 'github',
+      owner: initialSource.owner,
+      repo: initialSource.repo,
+    });
+
+    const saved = updater.setRepositoryUrl('https://github.com/acme/wealthrio');
+    assert.equal(saved.ok, true);
+    assert.deepEqual(feedSources[1], {
+      provider: 'github',
+      owner: 'acme',
+      repo: 'wealthrio',
+    });
+    updater.dispose();
+
+    const restartedUpdater = createUpdaterService({
+      buildMeta: { appName: 'WealthRio', version: '1.2.0', buildNumber: 'test-packaged-source-reload' },
+      broadcast: () => {},
+      userDataPath,
+    });
+    assert.deepEqual(feedSources[2], {
+      provider: 'github',
+      owner: 'acme',
+      repo: 'wealthrio',
+    });
+    restartedUpdater.dispose();
+  } finally {
+    electronStub.app.isPackaged = originalPackaged;
+    electronUpdaterStub = originalAutoUpdater;
+    fs.rmSync(userDataPath, { recursive: true, force: true });
+  }
+});
+
+test('repository source IPC rejects untrusted senders and saves trusted requests', () => {
+  const userDataPath = fs.mkdtempSync(path.join(os.tmpdir(), 'wealthrio-updater-ipc-'));
+  const updater = createUpdaterService({
+    buildMeta: { appName: 'WealthRio', version: '1.2.0', buildNumber: 'test-ipc-source' },
+    broadcast: () => {},
+    userDataPath,
+  });
+  const cleanup = registerIpcHandlers({
+    updater,
+    buildMeta: { appName: 'WealthRio', version: '1.2.0', buildNumber: 'test-ipc-source', releaseDate: null },
+    getAllowedOrigins: () => ['http://127.0.0.1:46666'],
+    getBackendStatus: () => ({ state: 'ready', mode: 'embedded', port: 46666 }),
+    restartBackend: async () => ({ ok: true }),
+    getDataDir: () => path.join(os.tmpdir(), 'wealthrio-data'),
+    createWindow: () => {},
+  });
+
+  try {
+    const setRepositoryHandler = electronStub.ipcMain._handlers.get('updater:set-repository-url');
+    assert.throws(
+      () => setRepositoryHandler({ senderFrame: { url: 'https://untrusted.example.com/' } }, 'https://github.com/acme/wealthrio'),
+      /Unauthorized IPC sender/
+    );
+    const result = setRepositoryHandler(
+      { senderFrame: { url: 'http://127.0.0.1:46666/update-center' } },
+      'https://github.com/acme/wealthrio'
+    );
+    assert.equal(result.ok, true);
+    assert.equal(result.state.repositoryUrl, 'https://github.com/acme/wealthrio');
+  } finally {
+    cleanup();
+    updater.dispose();
+    fs.rmSync(userDataPath, { recursive: true, force: true });
+  }
 });
 
 test('validateExternalUrl enforces https and strict GitHub allowlist', () => {
@@ -81,6 +241,25 @@ test('isTrustedSender accepts app origin and rejects untrusted origins', () => {
   assert.equal(isTrustedSender({ senderFrame: { url: 'https://evil.example.com/' } }, getAllowed), false);
   assert.equal(isTrustedSender({ senderFrame: { url: 'file:///tmp/index.html' } }, getAllowed), false);
   assert.equal(isTrustedSender({}, getAllowed), false);
+});
+
+test('isAllowedAuthNavigation permits only Google/Firebase OAuth navigation', () => {
+  assert.equal(
+    isAllowedAuthNavigation('https://accounts.google.com/o/oauth2/auth', 'keen-order-l4cnq.firebaseapp.com'),
+    true
+  );
+  assert.equal(
+    isAllowedAuthNavigation('https://keen-order-l4cnq.firebaseapp.com/__/auth/handler', 'keen-order-l4cnq.firebaseapp.com'),
+    true
+  );
+  assert.equal(
+    isAllowedAuthNavigation('https://evil.example.com/steal', 'keen-order-l4cnq.firebaseapp.com'),
+    false
+  );
+  assert.equal(
+    isAllowedAuthNavigation('http://accounts.google.com/o/oauth2/auth', 'keen-order-l4cnq.firebaseapp.com'),
+    false
+  );
 });
 
 test('updater detects newer release in dev read-only check and enforces packaged-only download', async () => {

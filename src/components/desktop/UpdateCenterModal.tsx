@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   RefreshCw,
@@ -116,12 +116,31 @@ export function UpdateCenterModal() {
     closeUpdateCenter,
     setActiveTab,
     checkForUpdates,
+    saveUpdateRepositoryUrl,
     downloadUpdate,
     cancelDownload,
     installUpdate,
     restartBackend,
     openExternalUrl,
   } = useDesktopUpdater();
+  const [repositoryUrlDraft, setRepositoryUrlDraft] = useState(updateState.repositoryUrl);
+  const [repositoryFeedback, setRepositoryFeedback] = useState<{ ok: boolean; message: string } | null>(null);
+  const [savingRepository, setSavingRepository] = useState(false);
+
+  useEffect(() => {
+    setRepositoryUrlDraft(updateState.repositoryUrl);
+  }, [updateState.repositoryUrl]);
+
+  const handleSaveRepository = async () => {
+    setRepositoryFeedback(null);
+    setSavingRepository(true);
+    const result = await saveUpdateRepositoryUrl(repositoryUrlDraft);
+    setRepositoryFeedback({
+      ok: result.ok,
+      message: result.message || (result.ok ? 'Sumber pembaruan disimpan.' : 'Gagal menyimpan sumber pembaruan.'),
+    });
+    setSavingRepository(false);
+  };
 
   useEffect(() => {
     if (!modalOpen) return;
@@ -270,6 +289,54 @@ export function UpdateCenterModal() {
                 </div>
 
                 <p className="text-xs text-[var(--wt-text)] leading-relaxed">{updateState.message}</p>
+
+                {isDesktop && (
+                  <div className="space-y-2 rounded-lg border border-[var(--wt-border)] bg-[var(--wt-surface)] p-3">
+                    <label
+                      htmlFor="updater-repository-url"
+                      className="block text-[11px] font-semibold text-[var(--wt-text)]"
+                    >
+                      Repository sumber pembaruan
+                    </label>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <input
+                        id="updater-repository-url"
+                        type="url"
+                        value={repositoryUrlDraft}
+                        onChange={(event) => {
+                          setRepositoryUrlDraft(event.target.value);
+                          setRepositoryFeedback(null);
+                        }}
+                        placeholder="https://github.com/pemilik/repository"
+                        className="min-w-0 flex-1 rounded-md border border-[var(--wt-border)] bg-[var(--wt-elevated)] px-3 py-2 text-xs text-[var(--wt-text)]"
+                        data-testid="updater-repository-url-input"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveRepository()}
+                        disabled={
+                          savingRepository || isChecking || isDownloading || isDownloaded || isInstalling
+                        }
+                        className="wt-btn-secondary"
+                        data-testid="updater-save-repository-btn"
+                      >
+                        {savingRepository ? 'Menyimpan...' : 'Simpan Sumber'}
+                      </button>
+                    </div>
+                    <p className="text-[10.5px] leading-relaxed text-[var(--wt-muted)]">
+                      Gunakan repository publik GitHub dengan URL HTTPS. Rilis dari repository ini akan menjadi sumber
+                      pembaruan aplikasi.
+                    </p>
+                    {repositoryFeedback && (
+                      <p
+                        role={repositoryFeedback.ok ? 'status' : 'alert'}
+                        className={`text-[11px] ${repositoryFeedback.ok ? 'text-[#256F3A] dark:text-[#36C987]' : 'text-[#B91C1C] dark:text-[#F05A66]'}`}
+                      >
+                        {repositoryFeedback.message}
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 {updateState.error && updateState.status === 'error' && (
                   <div className="p-2.5 rounded border border-[#D63C49]/35 bg-[#D63C49]/10 font-mono text-[10.5px] text-[#B91C1C] dark:text-[#F05A66] break-words">

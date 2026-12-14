@@ -280,7 +280,7 @@ physicsRouter.get('/scanner', optionalAuth, async (req: AuthRequest, res) => {
         signalState,
         sector,
       },
-    });
+    }, 180_000);
     res.json(out);
   } catch (err) {
     console.error('GET /api/physics/scanner error:', err);

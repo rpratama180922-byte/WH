@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  DesktopActionResult,
   DesktopAppInfo,
   DesktopBackendStatus,
   DesktopUpdateState,
@@ -7,7 +8,7 @@ import type {
 
 export type UpdateCenterTab = 'updates' | 'changelog' | 'about';
 
-const DEFAULT_REPO_URL = 'https://github.com/shoesre7-wq/WealthRio';
+const DEFAULT_REPO_URL = 'https://github.com/rpratama180922-byte/WH';
 
 const WEB_FALLBACK_UPDATE_STATE: DesktopUpdateState = {
   appName: 'WealthRio',
@@ -41,6 +42,7 @@ interface DesktopContextValue {
   closeUpdateCenter: () => void;
   setActiveTab: (tab: UpdateCenterTab) => void;
   checkForUpdates: () => Promise<void>;
+  saveUpdateRepositoryUrl: (url: string) => Promise<DesktopActionResult>;
   downloadUpdate: () => Promise<void>;
   cancelDownload: () => Promise<void>;
   installUpdate: () => Promise<void>;
@@ -174,6 +176,34 @@ export function DesktopProvider({ children }: { children: React.ReactNode }) {
     }
   }, [api]);
 
+  const saveUpdateRepositoryUrl = useCallback(
+    async (url: string): Promise<DesktopActionResult> => {
+      if (!api?.isDesktop) {
+        return {
+          ok: false,
+          error: 'DESKTOP_UNAVAILABLE',
+          message: 'Pengaturan sumber pembaruan hanya tersedia di aplikasi desktop.',
+        };
+      }
+
+      try {
+        const result = await api.setUpdateRepositoryUrl(url);
+        if (mountedRef.current && result?.state) {
+          setUpdateState(result.state);
+        }
+        return result;
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        return {
+          ok: false,
+          error: detail,
+          message: 'Gagal menyimpan sumber pembaruan.',
+        };
+      }
+    },
+    [api]
+  );
+
   const downloadUpdate = useCallback(async () => {
     if (!api?.isDesktop) return;
     setBusyAction('downloading');
@@ -253,6 +283,7 @@ export function DesktopProvider({ children }: { children: React.ReactNode }) {
       closeUpdateCenter,
       setActiveTab,
       checkForUpdates,
+      saveUpdateRepositoryUrl,
       downloadUpdate,
       cancelDownload,
       installUpdate,
@@ -271,6 +302,7 @@ export function DesktopProvider({ children }: { children: React.ReactNode }) {
       openUpdateCenter,
       closeUpdateCenter,
       checkForUpdates,
+      saveUpdateRepositoryUrl,
       downloadUpdate,
       cancelDownload,
       installUpdate,

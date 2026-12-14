@@ -32,9 +32,7 @@ from typing import Any, Dict, List, Optional, Tuple
 warnings.filterwarnings("ignore")
 os.environ.setdefault("OMP_NUM_THREADS", "2")
 
-import numpy as np
-import pandas as pd
-
+from qlib_issuer_selection import select_instrument_rows
 
 DEFAULT_QLIB_REPO_CANDIDATES = [
     os.environ.get("QLIB_REPO_DIR", ""),
@@ -547,6 +545,10 @@ def _run_topk_dropout_backtest(
 
 
 def action_run_workflow(payload: Dict[str, Any]) -> Dict[str, Any]:
+    global np, pd
+    import numpy as np
+    import pandas as pd
+
     started = time.perf_counter()
     qlib_root = Path(payload.get("qlibRootDir") or Path.cwd() / "data" / "qlib_bei")
     qlib_bin_dir = qlib_root / "qlib_bin"
@@ -565,7 +567,12 @@ def action_run_workflow(payload: Dict[str, Any]) -> Dict[str, Any]:
         feature_set = "Alpha158"
 
     universe = str(payload.get("universe") or "idx_top150").lower()
-    if universe not in store["universes"]:
+    custom_universe = universe == "custom"
+    if custom_universe:
+        selected_symbols = payload.get("selectedSymbols")
+        if not isinstance(selected_symbols, list) or not selected_symbols:
+            return {"ok": False, "error": "Pilih setidaknya satu emiten untuk semesta pilihan."}
+    elif universe not in store["universes"]:
         universe = "idx_top150" if "idx_top150" in store["universes"] else "idx_all844"
         if universe not in store["universes"]:
             universe = "all"
@@ -602,9 +609,17 @@ def action_run_workflow(payload: Dict[str, Any]) -> Dict[str, Any]:
         qlib.init(provider_uri=str(qlib_bin_dir), region=REG_CN, kernels=2)
 
         # Determine usable calendar dates for the chosen universe
-        inst_file = qlib_bin_dir / "instruments" / f"{universe}.txt"
+        inst_file = qlib_bin_dir / "instruments" / ("all.txt" if custom_universe else f"{universe}.txt")
         inst_lines = [ln.strip().split("\t") for ln in inst_file.read_text(encoding="utf-8").splitlines() if ln.strip()]
-        universe_symbols = [p[0] for p in inst_lines if len(p) >= 3]
+        if custom_universe:
+            try:
+                inst_lines, universe_symbols = select_instrument_rows(inst_lines, selected_symbols)
+            except ValueError as exc:
+                return {"ok": False, "error": str(exc)}
+            handler_instruments: Any = universe_symbols
+        else:
+            universe_symbols = [p[0] for p in inst_lines if len(p) >= 3]
+            handler_instruments = universe
 
         # Choose start date where at least 60% of the chosen universe has history
         start_dates = sorted(p[1] for p in inst_lines if len(p) >= 3)
@@ -633,7 +648,7 @@ def action_run_workflow(payload: Dict[str, Any]) -> Dict[str, Any]:
 
         handler_cls = Alpha158 if feature_set == "Alpha158" else Alpha360
         handler_kwargs: Dict[str, Any] = {
-            "instruments": universe,
+            "instruments": handler_instruments,
             "start_time": cal_all[0],
             "end_time": cal_all[-1],
             "fit_start_time": seg_train[0],
@@ -811,6 +826,7 @@ def action_run_workflow(payload: Dict[str, Any]) -> Dict[str, Any]:
         "config": {
             "featureSet": feature_set,
             "universe": universe,
+            **({"selectedSymbols": universe_symbols} if custom_universe else {}),
             "topk": topk,
             "nDrop": n_drop,
             "learningRate": learning_rate,

@@ -48,8 +48,8 @@ async function loadPortfolioContextForUser(userId: string | undefined, portfolio
     const holdings: PortfolioHoldingSlice[] = targetPortfolio.summary.holdings.map((h) => ({
       symbol: h.symbol,
       sectorName: h.sectorName || 'Lainnya',
-      weightPct: h.weightPct,
-      marketValue: h.marketValue,
+      weightPct: h.weightPct ?? 0,
+      marketValue: h.marketValue ?? 0,
     }));
 
     return {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchJson } from '../lib/apiClient.ts';
 
 export interface EngineRuntimeHealth {
@@ -25,6 +25,7 @@ export interface UseEngineStatusResult {
   isPartial: boolean;
   checking: boolean;
   health: EngineRuntimeHealth | null;
+  frontendBackendLatencyMs: number | null;
   probeError: string | null;
   lastCheckedAt: string | null;
   tooltip: string;
@@ -39,8 +40,13 @@ export function useEngineStatus(pollIntervalMs = 45_000): UseEngineStatusResult 
   const [health, setHealth] = useState<EngineRuntimeHealth | null>(null);
   const [checking, setChecking] = useState<boolean>(true);
   const [probeError, setProbeError] = useState<string | null>(null);
+  const [frontendBackendLatencyMs, setFrontendBackendLatencyMs] = useState<number | null>(null);
+  const probeInFlight = useRef(false);
 
   const probeEngine = useCallback(async (forceRefresh = false, signal?: AbortSignal) => {
+    if (probeInFlight.current) return;
+    probeInFlight.current = true;
+    const startedAt = performance.now();
     setChecking(true);
     setProbeError(null);
     try {
@@ -50,12 +56,14 @@ export function useEngineStatus(pollIntervalMs = 45_000): UseEngineStatusResult 
         { signal },
         { retries: 2, timeoutMs: 8000 }
       );
+      setFrontendBackendLatencyMs(Math.max(1, Math.round(performance.now() - startedAt)));
       setHealth(res);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
+      setFrontendBackendLatencyMs(Math.max(1, Math.round(performance.now() - startedAt)));
       setProbeError(err instanceof Error ? err.message : 'Gagal menghubungi runtime Python');
-      setHealth(null);
     } finally {
+      probeInFlight.current = false;
       setChecking(false);
     }
   }, []);
@@ -65,7 +73,7 @@ export function useEngineStatus(pollIntervalMs = 45_000): UseEngineStatusResult 
     void probeEngine(false, controller.signal);
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
-        void probeEngine(false);
+        void probeEngine(false, controller.signal);
       }
     }, pollIntervalMs);
     return () => {
@@ -78,12 +86,14 @@ export function useEngineStatus(pollIntervalMs = 45_000): UseEngineStatusResult 
     await probeEngine(true);
   }, [probeEngine]);
 
-  const isConnected = Boolean(health?.pythonRuntimeAvailable && health?.quantEngineModulesAvailable);
-  const isPartial = Boolean(health?.pythonRuntimeAvailable && !health?.quantEngineModulesAvailable);
+  const isConnected = Boolean(!probeError && health?.pythonRuntimeAvailable && health?.quantEngineModulesAvailable);
+  const isPartial = Boolean(!probeError && health?.pythonRuntimeAvailable && !health?.quantEngineModulesAvailable);
 
   const status: EngineConnectionState =
     checking && !health
       ? 'checking'
+      : probeError
+        ? 'disconnected'
       : isConnected
         ? 'connected'
         : isPartial
@@ -95,7 +105,7 @@ export function useEngineStatus(pollIntervalMs = 45_000): UseEngineStatusResult 
     status === 'checking'
       ? 'Python Engine: Memeriksa konektivitas runtime...'
       : status === 'connected'
-        ? `Python Engine Connected (${configuredBin}${health?.pythonVersion ? ` · ${health.pythonVersion}` : ''}${health?.pythonLatencyMs !== undefined ? ` · ${health.pythonLatencyMs}ms` : ''})`
+        ? `Python Engine Connected (${configuredBin}${health?.pythonVersion ? ` · ${health.pythonVersion}` : ''}${frontendBackendLatencyMs !== null ? ` · ${frontendBackendLatencyMs}ms round trip` : ''})`
         : status === 'degraded'
           ? `Python Engine Degraded (${configuredBin} aktif, modul hilang: ${health?.quantMissingModules?.join(', ') || 'unknown'})`
           : `Python Engine Disconnected (${probeError || health?.pythonError || 'Backend Python tidak merespons'})`;
@@ -106,6 +116,7 @@ export function useEngineStatus(pollIntervalMs = 45_000): UseEngineStatusResult 
     isPartial,
     checking,
     health,
+    frontendBackendLatencyMs,
     probeError,
     lastCheckedAt: health?.checkedAt ?? null,
     tooltip,

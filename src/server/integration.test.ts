@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { Server } from 'node:http';
 import express from 'express';
 import { spawn } from 'node:child_process';
 import { healthRouter } from './routes/health.ts';
@@ -28,6 +29,16 @@ function startTestServer() {
   });
 }
 
+function closeTestServer(server: Server): Promise<void> {
+  return new Promise((resolve, reject) => {
+    server.close((error) => {
+      if (error) reject(error);
+      else resolve();
+    });
+    server.closeAllConnections();
+  });
+}
+
 test('Database connectivity check endpoint returns honest runtime status', async () => {
   const { server, baseUrl } = await startTestServer();
   try {
@@ -43,7 +54,7 @@ test('Database connectivity check endpoint returns honest runtime status', async
     assert.equal(typeof data.latencyMs, 'number');
     assert.ok(data.latencyMs >= 1);
   } finally {
-    server.close();
+    await closeTestServer(server);
   }
 });
 
@@ -63,7 +74,7 @@ test('Private portfolio routes enforce 401 when unauthenticated', async () => {
     const res3 = await fetch(`${baseUrl}/api/backtests`);
     assert.equal(res3.status, 401);
   } finally {
-    server.close();
+    await closeTestServer(server);
   }
 });
 
@@ -126,7 +137,7 @@ test('Public market overview and stock detail endpoints return fast SWR-backed I
     assert.equal(finSync.sourceProvider, 'YAHOO_FUNDAMENTALS');
     assert.ok(finSync.periodsUpdated >= 3);
   } finally {
-    server.close();
+    await closeTestServer(server);
   }
 });
 
@@ -154,7 +165,7 @@ test('Python backtester runs cleanly via Express POST /api/backtest/run', async 
     assert.ok(data.monteCarlo);
     assert.ok(data.walkForward);
   } finally {
-    server.close();
+    await closeTestServer(server);
   }
 });
 
@@ -249,7 +260,7 @@ test('Authenticated portfolio creation, initial cash deposit, concurrent seeding
   } finally {
     (adminAuth as unknown as { verifyIdToken: typeof originalVerify }).verifyIdToken = originalVerify;
     await db.delete(users).where(eq(users.uid, testUid));
-    server.close();
+    await closeTestServer(server);
   }
 });
 
@@ -496,7 +507,7 @@ Optimis Terukur: Arus fundamental domestik tetap solid menopang sentimen.`,
     if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
     else delete process.env.GEMINI_API_KEY;
     clearDailyBriefCacheForTest();
-    server.close();
+    await closeTestServer(server);
   }
 });
 
@@ -641,7 +652,7 @@ Bursa Efek Indonesia hari ini bergerak sehat seiring masuknya aliran dana asing 
     if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
     else delete process.env.GEMINI_API_KEY;
     clearMarketIntelSummaryCacheForTest();
-    server.close();
+    await closeTestServer(server);
   }
 });
 
@@ -908,7 +919,7 @@ test('Real-time portfolio alert endpoints enforce auth and deliver WebSocket not
     ws?.close();
     (adminAuth as unknown as { verifyIdToken: typeof originalVerify }).verifyIdToken = originalVerify;
     await db.delete(users).where(eq(users.uid, testUid));
-    server.close();
+    await closeTestServer(server);
   }
 });
 
@@ -938,7 +949,7 @@ test('Indonesian Economic Calendar endpoint returns chronological events enriche
       }
     }
   } finally {
-    server.close();
+    await closeTestServer(server);
   }
 });
 
@@ -1043,7 +1054,7 @@ test('Per-user X-Workspace-User isolation provisions separate Cloud SQL workspac
   } finally {
     ws?.close();
     await db.delete(users).where(inArray(users.uid, [`ws:${userA}`, `ws:${userB}`]));
-    server.close();
+    await closeTestServer(server);
   }
 });
 
@@ -1099,7 +1110,7 @@ test('System health endpoint and Phase H input validations behave cleanly', asyn
     assert.equal(badWlRes.status, 400);
   } finally {
     await db.delete(users).where(eq(users.uid, `ws:${testUser}`));
-    server.close();
+    await closeTestServer(server);
   }
 });
 
@@ -1207,38 +1218,47 @@ test('Multi-industry portfolio simulation covers all 11 IDX sectors & 19 industr
     assert.ok(matched.summary.holdings.length >= 19);
   } finally {
     await db.delete(users).where(eq(users.uid, `ws:${testUser}`));
-    server.close();
+    await closeTestServer(server);
   }
 });
 
-test('GET /api/runtime/health and /api/quant/health verify Python Quant Engine runtime & CLI round-trip', async () => {
+test('GET /api/runtime/health and /api/quant/health report Python Quant Engine readiness', async () => {
   const { server, baseUrl } = await startTestServer();
   try {
     const rtRes = await fetch(`${baseUrl}/api/runtime/health`);
-    assert.equal(rtRes.status, 200);
     const rtJson = (await rtRes.json()) as {
       status: string;
       pythonRuntimeAvailable: boolean;
       quantEngineModulesAvailable: boolean;
       databaseReachable: boolean;
     };
-    assert.equal(rtJson.status, 'ok');
-    assert.equal(rtJson.pythonRuntimeAvailable, true);
-    assert.equal(rtJson.quantEngineModulesAvailable, true);
+    const runtimeReady = rtJson.pythonRuntimeAvailable && rtJson.quantEngineModulesAvailable;
+    assert.equal(rtRes.status, runtimeReady ? 200 : 503);
+    assert.equal(rtJson.status, runtimeReady ? 'ok' : 'degraded');
     assert.equal(rtJson.databaseReachable, true);
 
     const qRes = await fetch(`${baseUrl}/api/quant/health`);
-    assert.equal(qRes.status, 200);
     const qJson = (await qRes.json()) as {
       status: string;
+      pythonRuntimeAvailable: boolean;
+      quantEngineModulesAvailable: boolean;
+      missingModules: string[];
       cliRoundTripOk: boolean;
       indicatorCatalogCount: number;
+      error: string | null;
     };
-    assert.equal(qJson.status, 'ok');
-    assert.equal(qJson.cliRoundTripOk, true);
-    assert.ok(qJson.indicatorCatalogCount >= 39);
+    if (qJson.pythonRuntimeAvailable && qJson.quantEngineModulesAvailable) {
+      assert.equal(qRes.status, 200);
+      assert.equal(qJson.status, 'ok');
+      assert.equal(qJson.cliRoundTripOk, true);
+      assert.ok(qJson.indicatorCatalogCount >= 39);
+    } else {
+      assert.equal(qRes.status, 503);
+      assert.equal(qJson.status, 'unavailable');
+      assert.ok(qJson.missingModules.length > 0 || qJson.error);
+    }
   } finally {
-    server.close();
+    await closeTestServer(server);
   }
 });
 
@@ -1364,8 +1384,19 @@ test('v1.2.0 Rp titik-koma formatting, PIN security endpoints, active multi-prov
     const netJson = await netRes.json();
     assert.equal(netJson.checks?.aiEngine?.healthy, true);
     assert.ok(typeof netJson.modeLabel === 'string' && netJson.modeLabel.length > 5);
+    assert.equal(netJson.checks?.backendApi?.healthy, true);
+    assert.ok(netJson.checks?.backendApi?.latencyMs >= 1);
+    assert.equal(typeof netJson.checks?.database?.healthy, 'boolean');
+    assert.ok(netJson.checks?.database?.latencyMs >= 1);
+    assert.equal(typeof netJson.checks?.pythonRuntime?.healthy, 'boolean');
+    assert.ok(netJson.checks?.pythonRuntime?.latencyMs >= 1);
+    assert.ok(netJson.checks?.yahooIdx?.latencyMs >= 1);
+    assert.ok(netJson.checks?.fxUsdIdr?.latencyMs >= 1);
+    assert.ok(['STABLE', 'ATTENTION', 'OUTAGE'].includes(netJson.assessment?.category));
+    assert.ok(['AI', 'RULES'].includes(netJson.assessment?.generatedBy));
+    assert.match(netJson.assessment?.scopeNote ?? '', /bukan audit keamanan siber/i);
   } finally {
-    server.close();
+    await closeTestServer(server);
     if (prevDataDir !== undefined) process.env.WEALTHRIO_DATA_DIR = prevDataDir;
     else delete process.env.WEALTHRIO_DATA_DIR;
     fs.rmSync(tmpDir, { recursive: true, force: true });

@@ -35,7 +35,8 @@ function runQlibPython(
 
 const runWorkflowSchema = z.object({
   featureSet: z.enum(['Alpha158', 'Alpha360']).default('Alpha158'),
-  universe: z.enum(['idx_top150', 'idx_lq45', 'idx_syariah', 'idx_all844', 'all']).default('idx_top150'),
+  universe: z.enum(['idx_top150', 'idx_lq45', 'idx_syariah', 'idx_all844', 'all', 'custom']).default('idx_top150'),
+  selectedSymbols: z.array(z.string().trim().regex(/^[A-Za-z0-9]+(?:\.JK)?$/i)).max(844).optional(),
   topk: z.coerce.number().int().min(5).max(60).default(20),
   nDrop: z.coerce.number().int().min(1).max(30).default(4),
   learningRate: z.coerce.number().min(0.005).max(0.3).default(0.05),
@@ -44,6 +45,14 @@ const runWorkflowSchema = z.object({
   numBoostRound: z.coerce.number().int().min(30).max(400).default(120),
   buyCost: z.coerce.number().min(0).max(0.02).default(0.0015),
   sellCost: z.coerce.number().min(0).max(0.02).default(0.0025),
+}).superRefine((data, ctx) => {
+  if (data.universe === 'custom' && !data.selectedSymbols?.length) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Pilih setidaknya satu emiten untuk semesta pilihan.',
+      path: ['selectedSymbols'],
+    });
+  }
 });
 
 const ENV_CACHE_TTL_MS = 10 * 60_000;
@@ -164,7 +173,7 @@ async function getCachedQlibEnvironment(qlibRootDir: string): Promise<Record<str
     return cachedQlibEnv.env;
   }
   if (!qlibEnvInFlight) {
-    qlibEnvInFlight = runQlibPython('status', { qlibRootDir }, 30_000)
+    qlibEnvInFlight = runQlibPython('status', { qlibRootDir }, 180_000)
       .then((res) => {
         const env = (res.environment as Record<string, unknown>) ?? { qlibAvailable: false };
         if (env.qlibAvailable) {
@@ -188,7 +197,7 @@ qlibRouter.get('/status', async (_req, res) => {
     await ensureMarketMasterSeeded();
     const qlibRootDir = getQlibRootDir();
     const [assetRows, environment] = await Promise.all([
-      db.select({ id: assets.id }).from(assets),
+      db.select({ symbol: assets.symbol, name: assets.name }).from(assets),
       getCachedQlibEnvironment(qlibRootDir),
     ]);
     const store = readQlibStoreFast(path.join(qlibRootDir, 'qlib_bin'));
@@ -200,6 +209,10 @@ qlibRouter.get('/status', async (_req, res) => {
       store,
       runs,
       wealthrioUniverseCount: assetRows.length,
+      issuers: assetRows
+        .map((asset) => ({ symbol: normalizeSymbol(asset.symbol), name: asset.name }))
+        .filter((asset) => /^[A-Z0-9]+$/.test(asset.symbol))
+        .sort((a, b) => a.symbol.localeCompare(b.symbol)),
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Gagal memeriksa status Qlib.';
@@ -377,12 +390,27 @@ qlibRouter.post('/run', async (req, res) => {
       };
     }
 
+    const selectedSymbols = (parsed.data.selectedSymbols ?? []).map(normalizeSymbol);
+    if (parsed.data.universe === 'custom') {
+      if (new Set(selectedSymbols).size !== selectedSymbols.length) {
+        return res.status(400).json({ ok: false, error: 'Emiten pilihan tidak boleh duplikat.' });
+      }
+      const unknownSymbols = selectedSymbols.filter((symbol) => !stockMeta[symbol]);
+      if (unknownSymbols.length > 0) {
+        return res.status(400).json({
+          ok: false,
+          error: `Emiten tidak dikenal: ${unknownSymbols.join(', ')}.`,
+        });
+      }
+    }
+
     const qlibRootDir = getQlibRootDir();
     const result = await runQlibPython(
       'run_workflow',
       {
         qlibRootDir,
         ...parsed.data,
+        ...(parsed.data.universe === 'custom' ? { selectedSymbols } : {}),
         stockMeta,
       },
       240_000

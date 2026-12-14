@@ -78,6 +78,7 @@ export interface DesktopAPI {
   getAppVersion: () => Promise<string>;
   getAppInfo: () => Promise<DesktopAppInfo>;
   checkForUpdates: () => Promise<DesktopUpdateState>;
+  setUpdateRepositoryUrl: (url: string) => Promise<DesktopActionResult>;
   downloadUpdate: () => Promise<DesktopActionResult>;
   cancelDownload: () => Promise<DesktopActionResult>;
   installUpdate: () => Promise<DesktopActionResult>;

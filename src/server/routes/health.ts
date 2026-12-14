@@ -4,7 +4,7 @@ import { desc } from 'drizzle-orm';
 import { db, getDatabaseRuntimeStatus, pool } from '../../db/index.ts';
 import { dataProviders, dataSyncJobs, marketPrices } from '../../db/schema.ts';
 import { resolveGeminiPrimaryModel, resolveGeminiThinkingLevel } from '../services/geminiModel.ts';
-import { getPublicAiStatus } from '../services/aiProviderService.ts';
+import { generateTextWithActiveAI, getPublicAiStatus } from '../services/aiProviderService.ts';
 import { YahooFinanceIDXProvider, EconomicDataProvider } from '../../services/marketData/providers.ts';
 import { getRealtimeClientCount } from '../services/portfolioAlertEngine.ts';
 import { checkPythonQuantHealth, execPythonJsonScript } from '../services/pythonQuantRunner.ts';
@@ -323,34 +323,159 @@ healthRouter.get('/health/network', async (_req, res) => {
   const fx = new EconomicDataProvider();
   const aiStatus = getPublicAiStatus();
 
-  const [yahooCheck, fxCheck] = await Promise.all([
-    yahoo.checkHealth().catch((err: unknown) => ({
-      healthy: false,
-      latencyMs: 0,
-      message: err instanceof Error ? err.message : 'Yahoo IDX tidak terjangkau',
-    })),
+  const [yahooCheck, fxCheck, databaseCheck, pythonCheck] = await Promise.all([
     (async () => {
-      const t0 = Date.now();
-      const fxRes = await fx.fetchUsdIdrRate();
-      return {
-        healthy: fxRes.ok,
-        latencyMs: Date.now() - t0,
-        source: fxRes.source,
-        rate: fxRes.rate,
-        message: fxRes.ok
-          ? `Kurs USD/IDR aktif melalui ${fxRes.source}`
-          : fxRes.error || 'Feed kurs USD/IDR tidak terjangkau',
-      };
+      const t0 = performance.now();
+      try {
+        const check = await yahoo.checkHealth();
+        return {
+          ...check,
+          latencyMs: Math.max(1, Math.round(performance.now() - t0)),
+        };
+      } catch (err) {
+        return {
+          healthy: false,
+          latencyMs: Math.max(1, Math.round(performance.now() - t0)),
+          message: err instanceof Error ? err.message : 'Yahoo IDX tidak terjangkau',
+        };
+      }
+    })(),
+    (async () => {
+      const t0 = performance.now();
+      try {
+        const fxRes = await fx.fetchUsdIdrRate();
+        return {
+          healthy: fxRes.ok,
+          latencyMs: Math.max(1, Math.round(performance.now() - t0)),
+          source: fxRes.source,
+          rate: fxRes.rate,
+          message: fxRes.ok
+            ? `Kurs USD/IDR aktif melalui ${fxRes.source}`
+            : fxRes.error || 'Feed kurs USD/IDR tidak terjangkau',
+        };
+      } catch (err) {
+        return {
+          healthy: false,
+          latencyMs: Math.max(1, Math.round(performance.now() - t0)),
+          source: 'UNAVAILABLE',
+          rate: null,
+          message: err instanceof Error ? err.message : 'Feed kurs USD/IDR tidak terjangkau',
+        };
+      }
+    })(),
+    (async () => {
+      const t0 = performance.now();
+      try {
+        const databaseStatus = await getDatabaseRuntimeStatus();
+        await pool.query('SELECT 1 AS ok');
+        return {
+          healthy: true,
+          mode: databaseStatus.mode,
+          latencyMs: Math.max(1, Math.round(performance.now() - t0)),
+        };
+      } catch {
+        return {
+          healthy: false,
+          mode: 'OFFLINE',
+          latencyMs: Math.max(1, Math.round(performance.now() - t0)),
+        };
+      }
+    })(),
+    (async () => {
+      const t0 = performance.now();
+      try {
+        const status = await checkPythonQuantHealth();
+        return {
+          healthy: status.available && status.modulesAvailable,
+          latencyMs: Math.max(1, status.latencyMs),
+          runtimeAvailable: status.available,
+          modulesAvailable: status.modulesAvailable,
+          message: status.error,
+        };
+      } catch (err) {
+        return {
+          healthy: false,
+          latencyMs: Math.max(1, Math.round(performance.now() - t0)),
+          runtimeAvailable: false,
+          modulesAvailable: false,
+          message: err instanceof Error ? err.message : 'Runtime Python tidak terjangkau',
+        };
+      }
     })(),
   ]);
 
   const internetReachable = yahooCheck.healthy || fxCheck.healthy;
+  const unavailableChecks = [
+    !databaseCheck.healthy ? 'database' : null,
+    !pythonCheck.healthy ? 'Python runtime' : null,
+    !internetReachable ? 'feed internet' : null,
+  ].filter((check): check is string => check !== null);
+  const deterministicCategory =
+    unavailableChecks.length === 0
+      ? 'STABLE'
+      : unavailableChecks.length === 3
+        ? 'OUTAGE'
+        : 'ATTENTION';
+  const backendLatencyMs = Math.max(1, Math.round(performance.now() - startedAt));
+  const fallbackSummary =
+    deterministicCategory === 'STABLE'
+      ? 'Semua pemeriksaan konektivitas yang diukur berjalan normal.'
+      : deterministicCategory === 'OUTAGE'
+        ? 'Koneksi database, runtime Python, dan feed internet tidak tersedia.'
+        : `Perlu perhatian pada ${unavailableChecks.join(', ')}.`;
+  const aiAssessment = await generateTextWithActiveAI({
+    systemInstruction:
+      'Klasifikasikan kondisi konektivitas aplikasi hanya dari bukti probe yang diberikan. Balas JSON saja dengan bentuk {"category":"STABLE|ATTENTION|OUTAGE","summary":"ringkasan Bahasa Indonesia maksimal 240 karakter"}. Pilih category yang sama persis dengan deterministicCategory; jangan menyimpulkan keamanan siber, kerentanan, atau keamanan data.',
+    prompt: JSON.stringify({
+      deterministicCategory,
+      evidence: {
+        database: databaseCheck.healthy,
+        pythonRuntime: pythonCheck.healthy,
+        yahooIdx: yahooCheck.healthy,
+        fxUsdIdr: fxCheck.healthy,
+        unavailableChecks,
+      },
+    }),
+    fallbackText: () => JSON.stringify({ category: deterministicCategory, summary: fallbackSummary }),
+    timeoutMs: 4_000,
+  });
+  let assessmentCategory = deterministicCategory;
+  let assessmentSummary = fallbackSummary;
+  let assessmentGeneratedBy: 'AI' | 'RULES' = 'RULES';
+  if (aiAssessment.provider !== 'WEALTHRIO_QUANT_AI' && !aiAssessment.usedFallback) {
+    try {
+      const start = aiAssessment.text.indexOf('{');
+      const end = aiAssessment.text.lastIndexOf('}');
+      const parsed = JSON.parse(aiAssessment.text.slice(start, end + 1)) as {
+        category?: unknown;
+        summary?: unknown;
+      };
+      if (
+        start >= 0 &&
+        end > start &&
+        parsed.category === deterministicCategory &&
+        typeof parsed.summary === 'string' &&
+        parsed.summary.trim().length > 0
+      ) {
+        assessmentSummary = parsed.summary.trim().slice(0, 240);
+        assessmentGeneratedBy = 'AI';
+      }
+    } catch {
+      // Invalid model output falls back to the deterministic probe assessment.
+    }
+  }
   res.json({
     checkedAt: new Date().toISOString(),
     totalLatencyMs: Math.max(1, Math.round(performance.now() - startedAt)),
     internetReachable,
     modeLabel: internetReachable ? 'Online Tersinkron' : 'Mode Lokal Tangguh (Offline Siap Pakai)',
     checks: {
+      backendApi: {
+        healthy: true,
+        latencyMs: backendLatencyMs,
+      },
+      database: databaseCheck,
+      pythonRuntime: pythonCheck,
       yahooIdx: yahooCheck,
       fxUsdIdr: fxCheck,
       aiEngine: {
@@ -361,6 +486,13 @@ healthRouter.get('/health/network', async (_req, res) => {
         message: `${aiStatus.providerLabel} aktif dan siap digunakan`,
       },
       websocketClients: getRealtimeClientCount(),
+    },
+    assessment: {
+      category: assessmentCategory,
+      summary: assessmentSummary,
+      generatedBy: assessmentGeneratedBy,
+      model: assessmentGeneratedBy === 'AI' ? aiAssessment.model : null,
+      scopeNote: 'Indikator konektivitas aplikasi; bukan audit keamanan siber.',
     },
   });
 });

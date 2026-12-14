@@ -1,14 +1,64 @@
 'use strict';
 
 const { app, net } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
 
-const REPO_OWNER = process.env.WEALTHRIO_UPDATE_OWNER || 'shoesre7-wq';
-const REPO_NAME = process.env.WEALTHRIO_UPDATE_REPO || 'WealthRio';
-const REPO_URL = `https://github.com/${REPO_OWNER}/${REPO_NAME}`;
-const RELEASES_API_URL = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
+const DEFAULT_REPOSITORY_URL =
+  process.env.WEALTHRIO_UPDATE_REPOSITORY_URL ||
+  `https://github.com/${process.env.WEALTHRIO_UPDATE_OWNER || 'rpratama180922-byte'}/${process.env.WEALTHRIO_UPDATE_REPO || 'WH'}`;
+const REPOSITORY_SETTINGS_FILE = 'update-source.json';
 
 const MSG_UP_TO_DATE = 'Anda sudah menggunakan versi terbaru aplikasi.';
 const MSG_CHECK_FAILED = 'Tidak dapat memeriksa pembaruan. Periksa koneksi internet dan coba kembali.';
+
+function parseGitHubRepositoryUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim() || rawUrl.length > 2048) {
+    throw new Error('Masukkan URL repository GitHub yang valid.');
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    throw new Error('Gunakan URL HTTPS GitHub dengan format https://github.com/pemilik/repository.');
+  }
+  const match = /^\/([A-Za-z0-9-]+)\/([A-Za-z0-9_.-]+)\/?$/.exec(parsed.pathname);
+  const repo = match && match[2].replace(/\.git$/i, '');
+  if (
+    parsed.protocol !== 'https:' ||
+    parsed.hostname !== 'github.com' ||
+    parsed.username ||
+    parsed.password ||
+    parsed.port ||
+    parsed.search ||
+    parsed.hash ||
+    !match ||
+    !repo
+  ) {
+    throw new Error('Gunakan URL HTTPS GitHub dengan format https://github.com/pemilik/repository.');
+  }
+
+  return {
+    owner: match[1],
+    repo,
+    url: `https://github.com/${match[1]}/${repo}`,
+  };
+}
+
+function loadRepositorySource(settingsPath, defaultSource) {
+  try {
+    const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    return parseGitHubRepositoryUrl(saved.repositoryUrl);
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return defaultSource;
+    console.warn(
+      '[updater] Invalid saved update source; using default:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return defaultSource;
+  }
+}
 
 function normalizeVersion(raw) {
   if (!raw || typeof raw !== 'string') return '0.0.0';
@@ -63,7 +113,7 @@ function formatReleaseNotes(releaseNotes) {
   return '';
 }
 
-function createUpdaterService({ buildMeta, broadcast }) {
+function createUpdaterService({ buildMeta, broadcast, userDataPath = app.getPath('userData') }) {
   let autoUpdater = null;
   let CancellationToken = null;
   let activeCancelToken = null;
@@ -75,6 +125,9 @@ function createUpdaterService({ buildMeta, broadcast }) {
   const isPackaged = app.isPackaged;
   const currentVersion = app.getVersion() || buildMeta.version || '1.0.0';
   const allowAutoInstallOnQuit = process.env.WEALTHRIO_AUTO_INSTALL_ON_QUIT === 'true';
+  const defaultRepositorySource = parseGitHubRepositoryUrl(DEFAULT_REPOSITORY_URL);
+  const repositorySettingsPath = path.join(userDataPath, REPOSITORY_SETTINGS_FILE);
+  let repositorySource = loadRepositorySource(repositorySettingsPath, defaultRepositorySource);
 
   const state = {
     appName: buildMeta.appName || 'WealthRio',
@@ -96,7 +149,7 @@ function createUpdaterService({ buildMeta, broadcast }) {
     lastCheckedAt: null,
     canCancel: false,
     isPackaged,
-    repositoryUrl: REPO_URL,
+    repositoryUrl: repositorySource.url,
   };
 
   function emitState(patch = {}) {
@@ -115,6 +168,87 @@ function createUpdaterService({ buildMeta, broadcast }) {
     };
   }
 
+  function configureAutoUpdaterFeed(source) {
+    if (isPackaged && autoUpdater) {
+      autoUpdater.setFeedURL({
+        provider: 'github',
+        owner: source.owner,
+        repo: source.repo,
+      });
+    }
+  }
+
+  function setRepositoryUrl(rawUrl) {
+    let nextSource;
+    try {
+      nextSource = parseGitHubRepositoryUrl(rawUrl);
+    } catch (err) {
+      return {
+        ok: false,
+        state: getState(),
+        error: 'INVALID_REPOSITORY_URL',
+        message: err instanceof Error ? err.message : String(err),
+      };
+    }
+
+    if (checkInFlight || downloadInFlight || state.status === 'downloaded' || state.status === 'installing') {
+      return {
+        ok: false,
+        state: getState(),
+        error: 'UPDATE_IN_PROGRESS',
+        message: 'Selesaikan atau batalkan proses pembaruan sebelum mengganti sumber repository.',
+      };
+    }
+
+    if (nextSource.url === repositorySource.url) {
+      return { ok: true, state: getState(), message: 'Sumber pembaruan sudah menggunakan repository ini.' };
+    }
+
+    try {
+      configureAutoUpdaterFeed(nextSource);
+      fs.mkdirSync(userDataPath, { recursive: true });
+      fs.writeFileSync(
+        repositorySettingsPath,
+        JSON.stringify({ repositoryUrl: nextSource.url }, null, 2),
+        'utf8'
+      );
+    } catch (err) {
+      try {
+        configureAutoUpdaterFeed(repositorySource);
+      } catch (restoreErr) {
+        autoUpdater = null;
+        console.error(
+          '[updater] Failed to restore update feed; disabling updater:',
+          restoreErr instanceof Error ? restoreErr.message : String(restoreErr)
+        );
+      }
+      const detail = err instanceof Error ? err.message : String(err);
+      console.error('[updater] Failed to save update source:', detail);
+      return {
+        ok: false,
+        state: getState(),
+        error: 'UPDATE_SOURCE_SAVE_FAILED',
+        message: 'Gagal menyimpan sumber pembaruan.',
+      };
+    }
+
+    repositorySource = nextSource;
+    const nextState = emitState({
+      repositoryUrl: repositorySource.url,
+      latestVersion: currentVersion,
+      releaseDate: null,
+      releaseName: null,
+      changelog: '',
+      status: 'idle',
+      progress: { percent: 0, transferred: 0, total: 0, bytesPerSecond: 0 },
+      error: null,
+      lastCheckedAt: null,
+      canCancel: false,
+      message: 'Sumber pembaruan disimpan. Periksa kembali untuk melihat rilis terbaru.',
+    });
+    return { ok: true, state: nextState, message: nextState.message };
+  }
+
   function setupElectronUpdater() {
     try {
       const updaterPkg = require('electron-updater');
@@ -122,6 +256,17 @@ function createUpdaterService({ buildMeta, broadcast }) {
       CancellationToken = updaterPkg.CancellationToken;
     } catch (err) {
       console.error('[updater] Failed to load electron-updater:', err instanceof Error ? err.message : String(err));
+      autoUpdater = null;
+      return;
+    }
+
+    try {
+      configureAutoUpdaterFeed(repositorySource);
+    } catch (err) {
+      console.error(
+        '[updater] Failed to configure update source:',
+        err instanceof Error ? err.message : String(err)
+      );
       autoUpdater = null;
       return;
     }
@@ -268,7 +413,8 @@ function createUpdaterService({ buildMeta, broadcast }) {
     const timer = setTimeout(() => controller.abort(), 8000);
     try {
       const fetchImpl = typeof net.fetch === 'function' ? net.fetch.bind(net) : globalThis.fetch;
-      const response = await fetchImpl(RELEASES_API_URL, {
+      const releasesApiUrl = `https://api.github.com/repos/${repositorySource.owner}/${repositorySource.repo}/releases/latest`;
+      const response = await fetchImpl(releasesApiUrl, {
         method: 'GET',
         headers: {
           Accept: 'application/vnd.github+json',
@@ -583,12 +729,15 @@ function createUpdaterService({ buildMeta, broadcast }) {
   return {
     getState,
     checkForUpdates,
+    setRepositoryUrl,
     downloadUpdate,
     cancelDownload,
     installUpdate,
     scheduleStartupCheck,
     dispose,
-    repositoryUrl: REPO_URL,
+    get repositoryUrl() {
+      return repositorySource.url;
+    },
   };
 }
 
@@ -596,7 +745,7 @@ module.exports = {
   createUpdaterService,
   compareSemver,
   formatReleaseNotes,
+  parseGitHubRepositoryUrl,
   MSG_UP_TO_DATE,
   MSG_CHECK_FAILED,
-  REPO_URL,
 };
