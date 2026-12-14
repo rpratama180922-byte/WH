@@ -733,8 +733,11 @@ async function runPythonScriptOnce(options: {
   stdinPayload: unknown;
   timeoutMs: number;
   label: string;
+  pythonBin?: string;
 }): Promise<Record<string, unknown>> {
-  const { executable } = await resolveWorkingPythonBin();
+  const { executable } = options.pythonBin
+    ? { executable: options.pythonBin }
+    : await resolveWorkingPythonBin();
   const pythonDir = getPythonDir();
   const resolvedScript = resolvePythonScriptPath(options.scriptRelativePath);
   const { timeoutMs, label } = options;
@@ -827,12 +830,13 @@ export async function execPythonJsonScript(options: {
   stdinPayload: unknown;
   timeoutMs?: number;
   label?: string;
+  pythonBin?: string;
 }): Promise<Record<string, unknown>> {
   const timeoutMs = options.timeoutMs ?? 45_000;
   const label = options.label ?? path.basename(options.scriptRelativePath);
   const workerEntry = resolveWorkerEntry(options.scriptRelativePath);
 
-  if (workerEntry) {
+  if (workerEntry && !options.pythonBin) {
     const request =
       options.stdinPayload && typeof options.stdinPayload === 'object' && !Array.isArray(options.stdinPayload)
         ? (options.stdinPayload as Record<string, unknown>)
@@ -864,5 +868,6 @@ export async function execPythonJsonScript(options: {
     stdinPayload: options.stdinPayload,
     timeoutMs,
     label,
+    pythonBin: options.pythonBin,
   });
 }

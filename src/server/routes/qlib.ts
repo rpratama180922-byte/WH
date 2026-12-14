@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { db } from '../../db/index.ts';
 import { assets, marketPrices, sectors } from '../../db/schema.ts';
 import { ensureMarketMasterSeeded } from '../../services/marketData/syncService.ts';
-import { execPythonJsonScript } from '../services/pythonQuantRunner.ts';
+import { execPythonJsonScript, getConfiguredPythonBin } from '../services/pythonQuantRunner.ts';
 
 export const qlibRouter = Router();
 
@@ -31,6 +31,7 @@ function runQlibPython(
     stdinPayload: { action, payload },
     timeoutMs,
     label: `qlib:${action}`,
+    pythonBin: getConfiguredPythonBin(),
   });
 }
 
@@ -58,8 +59,8 @@ const runWorkflowSchema = z.object({
 
 const ENV_CACHE_TTL_MS = 10 * 60_000;
 const ENV_FAILURE_CACHE_TTL_MS = 15_000;
-let cachedQlibEnv: { env: Record<string, unknown>; expiresAt: number } | null = null;
-let qlibEnvInFlight: Promise<Record<string, unknown>> | null = null;
+let cachedQlibEnv: { env: Record<string, unknown>; expiresAt: number; pythonBin: string } | null = null;
+let qlibEnvInFlight: { pythonBin: string; promise: Promise<Record<string, unknown>> } | null = null;
 
 function readQlibStoreFast(qlibBinDir: string) {
   const calFile = path.join(qlibBinDir, 'calendars', 'day.txt');
@@ -169,24 +170,25 @@ function listQlibRunsFast(runsDir: string) {
   return out;
 }
 
-async function getCachedQlibEnvironment(qlibRootDir: string): Promise<Record<string, unknown>> {
+async function getCachedQlibEnvironment(qlibRootDir: string, pythonBin: string): Promise<Record<string, unknown>> {
   const now = Date.now();
-  if (cachedQlibEnv && now < cachedQlibEnv.expiresAt) {
+  if (cachedQlibEnv && cachedQlibEnv.pythonBin === pythonBin && now < cachedQlibEnv.expiresAt) {
     return cachedQlibEnv.env;
   }
-  if (!qlibEnvInFlight) {
-    qlibEnvInFlight = runQlibPython('status', { qlibRootDir }, 180_000)
+  if (!qlibEnvInFlight || qlibEnvInFlight.pythonBin !== pythonBin) {
+    const promise = runQlibPython('status', { qlibRootDir }, 180_000)
       .then((res) => {
         const env = (res.environment as Record<string, unknown>) ?? { qlibAvailable: false };
         const ttlMs = env.qlibAvailable ? ENV_CACHE_TTL_MS : ENV_FAILURE_CACHE_TTL_MS;
-        cachedQlibEnv = { env, expiresAt: Date.now() + ttlMs };
+        cachedQlibEnv = { env, expiresAt: Date.now() + ttlMs, pythonBin };
         return env;
       })
       .finally(() => {
-        qlibEnvInFlight = null;
+        if (qlibEnvInFlight?.promise === promise) qlibEnvInFlight = null;
       });
+    qlibEnvInFlight = { pythonBin, promise };
   }
-  return qlibEnvInFlight;
+  return qlibEnvInFlight.promise;
 }
 
 /**
@@ -199,7 +201,7 @@ qlibRouter.get('/status', async (_req, res) => {
     const qlibRootDir = getQlibRootDir();
     const [assetRows, environment] = await Promise.all([
       db.select({ symbol: assets.symbol, name: assets.name }).from(assets),
-      getCachedQlibEnvironment(qlibRootDir),
+      getCachedQlibEnvironment(qlibRootDir, getConfiguredPythonBin()),
     ]);
     const store = readQlibStoreFast(path.join(qlibRootDir, 'qlib_bin'));
     const runs = listQlibRunsFast(path.join(qlibRootDir, 'runs'));

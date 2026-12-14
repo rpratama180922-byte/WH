@@ -43,12 +43,16 @@ interface QlibStatusResponse {
   issuers?: Array<{ symbol: string; name: string }>;
   environment?: {
     pythonVersion: string;
+    pythonExecutable?: string;
     pythonSupported?: boolean;
     qlibAvailable: boolean;
     qlibVersion: string | null;
     cythonExtensionsOk: boolean;
     lightgbmVersion: string | null;
     dumpBinScript: string | null;
+    dumpBinScriptError?: string | null;
+    dependencyInstallCommand?: string;
+    supportedRuntimeSetupCommand?: string;
     error: string | null;
   };
   store?: {
@@ -616,19 +620,31 @@ export const QlibBeiLabPage: React.FC = () => {
             <span>{toastMsg}</span>
           </div>
         )}
-        {status?.environment && !envOk && (
+        {status?.environment && (!envOk || !status.environment.dumpBinScript) && (
           <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200 space-y-1">
-            <p>
-              {status.environment.pythonSupported === false
-                ? `Python ${status.environment.pythonVersion} tidak tercantum pada classifier pyqlib di PyPI; gunakan Python 3.8–3.12 dan arahkan PYTHON_BIN ke interpreter tersebut.`
-                : 'Runtime pyqlib dan LightGBM belum tersedia pada interpreter Python yang dipakai aplikasi.'}
-            </p>
-            <p>
-              Pasang <code>pyqlib</code> dan <code>lightgbm</code> pada interpreter yang didukung. Untuk konversi,
-              sediakan <code>dump_bin.py</code> melalui <code>QLIB_REPO_DIR</code> atau{' '}
-              <code>QLIB_DUMP_BIN_SCRIPT</code>.
-            </p>
-            {status.environment.error && <p>Diagnostik: {status.environment.error}</p>}
+            {!envOk && (
+              <>
+                <p>
+                  {status.environment.pythonSupported === false
+                    ? `Python ${status.environment.pythonVersion} tidak tercantum pada classifier pyqlib di PyPI; gunakan Python 3.8–3.12 dan arahkan PYTHON_BIN ke interpreter tersebut.`
+                    : 'Runtime pyqlib dan LightGBM belum tersedia pada interpreter Python yang dipakai aplikasi.'}
+                </p>
+                {status.environment.error && <p>Diagnostik: {status.environment.error}</p>}
+                {status.environment.pythonSupported === false ? (
+                  status.environment.supportedRuntimeSetupCommand && (
+                    <p>Siapkan interpreter yang didukung: <code>{status.environment.supportedRuntimeSetupCommand}</code></p>
+                  )
+                ) : status.environment.dependencyInstallCommand ? (
+                  <p>Pasang dependensi pada interpreter yang sama: <code>{status.environment.dependencyInstallCommand}</code></p>
+                ) : null}
+              </>
+            )}
+            {!status.environment.dumpBinScript && (
+              <p>
+                {status.environment.dumpBinScriptError ??
+                  'Sediakan dump_bin.py lewat QLIB_REPO_DIR atau QLIB_DUMP_BIN_SCRIPT.'}
+              </p>
+            )}
             <a
               href="https://qlib.readthedocs.io/en/latest/start/installation.html"
               target="_blank"

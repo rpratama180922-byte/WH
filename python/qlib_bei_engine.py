@@ -34,25 +34,35 @@ os.environ.setdefault("OMP_NUM_THREADS", "2")
 
 from qlib_issuer_selection import MAX_SELECTED_ISSUERS, select_instrument_rows
 
-DEFAULT_QLIB_REPO_CANDIDATES = [
-    os.environ.get("QLIB_REPO_DIR", ""),
-    "/home/antigravity/microsoft/qlib",
-    str(Path.home() / "microsoft" / "qlib"),
-    str(Path.home() / "qlib"),
-]
-
 
 def _find_dump_bin_script() -> Optional[str]:
     env_script = os.environ.get("QLIB_DUMP_BIN_SCRIPT", "").strip()
-    if env_script and Path(env_script).is_file():
-        return env_script
-    for cand in DEFAULT_QLIB_REPO_CANDIDATES:
-        if not cand:
-            continue
-        p = Path(cand) / "scripts" / "dump_bin.py"
-        if p.is_file():
-            return str(p)
+    if env_script:
+        script_path = Path(env_script).expanduser()
+        return str(script_path.resolve()) if script_path.is_file() else None
+
+    qlib_repo_dir = os.environ.get("QLIB_REPO_DIR", "").strip()
+    repo_candidates = (
+        [Path(qlib_repo_dir).expanduser()]
+        if qlib_repo_dir
+        else [Path.home() / "microsoft" / "qlib", Path.home() / "qlib"]
+    )
+    for repo_dir in repo_candidates:
+        script_path = repo_dir / "scripts" / "dump_bin.py"
+        if script_path.is_file():
+            return str(script_path.resolve())
     return None
+
+
+def _dump_bin_script_error() -> str:
+    env_script = os.environ.get("QLIB_DUMP_BIN_SCRIPT", "").strip()
+    if env_script:
+        return f"QLIB_DUMP_BIN_SCRIPT tidak menunjuk berkas yang tersedia: {Path(env_script).expanduser()}"
+    qlib_repo_dir = os.environ.get("QLIB_REPO_DIR", "").strip()
+    if qlib_repo_dir:
+        expected = Path(qlib_repo_dir).expanduser() / "scripts" / "dump_bin.py"
+        return f"QLIB_REPO_DIR tidak berisi scripts/dump_bin.py: {expected}"
+    return "Microsoft Qlib scripts/dump_bin.py tidak ditemukan. Set QLIB_REPO_DIR ke checkout Qlib atau QLIB_DUMP_BIN_SCRIPT ke path skrip."
 
 
 def _safe_float(val: Any, default: float = 0.0) -> float:
@@ -67,6 +77,51 @@ def _safe_float(val: Any, default: float = 0.0) -> float:
 
 def _python_version_supported(version: Tuple[int, int]) -> bool:
     return (3, 8) <= version <= (3, 12)
+
+
+def _python_version_error() -> Optional[str]:
+    if _python_version_supported(sys.version_info[:2]):
+        return None
+    version = sys.version.split()[0]
+    return (
+        f"Python {version} is outside pyqlib's published Python 3.8-3.12 classifiers; "
+        f"install Python 3.8-3.12 and set PYTHON_BIN to that interpreter before probing Qlib modules "
+        f"(currently running {sys.executable})."
+    )
+
+
+def _dependency_install_command() -> str:
+    return f'"{sys.executable}" -m pip install pyqlib==0.9.7 lightgbm'
+
+
+def _supported_runtime_setup_command() -> str:
+    return "powershell -ExecutionPolicy Bypass -File scripts\\setup-qlib-python.ps1"
+
+
+def _probe_qlib_modules() -> Tuple[bool, Optional[str], bool, Optional[str], Optional[str]]:
+    try:
+        import qlib
+        from qlib.data._libs import rolling, expanding
+        import lightgbm
+
+        qlib_version = getattr(qlib, "__version__", "0.1.dev1")
+        cython_ok = hasattr(rolling, "rolling_mean") and hasattr(expanding, "expanding_mean")
+        lightgbm_version = getattr(lightgbm, "__version__", "unknown")
+        return True, qlib_version, cython_ok, lightgbm_version, None
+    except ModuleNotFoundError as exc:
+        missing_module = exc.name or "unknown module"
+        if missing_module == "qlib" or missing_module.startswith("qlib."):
+            message = f"pyqlib is missing or incomplete ({missing_module}). Install pyqlib and LightGBM."
+        elif missing_module == "lightgbm" or missing_module.startswith("lightgbm."):
+            message = "LightGBM is not installed in the configured Python interpreter."
+        else:
+            message = f"Qlib runtime dependency is missing ({missing_module})."
+        return False, None, False, None, f"{message} Run: {_dependency_install_command()}"
+    except Exception as exc:
+        return False, None, False, None, (
+            f"Qlib or LightGBM could not be imported: {exc}. "
+            f"Check the supported Python runtime and run: {_dependency_install_command()}"
+        )
 
 
 def _round(val: Any, ndigits: int = 4, default: float = 0.0) -> float:
@@ -212,24 +267,11 @@ def action_status(payload: Dict[str, Any]) -> Dict[str, Any]:
     cython_ok = False
     lightgbm_version = None
     err_msg = None
+    python_supported = _python_version_supported(sys.version_info[:2])
 
-    if not _python_version_supported(sys.version_info[:2]):
-        err_msg = (
-            f"Python {sys.version.split()[0]} is outside pyqlib's published Python 3.8–3.12 classifiers; "
-            "install a supported interpreter before probing Qlib modules."
-        )
-    else:
-        try:
-            import qlib
-            from qlib.data._libs import rolling, expanding
-            import lightgbm
-
-            qlib_available = True
-            qlib_version = getattr(qlib, "__version__", "0.1.dev1")
-            cython_ok = hasattr(rolling, "rolling_mean") and hasattr(expanding, "expanding_mean")
-            lightgbm_version = getattr(lightgbm, "__version__", "unknown")
-        except Exception as exc:
-            err_msg = str(exc)
+    err_msg = _python_version_error()
+    if err_msg is None:
+        qlib_available, qlib_version, cython_ok, lightgbm_version, err_msg = _probe_qlib_modules()
 
     dump_script = _find_dump_bin_script()
     store = _read_qlib_store_stats(qlib_bin_dir)
@@ -239,12 +281,16 @@ def action_status(payload: Dict[str, Any]) -> Dict[str, Any]:
         "ok": True,
         "environment": {
             "pythonVersion": sys.version.split()[0],
-            "pythonSupported": _python_version_supported(sys.version_info[:2]),
+            "pythonExecutable": sys.executable,
+            "pythonSupported": python_supported,
             "qlibAvailable": qlib_available,
             "qlibVersion": qlib_version,
             "cythonExtensionsOk": cython_ok,
             "lightgbmVersion": lightgbm_version,
             "dumpBinScript": dump_script,
+            "dumpBinScriptError": None if dump_script else _dump_bin_script_error(),
+            "dependencyInstallCommand": _dependency_install_command() if python_supported else None,
+            "supportedRuntimeSetupCommand": _supported_runtime_setup_command(),
             "error": err_msg,
         },
         "store": store,
@@ -254,6 +300,13 @@ def action_status(payload: Dict[str, Any]) -> Dict[str, Any]:
 
 def action_dump_bin(payload: Dict[str, Any]) -> Dict[str, Any]:
     started = time.perf_counter()
+    runtime_error = _python_version_error()
+    if runtime_error:
+        return {"ok": False, "error": runtime_error}
+    qlib_available, _qlib_version, _cython_ok, _lightgbm_version, dependency_error = _probe_qlib_modules()
+    if not qlib_available:
+        return {"ok": False, "error": dependency_error}
+
     qlib_root = Path(payload.get("qlibRootDir") or Path.cwd() / "data" / "qlib_bei")
     csv_dir = Path(payload.get("csvDir") or qlib_root / "csv_raw")
     qlib_bin_dir = Path(payload.get("qlibBinDir") or qlib_root / "qlib_bin")
@@ -288,10 +341,7 @@ def action_dump_bin(payload: Dict[str, Any]) -> Dict[str, Any]:
 
     dump_script = _find_dump_bin_script()
     if not dump_script:
-        return {
-            "ok": False,
-            "error": "Microsoft Qlib scripts/dump_bin.py tidak ditemukan. Set QLIB_REPO_DIR atau QLIB_DUMP_BIN_SCRIPT.",
-        }
+        return {"ok": False, "error": _dump_bin_script_error()}
 
     qlib_bin_dir.mkdir(parents=True, exist_ok=True)
 
