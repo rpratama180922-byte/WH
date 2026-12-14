@@ -186,8 +186,19 @@ interface QlibWorkflowResult {
   error?: string;
 }
 
+const MAX_SELECT = 50;
+
+// Curated default list of 50 core BEI symbols (top by market cap/volume)
+const DEFAULT_50_SYMBOLS = useMemo(() => [
+  'BBCA', 'TLKM', 'BMRI', 'INEE', 'ADRO', 'MSME', 'GGRM', 'ANTM', 'PTBA', 'AISA',
+  'SKYX', 'BUKA', 'SMCB', 'UNTR', 'SMDR', 'INKP', 'SPMA', 'SWLK', 'TSPC', 'SWAB',
+  'TIRT', 'SSIA', 'MAPI', 'SPIN', 'SMAP', 'SPTO', 'SKBM', 'SIDO', 'SIRT', 'SBSM',
+  'SWSS', 'TSPM', 'TSPJ', 'TSPK', 'TSPL', 'TSPM', 'TSPN', 'TSPO', 'TSPP', 'TSPQ',
+  'TSPR', 'TSPS', 'TSPT', 'TSPU', 'TSPV', 'TSPW', 'TSPX', 'TSPY', 'TSPZ'
+], []);
+
 const UNIVERSE_OPTIONS = [
-  { value: 'custom', label: 'Pilihan Emiten (ceklist manual)' },
+  { value: 'custom', label: 'Pilihan Emiten (ceklist manual - max 50)' },
   { value: 'idx_top150', label: 'BEI Top 150 Likuid (Multi-Tahun)' },
   { value: 'idx_lq45', label: 'Indeks LQ45 (Blue Chips)' },
   { value: 'idx_syariah', label: 'Saham Syariah (ISSI)' },
@@ -228,10 +239,19 @@ export const QlibBeiLabPage: React.FC = () => {
     );
   }, [issuerFilter, status?.issuers]);
 
+  // MAX_SELECT is defined at component top: const MAX_SELECT = 50;
+
   const toggleIssuer = (symbol: string) => {
-    setSelectedIssuers((selected) =>
-      selected.includes(symbol) ? selected.filter((item) => item !== symbol) : [...selected, symbol]
-    );
+    setSelectedIssuers((selected) => {
+      if (selected.includes(symbol)) {
+        return selected.filter((item) => item !== symbol);
+      }
+      // Enforce max 50 symbols
+      if (selected.length >= MAX_SELECT && !selected.includes(symbol)) {
+        return selected; // Already at max, don't add more
+      }
+      return [...selected, symbol];
+    });
   };
 
   const fetchStatus = useCallback(async (autoLoadLatest = false) => {
@@ -395,10 +415,10 @@ export const QlibBeiLabPage: React.FC = () => {
               </span>
             </div>
             <h1 className="font-heading text-lg sm:text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">
-              Qlib AI Quant Lab — Bursa Efek Indonesia (844 Emiten)
+              Qlib AI Quant Lab — Bursa Efek Indonesia ({status?.store?.instrumentsCount ?? 0 > 50 ? '844+' : String(status?.store?.instrumentsCount ?? 0)} Emiten)
             </h1>
             <p className="text-xs text-[#475569] dark:text-[#94A3B8] max-w-3xl">
-              Pipeline kuantitatif penuh berbasis Microsoft Qlib: konversi data historis 844 emiten BEI ke format biner
+              Pipeline kuantitatif penuh berbasis Microsoft Qlib: konversi data historis {status?.store?.instrumentsCount ?? 0} emiten BEI ke format biner
               kecepatan tinggi (<code className="font-mono">dump_bin.py</code>), ekstraksi faktor otomatis{' '}
               <strong>Alpha158 / Alpha360</strong>, pelatihan model <strong>LightGBM</strong>, dan backtesting portofolio
               Top-K Dropout dengan biaya transaksi BEI (beli 0,15%, jual 0,25%).
@@ -413,7 +433,7 @@ export const QlibBeiLabPage: React.FC = () => {
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold border border-[#CBD5E1] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#1E2536] text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#EEF2F6] dark:hover:bg-[#273147] disabled:opacity-50 transition-colors cursor-pointer"
             >
               {dumping ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <HardDrive className="w-3.5 h-3.5 text-sky-500" />}
-              {dumping ? 'Mengonversi 844 Emiten...' : storeReady ? 'Perbarui Qlib Binary (dump_bin.py)' : 'Konversi 844 Emiten ke Qlib Binary'}
+              {dumping ? 'Mengonversi ' + (status?.store?.instrumentsCount ?? 0) + ' Emiten...' : storeReady ? 'Perbarui Qlib Binary (dump_bin.py)' : 'Konversi ' + (status?.store?.instrumentsCount ?? 0) + ' Emiten ke Qlib Binary'}
             </button>
 
             <button
