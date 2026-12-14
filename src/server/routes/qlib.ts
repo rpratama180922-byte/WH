@@ -57,6 +57,7 @@ const runWorkflowSchema = z.object({
 });
 
 const ENV_CACHE_TTL_MS = 10 * 60_000;
+const ENV_FAILURE_CACHE_TTL_MS = 15_000;
 let cachedQlibEnv: { env: Record<string, unknown>; expiresAt: number } | null = null;
 let qlibEnvInFlight: Promise<Record<string, unknown>> | null = null;
 
@@ -177,9 +178,8 @@ async function getCachedQlibEnvironment(qlibRootDir: string): Promise<Record<str
     qlibEnvInFlight = runQlibPython('status', { qlibRootDir }, 180_000)
       .then((res) => {
         const env = (res.environment as Record<string, unknown>) ?? { qlibAvailable: false };
-        if (env.qlibAvailable) {
-          cachedQlibEnv = { env, expiresAt: Date.now() + ENV_CACHE_TTL_MS };
-        }
+        const ttlMs = env.qlibAvailable ? ENV_CACHE_TTL_MS : ENV_FAILURE_CACHE_TTL_MS;
+        cachedQlibEnv = { env, expiresAt: Date.now() + ttlMs };
         return env;
       })
       .finally(() => {

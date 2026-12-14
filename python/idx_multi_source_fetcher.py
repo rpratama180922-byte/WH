@@ -533,7 +533,7 @@ def run_collection(
         "Open ExchangeRate API",
     ]
 
-    use_bulk = all_bei or len(symbols) > 40
+    use_bulk = all_bei
     if use_bulk:
         bulk_quotes = fetch_tradingview_bei_bulk()
         if bulk_quotes:

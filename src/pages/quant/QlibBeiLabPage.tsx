@@ -31,6 +31,11 @@ import {
 } from 'recharts';
 import { useModuleInsightOverride, type StrategicInsightPayload } from '../../context/ModuleInsightContext.tsx';
 import { formatIDR } from '../../lib/finance.ts';
+import {
+  MAX_SELECTED_ISSUERS,
+  readSelectedIssuerSymbols,
+  saveSelectedIssuerSymbols,
+} from '../../lib/selectedIssuers.ts';
 
 interface QlibStatusResponse {
   ok: boolean;
@@ -38,6 +43,7 @@ interface QlibStatusResponse {
   issuers?: Array<{ symbol: string; name: string }>;
   environment?: {
     pythonVersion: string;
+    pythonSupported?: boolean;
     qlibAvailable: boolean;
     qlibVersion: string | null;
     cythonExtensionsOk: boolean;
@@ -186,8 +192,6 @@ interface QlibWorkflowResult {
   error?: string;
 }
 
-const MAX_SELECT = 50;
-
 const UNIVERSE_OPTIONS = [
   { value: 'custom', label: 'Pilihan Emiten (ceklist manual - max 50)' },
 ] as const;
@@ -201,13 +205,14 @@ export const QlibBeiLabPage: React.FC = () => {
   const [status, setStatus] = useState<QlibStatusResponse | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(true);
   const [dumping, setDumping] = useState(false);
+  const [fetchingSelectedData, setFetchingSelectedData] = useState(false);
   const [running, setRunning] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   // Workflow parameters
   const [featureSet, setFeatureSet] = useState<'Alpha158' | 'Alpha360'>('Alpha158');
-  const [selectedIssuers, setSelectedIssuers] = useState<string[]>([]);
+  const [selectedIssuers, setSelectedIssuers] = useState<string[]>(readSelectedIssuerSymbols);
   const [issuerFilter, setIssuerFilter] = useState('');
   const [issuerInput, setIssuerInput] = useState('');
   const [topk, setTopk] = useState<number>(20);
@@ -227,15 +232,13 @@ export const QlibBeiLabPage: React.FC = () => {
     );
   }, [issuerFilter, status?.issuers]);
 
-  // MAX_SELECT is defined at component top: const MAX_SELECT = 50;
-
   const toggleIssuer = (symbol: string) => {
     setSelectedIssuers((selected) => {
       if (selected.includes(symbol)) {
         return selected.filter((item) => item !== symbol);
       }
       // Enforce max 50 symbols
-      if (selected.length >= MAX_SELECT && !selected.includes(symbol)) {
+      if (selected.length >= MAX_SELECTED_ISSUERS && !selected.includes(symbol)) {
         return selected; // Already at max, don't add more
       }
       return [...selected, symbol];
@@ -257,8 +260,8 @@ export const QlibBeiLabPage: React.FC = () => {
     }
 
     const merged = [...new Set([...selectedIssuers, ...requested])];
-    if (merged.length > MAX_SELECT) {
-      setErrorMsg(`Maksimal ${MAX_SELECT} emiten dapat dipilih.`);
+    if (merged.length > MAX_SELECTED_ISSUERS) {
+      setErrorMsg(`Maksimal ${MAX_SELECTED_ISSUERS} emiten dapat dipilih.`);
       return;
     }
 
@@ -291,6 +294,46 @@ export const QlibBeiLabPage: React.FC = () => {
   useEffect(() => {
     void fetchStatus(true);
   }, [fetchStatus]);
+
+  useEffect(() => {
+    try {
+      saveSelectedIssuerSymbols(selectedIssuers);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal menyimpan pilihan emiten.');
+    }
+  }, [selectedIssuers]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(async () => {
+      try {
+        const res = await fetch('/api/market/auto-refresh/config', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ symbols: selectedIssuers }),
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          const data = (await res.json()) as { message?: string };
+          throw new Error(data.message || 'Gagal menyinkronkan pilihan emiten dengan jadwal pembaruan.');
+        }
+        window.dispatchEvent(new Event('selected-issuers-changed'));
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setErrorMsg(err instanceof Error ? err.message : 'Gagal menyinkronkan pilihan emiten.');
+      }
+    }, 250);
+    return () => {
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [selectedIssuers]);
+
+  useEffect(() => {
+    if (!status?.issuers) return;
+    const availableSymbols = new Set(status.issuers.map((issuer) => issuer.symbol.toUpperCase()));
+    setSelectedIssuers((selected) => selected.filter((symbol) => availableSymbols.has(symbol)));
+  }, [status?.issuers]);
 
   const dynamicInsight = useMemo<StrategicInsightPayload | null>(() => {
     if (!activeRun) return null;
@@ -346,6 +389,41 @@ export const QlibBeiLabPage: React.FC = () => {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal menjalankan dump_bin.py.');
     } finally {
       setDumping(false);
+    }
+  };
+
+  const handleFetchSelectedData = async () => {
+    setFetchingSelectedData(true);
+    setErrorMsg(null);
+    setToastMsg(null);
+    try {
+      const res = await fetch('/api/market/auto-refresh/trigger', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ symbols: selectedIssuers, range: '1y' }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        run?: {
+          status?: string;
+          updatedSymbols?: number;
+          sources?: string[];
+          message?: string;
+        };
+        error?: string;
+        message?: string;
+      };
+      if (!res.ok || !data.ok || !data.run || data.run.status === 'FAILED') {
+        throw new Error(data.error || data.message || data.run?.message || 'Gagal mengambil data emiten pilihan.');
+      }
+      const count = data.run.updatedSymbols ?? 0;
+      const sources = data.run.sources?.join(', ') || 'sumber tersedia';
+      setToastMsg(`Data 1 tahun diperbarui untuk ${count}/${selectedIssuers.length} emiten. Sumber: ${sources}.`);
+      await fetchStatus(false);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal mengambil data multi-sumber emiten pilihan.');
+    } finally {
+      setFetchingSelectedData(false);
     }
   };
 
@@ -432,7 +510,7 @@ export const QlibBeiLabPage: React.FC = () => {
               </span>
             </div>
             <h1 className="font-heading text-lg sm:text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">
-              Qlib AI Quant Lab — Seleksi Manual (maksimal {MAX_SELECT} emiten)
+              Qlib AI Quant Lab — Seleksi Manual (maksimal {MAX_SELECTED_ISSUERS} emiten)
             </h1>
             <p className="text-xs text-[#475569] dark:text-[#94A3B8] max-w-3xl">
               Pipeline Qlib hanya mengonversi dan memproses {selectedIssuers.length} emiten yang dipilih, lalu menjalankan
@@ -445,8 +523,17 @@ export const QlibBeiLabPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={handleFetchSelectedData}
+              disabled={fetchingSelectedData || dumping || running || selectedIssuers.length === 0}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold border border-[#CBD5E1] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#1E2536] text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#EEF2F6] dark:hover:bg-[#273147] disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-sky-500 ${fetchingSelectedData ? 'animate-spin' : ''}`} />
+              {fetchingSelectedData ? 'Mengambil data pilihan...' : 'Ambil data 1 tahun (multi-sumber)'}
+            </button>
+            <button
+              type="button"
               onClick={handleDumpBin}
-              disabled={dumping || running || !envOk || selectedIssuers.length === 0}
+              disabled={dumping || running || fetchingSelectedData || !envOk || selectedIssuers.length === 0}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold border border-[#CBD5E1] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#1E2536] text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#EEF2F6] dark:hover:bg-[#273147] disabled:opacity-50 transition-colors cursor-pointer"
             >
               {dumping ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <HardDrive className="w-3.5 h-3.5 text-sky-500" />}
@@ -456,7 +543,7 @@ export const QlibBeiLabPage: React.FC = () => {
             <button
               type="button"
               onClick={handleRunWorkflow}
-              disabled={running || dumping || !storeReady || selectedIssuers.length === 0}
+              disabled={running || dumping || fetchingSelectedData || !storeReady || selectedIssuers.length === 0}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm disabled:opacity-50 transition-colors cursor-pointer"
             >
               {running ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
@@ -527,6 +614,29 @@ export const QlibBeiLabPage: React.FC = () => {
           <div className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{toastMsg}</span>
+          </div>
+        )}
+        {status?.environment && !envOk && (
+          <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200 space-y-1">
+            <p>
+              {status.environment.pythonSupported === false
+                ? `Python ${status.environment.pythonVersion} tidak tercantum pada classifier pyqlib di PyPI; gunakan Python 3.8–3.12 dan arahkan PYTHON_BIN ke interpreter tersebut.`
+                : 'Runtime pyqlib dan LightGBM belum tersedia pada interpreter Python yang dipakai aplikasi.'}
+            </p>
+            <p>
+              Pasang <code>pyqlib</code> dan <code>lightgbm</code> pada interpreter yang didukung. Untuk konversi,
+              sediakan <code>dump_bin.py</code> melalui <code>QLIB_REPO_DIR</code> atau{' '}
+              <code>QLIB_DUMP_BIN_SCRIPT</code>.
+            </p>
+            {status.environment.error && <p>Diagnostik: {status.environment.error}</p>}
+            <a
+              href="https://qlib.readthedocs.io/en/latest/start/installation.html"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-block underline underline-offset-2"
+            >
+              Panduan instalasi resmi Qlib
+            </a>
           </div>
         )}
       </div>

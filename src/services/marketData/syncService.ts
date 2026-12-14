@@ -1040,11 +1040,16 @@ export class DataSynchronizationService {
         errors.push(`USD/IDR: ${fxRes.error}`);
       }
 
-      // 3. Sync ALL requested or catalog IDX Stocks politely in pairs with small delay
+      // 3. Sync only explicitly selected IDX stocks in small concurrent batches.
       const allAssets = await db.select().from(assets);
-      const targets = requestedSymbols?.length
-        ? allAssets.filter((a) => requestedSymbols.includes(a.symbol))
-        : allAssets;
+      const selectedSymbols = (requestedSymbols ?? [])
+        .map((symbol) => String(symbol).trim().toUpperCase().replace(/\.JK$/i, ''))
+        .filter(Boolean);
+      if (selectedSymbols.length > 50) {
+        throw new Error('Sinkronisasi dibatasi maksimal 50 emiten pilihan.');
+      }
+      const selectedSet = new Set(selectedSymbols);
+      const targets = selectedSet.size > 0 ? allAssets.filter((a) => selectedSet.has(a.symbol)) : [];
 
       const BATCH_SIZE = 4;
       for (let b = 0; b < targets.length; b += BATCH_SIZE) {
@@ -1243,9 +1248,11 @@ export class DataSynchronizationService {
       }
 
       // Kick off non-blocking annual financial statements sync from Yahoo Fundamentals for stale/baseline symbols
-      this.syncCatalogFinancials(requestedSymbols).catch((finErr) => {
-        console.warn('Background financial statements sync warning:', finErr instanceof Error ? finErr.message : finErr);
-      });
+      if (selectedSymbols.length > 0) {
+        this.syncCatalogFinancials(selectedSymbols).catch((finErr) => {
+          console.warn('Background financial statements sync warning:', finErr instanceof Error ? finErr.message : finErr);
+        });
+      }
 
       return { jobId: job.id, status: finalStatus, processed, rejected, updatedSymbols, errors };
     } catch (err: unknown) {
@@ -1530,9 +1537,13 @@ export class DataSynchronizationService {
   async syncCatalogFinancials(requestedSymbols?: string[]): Promise<{ updated: number; failed: number }> {
     await ensureMarketMasterSeeded();
     const allAssets = await db.select().from(assets);
-    const targets = requestedSymbols?.length
-      ? allAssets.filter((a) => requestedSymbols.includes(a.symbol))
-      : allAssets;
+    const requested = new Set(
+      (requestedSymbols ?? []).map((symbol) => symbol.trim().toUpperCase().replace(/\.JK$/i, ''))
+    );
+    if (requested.size > 50) {
+      throw new Error('Sinkronisasi laporan keuangan dibatasi maksimal 50 emiten pilihan.');
+    }
+    const targets = requested.size > 0 ? allAssets.filter((a) => requested.has(a.symbol)) : [];
 
     let updated = 0;
     let failed = 0;

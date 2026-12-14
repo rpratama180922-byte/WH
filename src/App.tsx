@@ -120,9 +120,9 @@ function RouteFallback() {
 export default function App() {
   return (
     <BrowserRouter>
-      <TerminalProvider>
-        <DesktopProvider>
-          <SecurityProvider>
+      <SecurityProvider>
+        <TerminalProvider>
+          <DesktopProvider>
             <PinGate>
               <QuantLabProvider>
                 <ModuleInsightProvider>
@@ -239,9 +239,9 @@ export default function App() {
                 </ModuleInsightProvider>
               </QuantLabProvider>
             </PinGate>
-          </SecurityProvider>
-        </DesktopProvider>
-      </TerminalProvider>
+          </DesktopProvider>
+        </TerminalProvider>
+      </SecurityProvider>
     </BrowserRouter>
   );
 }

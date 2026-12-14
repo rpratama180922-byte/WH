@@ -35,6 +35,7 @@ export interface AutoRefreshStatus {
   enabled: boolean;
   intervalMinutes: number;
   running: boolean;
+  selectedSymbolsCount: number;
   lastRunAt: string | null;
   nextRunAt: string | null;
   lastDurationMs: number | null;
@@ -86,9 +87,20 @@ interface PythonCollectorPayload {
   >;
 }
 
+function normalizeRequestedSymbols(symbols: unknown): string[] {
+  if (!Array.isArray(symbols)) return [];
+  return [...new Set(
+    symbols
+      .filter((symbol): symbol is string => typeof symbol === 'string')
+      .map((symbol) => symbol.trim().toUpperCase().replace(/\.JK$/i, ''))
+      .filter((symbol) => /^[A-Z0-9]+$/.test(symbol))
+  )].slice(0, 51);
+}
+
 class MarketAutoRefreshScheduler {
-  private enabled = true;
+  private enabled = false;
   private intervalMinutes = 15;
+  private selectedSymbols: string[] = [];
   private running = false;
   private timer: ReturnType<typeof setInterval> | null = null;
   private lastRunAt: string | null = null;
@@ -99,7 +111,7 @@ class MarketAutoRefreshScheduler {
   private totalCatalogSymbols = 0;
   private latestFxRates: Record<string, number> = {};
   private activeSources: Array<{ name: string; status: 'ACTIVE' | 'STANDBY' | 'DEGRADED' }> = [
-    { name: 'BEI Full-Market Scanner (840+ Emiten)', status: 'ACTIVE' },
+    { name: 'Emiten pilihan (maksimal 50)', status: 'STANDBY' },
     { name: 'Yahoo Finance IDX (.JK)', status: 'ACTIVE' },
     { name: 'Yahoo Finance Fundamentals', status: 'ACTIVE' },
     { name: 'Frankfurter ECB FX', status: 'ACTIVE' },
@@ -107,9 +119,10 @@ class MarketAutoRefreshScheduler {
   ];
   private recentRuns: AutoRefreshRunRecord[] = [];
 
-  start(intervalMinutes = 15) {
+  start(intervalMinutes = 15, symbols: string[] = []) {
     this.intervalMinutes = Math.max(5, Math.min(240, Math.round(intervalMinutes)));
-    this.enabled = true;
+    this.selectedSymbols = normalizeRequestedSymbols(symbols);
+    this.enabled = this.selectedSymbols.length > 0;
     this.scheduleTimer();
   }
 
@@ -122,11 +135,20 @@ class MarketAutoRefreshScheduler {
     this.nextRunAt = null;
   }
 
-  updateConfig(opts: { enabled?: boolean; intervalMinutes?: number }) {
+  updateConfig(opts: { enabled?: boolean; intervalMinutes?: number; symbols?: string[] }) {
     if (typeof opts.intervalMinutes === 'number' && Number.isFinite(opts.intervalMinutes)) {
       this.intervalMinutes = Math.max(5, Math.min(240, Math.round(opts.intervalMinutes)));
     }
+    if (opts.symbols) {
+      this.selectedSymbols = normalizeRequestedSymbols(opts.symbols);
+      if (this.selectedSymbols.length === 0) {
+        this.enabled = false;
+      }
+    }
     if (typeof opts.enabled === 'boolean') {
+      if (opts.enabled && this.selectedSymbols.length === 0) {
+        throw new Error('Pilih 1–50 emiten sebelum mengaktifkan jadwal pembaruan.');
+      }
       this.enabled = opts.enabled;
     }
     if (this.enabled) {
@@ -177,6 +199,7 @@ class MarketAutoRefreshScheduler {
       lastEngine: this.lastEngine,
       lastUpdatedSymbols: this.lastUpdatedSymbols,
       totalCatalogSymbols: this.totalCatalogSymbols,
+      selectedSymbolsCount: this.selectedSymbols.length,
       fxRates: this.latestFxRates,
       sources: this.activeSources,
       recentRuns: this.recentRuns.slice(0, 10),
@@ -185,17 +208,17 @@ class MarketAutoRefreshScheduler {
 
   private runPythonCollector(symbols: string[], range = '1mo'): Promise<PythonCollectorPayload> {
     return new Promise((resolve, reject) => {
+      if (symbols.length === 0 || symbols.length > 50) {
+        reject(new Error('Kolektor multi-sumber hanya menerima 1–50 emiten pilihan.'));
+        return;
+      }
       const pyDir = process.env.WEALTHRIO_PYTHON_DIR
         ? path.resolve(process.env.WEALTHRIO_PYTHON_DIR)
         : path.resolve(process.cwd(), 'python');
       const scriptPath = path.join(pyDir, 'idx_multi_source_fetcher.py');
       const pyBin = process.env.PYTHON_BIN || (process.platform === 'win32' ? 'python' : 'python3');
       const args = [scriptPath];
-      if (symbols.length > 40) {
-        args.push('--all-bei');
-      } else {
-        args.push('--symbols', symbols.join(','));
-      }
+      args.push('--symbols', symbols.join(','));
       args.push('--range', range, '--bars', '--workers', '10');
       const child = spawn(pyBin, args, {
         cwd: process.cwd(),
@@ -262,6 +285,31 @@ class MarketAutoRefreshScheduler {
       );
     }
 
+    const requestedSymbols = normalizeRequestedSymbols(opts?.symbols ?? this.selectedSymbols);
+    if (requestedSymbols.length === 0 || requestedSymbols.length > 50) {
+      const now = new Date().toISOString();
+      const record: AutoRefreshRunRecord = {
+        runId: `autorefresh-${Date.now()}`,
+        startedAt: now,
+        finishedAt: now,
+        durationMs: 0,
+        trigger,
+        engine: this.lastEngine ?? 'PYTHON_MULTI_SOURCE',
+        status: 'FAILED',
+        requestedSymbols: requestedSymbols.length,
+        updatedSymbols: 0,
+        usdIdr: this.latestFxRates.USD_IDR ?? null,
+        sources: [],
+        message: 'Pilih 1–50 emiten secara manual sebelum menjalankan pembaruan.',
+      };
+      this.lastRunAt = now;
+      this.lastDurationMs = 0;
+      this.recentRuns.unshift(record);
+      this.recentRuns = this.recentRuns.slice(0, 20);
+      return record;
+    }
+    this.selectedSymbols = requestedSymbols;
+
     this.running = true;
     const startedAt = new Date().toISOString();
     const startMs = Date.now();
@@ -273,9 +321,12 @@ class MarketAutoRefreshScheduler {
       this.totalCatalogSymbols = allAssets.length;
       const assetBySymbol = new Map(allAssets.map((a) => [a.symbol, a]));
 
-      const targetSymbols = opts?.symbols?.length
-        ? opts.symbols.map((s) => s.toUpperCase()).filter((s) => assetBySymbol.has(s))
-        : allAssets.map((a) => a.symbol);
+      const targetSymbols = requestedSymbols
+        .map((symbol) => symbol.replace(/\.JK$/i, ''))
+        .filter((symbol) => assetBySymbol.has(symbol));
+      if (targetSymbols.length !== requestedSymbols.length) {
+        throw new Error('Sebagian emiten pilihan tidak ditemukan di katalog BEI.');
+      }
 
       let updatedCount = 0;
       let usdIdr: number | null = null;
@@ -309,7 +360,7 @@ class MarketAutoRefreshScheduler {
             });
         }
 
-        // 2. Batch upsert stock prices & 52W market statistics (10x faster for 840+ BEI stocks)
+        // 2. Batch upsert prices and 52-week statistics for the selected issuers.
         const quotes = pyPayload.quotes ?? {};
         const batchedPriceRows: Array<{
           assetId: string;
@@ -410,7 +461,7 @@ class MarketAutoRefreshScheduler {
         }
 
         this.activeSources = [
-          { name: 'BEI Full-Market Scanner (840+ Emiten)', status: updatedCount > 0 ? 'ACTIVE' : 'STANDBY' },
+          { name: `Emiten pilihan (${targetSymbols.length}/50)`, status: updatedCount > 0 ? 'ACTIVE' : 'STANDBY' },
           { name: 'Yahoo Finance IDX (.JK)', status: updatedCount > 0 ? 'ACTIVE' : 'DEGRADED' },
           { name: 'Yahoo Finance Fundamentals', status: 'ACTIVE' },
           { name: 'Frankfurter ECB FX', status: usdIdr ? 'ACTIVE' : 'STANDBY' },
@@ -421,7 +472,7 @@ class MarketAutoRefreshScheduler {
         engine = 'TS_PROVIDER_FALLBACK';
         sourcesUsed = ['Yahoo Finance IDX Feed (Node Fallback)'];
         const svc = new DataSynchronizationService();
-        const tsRes = await svc.syncLivePrices(targetSymbols.slice(0, 45));
+        const tsRes = await svc.syncLivePrices(targetSymbols);
         updatedCount = tsRes.updatedSymbols.length;
         this.activeSources = [
           { name: 'Yahoo Finance IDX (.JK)', status: updatedCount > 0 ? 'ACTIVE' : 'DEGRADED' },

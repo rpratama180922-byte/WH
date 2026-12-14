@@ -65,6 +65,10 @@ def _safe_float(val: Any, default: float = 0.0) -> float:
         return default
 
 
+def _python_version_supported(version: Tuple[int, int]) -> bool:
+    return (3, 8) <= version <= (3, 12)
+
+
 def _round(val: Any, ndigits: int = 4, default: float = 0.0) -> float:
     return round(_safe_float(val, default), ndigits)
 
@@ -209,17 +213,23 @@ def action_status(payload: Dict[str, Any]) -> Dict[str, Any]:
     lightgbm_version = None
     err_msg = None
 
-    try:
-        import qlib
-        from qlib.data._libs import rolling, expanding
-        import lightgbm
+    if not _python_version_supported(sys.version_info[:2]):
+        err_msg = (
+            f"Python {sys.version.split()[0]} is outside pyqlib's published Python 3.8–3.12 classifiers; "
+            "install a supported interpreter before probing Qlib modules."
+        )
+    else:
+        try:
+            import qlib
+            from qlib.data._libs import rolling, expanding
+            import lightgbm
 
-        qlib_available = True
-        qlib_version = getattr(qlib, "__version__", "0.1.dev1")
-        cython_ok = hasattr(rolling, "rolling_mean") and hasattr(expanding, "expanding_mean")
-        lightgbm_version = getattr(lightgbm, "__version__", "unknown")
-    except Exception as exc:
-        err_msg = str(exc)
+            qlib_available = True
+            qlib_version = getattr(qlib, "__version__", "0.1.dev1")
+            cython_ok = hasattr(rolling, "rolling_mean") and hasattr(expanding, "expanding_mean")
+            lightgbm_version = getattr(lightgbm, "__version__", "unknown")
+        except Exception as exc:
+            err_msg = str(exc)
 
     dump_script = _find_dump_bin_script()
     store = _read_qlib_store_stats(qlib_bin_dir)
@@ -229,6 +239,7 @@ def action_status(payload: Dict[str, Any]) -> Dict[str, Any]:
         "ok": True,
         "environment": {
             "pythonVersion": sys.version.split()[0],
+            "pythonSupported": _python_version_supported(sys.version_info[:2]),
             "qlibAvailable": qlib_available,
             "qlibVersion": qlib_version,
             "cythonExtensionsOk": cython_ok,

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Database, Pause, Play, RefreshCw, Sparkles } from 'lucide-react';
 import { fetchJson } from '../../lib/apiClient.ts';
+import { readSelectedIssuerSymbols } from '../../lib/selectedIssuers.ts';
 import { Panel } from '../ui/TerminalPrimitives.tsx';
 import { SemanticLegendBadge } from '../ui/SemanticLegend.tsx';
 
@@ -8,6 +9,7 @@ interface AutoRefreshStatusPayload {
   enabled: boolean;
   intervalMinutes: number;
   running: boolean;
+  selectedSymbolsCount: number;
   lastRunAt: string | null;
   nextRunAt: string | null;
   lastDurationMs: number | null;
@@ -58,10 +60,20 @@ export function PublicCompaniesAutoRefreshBar({
   useEffect(() => {
     void loadStatus();
     const id = setInterval(() => void loadStatus(), 30_000);
-    return () => clearInterval(id);
+    const handleSelectionChange = () => void loadStatus();
+    window.addEventListener('selected-issuers-changed', handleSelectionChange);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('selected-issuers-changed', handleSelectionChange);
+    };
   }, [loadStatus]);
 
   const handleTrigger = async () => {
+    const symbols = readSelectedIssuerSymbols();
+    if (symbols.length === 0) {
+      setBannerMsg('Pilih 1–50 emiten pada modul Qlib BEI sebelum menjalankan pembaruan.');
+      return;
+    }
     setTriggering(true);
     setBannerMsg(null);
     try {
@@ -72,7 +84,7 @@ export function PublicCompaniesAutoRefreshBar({
       }>('/api/market/auto-refresh/trigger', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ range: '1mo' }),
+        body: JSON.stringify({ symbols, range: '1y' }),
       });
       if (res.status) setStatus(res.status);
       if (res.run?.message) setBannerMsg(res.run.message);
@@ -85,6 +97,11 @@ export function PublicCompaniesAutoRefreshBar({
   };
 
   const handleUpdateConfig = async (patch: { enabled?: boolean; intervalMinutes?: number }) => {
+    const symbols = readSelectedIssuerSymbols();
+    if (patch.enabled && symbols.length === 0) {
+      setBannerMsg('Pilih 1–50 emiten pada modul Qlib BEI sebelum mengaktifkan jadwal.');
+      return;
+    }
     setUpdatingCfg(true);
     try {
       const res = await fetchJson<{ ok: boolean; status: AutoRefreshStatusPayload }>(
@@ -92,12 +109,12 @@ export function PublicCompaniesAutoRefreshBar({
         {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(patch),
+          body: JSON.stringify({ ...patch, symbols }),
         }
       );
       if (res.status) setStatus(res.status);
-    } catch {
-      // ignore
+    } catch (err) {
+      setBannerMsg(err instanceof Error ? err.message : 'Gagal memperbarui jadwal pembaruan otomatis.');
     } finally {
       setUpdatingCfg(false);
     }
@@ -119,7 +136,7 @@ export function PublicCompaniesAutoRefreshBar({
           <div className="flex flex-wrap items-center gap-2">
             <Database className="w-4 h-4 text-[var(--wt-blue)] shrink-0" />
             <span className="font-heading text-xs sm:text-[13px] font-semibold text-[var(--wt-text)]">
-              Mesin Pembaruan Otomatis Dataset Perusahaan Terbuka ({totalCompanies} Emiten Tbk BEI)
+              Dataset Perusahaan Terbuka (katalog {totalCompanies} emiten; proses hanya pilihan, maks. 50)
             </span>
             <SemanticLegendBadge
               type={status?.enabled ? 'live' : 'benchmark'}
@@ -129,6 +146,9 @@ export function PublicCompaniesAutoRefreshBar({
           </div>
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[var(--wt-muted)]">
+            <span>
+              Semesta: <strong className="text-[var(--wt-text)]">{status?.selectedSymbolsCount ?? 0}/50 emiten pilihan</strong>
+            </span>
             <span className="inline-flex items-center gap-1">
               <CheckCircle2 className="w-3 h-3 text-[var(--wt-positive)]" />
               <span>

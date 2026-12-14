@@ -227,7 +227,6 @@ async function startServer() {
       { securityRouter },
       { unifiedCoreRouter },
       { ensureLivePricesFresh },
-      { marketAutoRefreshScheduler },
       { registerNotificationSocketServer },
       { checkPythonQuantHealth },
     ] = await Promise.all([
@@ -255,7 +254,6 @@ async function startServer() {
       import('./src/server/routes/security.ts'),
       import('./src/server/routes/unifiedCore.ts'),
       import('./src/services/marketData/syncService.ts'),
-      import('./src/services/marketData/autoRefreshScheduler.ts'),
       import('./src/server/services/portfolioAlertEngine.ts'),
       import('./src/server/services/pythonQuantRunner.ts'),
     ]);
@@ -330,16 +328,19 @@ async function startServer() {
 
     registerNotificationSocketServer(httpServer);
 
-    const refreshIntervalMin = Number(process.env.MARKET_AUTO_REFRESH_MINUTES || 15);
-    marketAutoRefreshScheduler.start(refreshIntervalMin);
-
-    ensureLivePricesFresh()
-      .then(() => Promise.all([warmMarketResponseCache(), warmDailyBriefCache()]))
-      .catch((err) => {
+    const warmupTimer = setTimeout(() => {
+      void Promise.all([warmMarketResponseCache(), warmDailyBriefCache()]).catch((err) => {
         logStructured('WARN', 'initial_market_warmup_failed', {
           message: err instanceof Error ? err.message : String(err),
         });
       });
+    }, 8_000);
+    warmupTimer.unref?.();
+
+    const pythonWarmupTimer = setTimeout(() => {
+      void warmPythonQuantWorker();
+    }, 8_000);
+    pythonWarmupTimer.unref?.();
   })();
 
   backendReadyPromise.catch((err) => {

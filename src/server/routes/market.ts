@@ -934,7 +934,7 @@ marketRouter.get('/data-ops', async (_req, res) => {
 });
 
 const syncSchema = z.object({
-  symbols: z.array(z.string().min(2).max(12)).max(30).optional(),
+  symbols: z.array(z.string().min(2).max(12)).min(1).max(50),
 });
 
 marketRouter.post('/sync', async (req, res) => {
@@ -1312,12 +1312,10 @@ marketRouter.get('/auto-refresh/status', async (_req, res) => {
   }
 });
 
-const autoRefreshTriggerSchema = z
-  .object({
-    symbols: z.array(z.string().min(2).max(10)).max(150).optional(),
-    range: z.enum(['5d', '1mo', '3mo', '6mo', '1y']).optional(),
-  })
-  .optional();
+const autoRefreshTriggerSchema = z.object({
+  symbols: z.array(z.string().min(2).max(10)).min(1).max(50),
+  range: z.enum(['5d', '1mo', '3mo', '6mo', '1y']).optional(),
+});
 
 marketRouter.post('/auto-refresh/trigger', async (req, res) => {
   try {
@@ -1337,6 +1335,15 @@ marketRouter.post('/auto-refresh/trigger', async (req, res) => {
 const autoRefreshConfigSchema = z.object({
   enabled: z.boolean().optional(),
   intervalMinutes: z.number().int().min(5).max(240).optional(),
+  symbols: z.array(z.string().min(2).max(10)).max(50).optional(),
+}).superRefine((config, ctx) => {
+  if (config.enabled === true && !config.symbols?.length) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Pilih 1–50 emiten sebelum mengaktifkan jadwal pembaruan.',
+      path: ['symbols'],
+    });
+  }
 });
 
 marketRouter.patch('/auto-refresh/config', async (req, res) => {

@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { fetchJson, isTransientProxyError, resolveWsUrl, type FetchJsonOptions } from '../lib/apiClient.ts';
+import { readSelectedIssuerSymbols } from '../lib/selectedIssuers.ts';
+import { useSecurity } from './SecurityContext.tsx';
 import {
   type CostBasisMethod,
   type LedgerTransaction,
@@ -419,6 +421,8 @@ function initWorkspaceUsers(): { users: WorkspaceUser[]; activeId: string } {
 const TerminalContext = createContext<TerminalContextValue | null>(null);
 
 export function TerminalProvider({ children }: { children: React.ReactNode }) {
+  const { loading: securityLoading, isLocked, needsInitialSetup } = useSecurity();
+  const canLoadWorkspaceData = !securityLoading && !isLocked && !needsInitialSetup;
   const [theme, setTheme] = useState<'dark' | 'light'>(() => readStorage('wt_theme_v1', 'dark'));
 
   const initialWorkspace = useMemo(() => initWorkspaceUsers(), []);
@@ -576,12 +580,17 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const syncLiveMarket = useCallback(async () => {
+    const symbols = readSelectedIssuerSymbols();
+    if (symbols.length === 0) {
+      notify('error', 'Pilih 1–50 emiten pada modul Qlib BEI sebelum menyinkronkan data.');
+      return;
+    }
     setSyncingLive(true);
     try {
       const res = await fetchJson<{ status?: string; updatedSymbols?: string[] }>('/api/market/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: '{}',
+        body: JSON.stringify({ symbols }),
       });
       await refreshMarket({ silent: true });
       const count = Array.isArray(res?.updatedSymbols) ? res.updatedSymbols.length : 0;
@@ -594,6 +603,7 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
   }, [refreshMarket, notify]);
 
   useEffect(() => {
+    if (!canLoadWorkspaceData) return;
     refreshMarket();
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
@@ -607,7 +617,7 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
         marketRecoveryTimerRef.current = null;
       }
     };
-  }, [refreshMarket]);
+  }, [canLoadWorkspaceData, refreshMarket]);
 
   const refreshPortfolios = useCallback(
     async (opts?: { throwOnError?: boolean }) => {
@@ -683,6 +693,10 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
 
   // Load isolated workspace data from PostgreSQL whenever active workspace user changes
   useEffect(() => {
+    if (!canLoadWorkspaceData) {
+      setAuthLoading(false);
+      return;
+    }
     let active = true;
     setAuthLoading(true);
     setDbPortfolios([]);
@@ -752,7 +766,15 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [workspaceUser.id, refreshPortfolios, refreshWatchlists, refreshJournal, refreshPortfolioAlerts, apiFetch]);
+  }, [
+    canLoadWorkspaceData,
+    workspaceUser.id,
+    refreshPortfolios,
+    refreshWatchlists,
+    refreshJournal,
+    refreshPortfolioAlerts,
+    apiFetch,
+  ]);
 
   const portfolios = dbPortfolios;
 
@@ -845,6 +867,7 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
   }, [refreshPortfolioAlerts]);
 
   useEffect(() => {
+    if (!canLoadWorkspaceData) return;
     if (typeof window === 'undefined') return;
     let cancelled = false;
     let reconnectTimer: number | null = null;
@@ -913,7 +936,7 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
       }
       setRealtimeConnected(false);
     };
-  }, []);
+  }, [canLoadWorkspaceData]);
 
   useEffect(() => {
     const ws = wsRef.current;
