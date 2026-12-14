@@ -2,7 +2,7 @@
 """
 WealthRio — Microsoft Qlib BEI Quantitative Engine
 ===================================================
-Integrates Microsoft Qlib (`pyqlib`) directly with WealthRio's 844 IDX/BEI public companies:
+Integrates Microsoft Qlib (`pyqlib`) with up to 50 manually selected IDX/BEI issuers:
 1. Converts exported OHLCV CSVs into Qlib binary format (`calendars/`, `instruments/`, `features/*.day.bin`)
    using Microsoft Qlib's official `scripts/dump_bin.py` (`DumpDataAll`).
 2. Runs real Factor Mining using Qlib's `Alpha158` and `Alpha360` data handlers.
@@ -32,7 +32,7 @@ from typing import Any, Dict, List, Optional, Tuple
 warnings.filterwarnings("ignore")
 os.environ.setdefault("OMP_NUM_THREADS", "2")
 
-from qlib_issuer_selection import select_instrument_rows
+from qlib_issuer_selection import MAX_SELECTED_ISSUERS, select_instrument_rows
 
 DEFAULT_QLIB_REPO_CANDIDATES = [
     os.environ.get("QLIB_REPO_DIR", ""),
@@ -247,9 +247,33 @@ def action_dump_bin(payload: Dict[str, Any]) -> Dict[str, Any]:
     csv_dir = Path(payload.get("csvDir") or qlib_root / "csv_raw")
     qlib_bin_dir = Path(payload.get("qlibBinDir") or qlib_root / "qlib_bin")
     universe_groups: Dict[str, List[str]] = payload.get("universeGroups") or {}
+    selected_symbols = [
+        str(symbol).strip().upper().removesuffix(".JK")
+        for symbol in payload.get("selectedSymbols", [])
+        if str(symbol).strip()
+    ]
 
     if not csv_dir.is_dir():
         return {"ok": False, "error": f"CSV directory not found: {csv_dir}"}
+    if not selected_symbols:
+        return {"ok": False, "error": "Pilih setidaknya satu emiten untuk dikonversi."}
+    if len(selected_symbols) > MAX_SELECTED_ISSUERS:
+        return {
+            "ok": False,
+            "error": f"Konversi dibatasi maksimal {MAX_SELECTED_ISSUERS} emiten per proses.",
+        }
+    if len(set(selected_symbols)) != len(selected_symbols):
+        return {"ok": False, "error": "Emiten pilihan tidak boleh duplikat."}
+    csv_symbols = {file_path.stem.upper() for file_path in csv_dir.glob("*.csv")}
+    unexpected_csvs = sorted(csv_symbols.difference(selected_symbols))
+    missing_csvs = sorted(set(selected_symbols).difference(csv_symbols))
+    if unexpected_csvs or missing_csvs:
+        return {
+            "ok": False,
+            "error": "File CSV tidak sesuai dengan daftar emiten pilihan.",
+            "unexpectedSymbols": unexpected_csvs,
+            "missingSymbols": missing_csvs,
+        }
 
     dump_script = _find_dump_bin_script()
     if not dump_script:
@@ -297,7 +321,7 @@ def action_dump_bin(payload: Dict[str, Any]) -> Dict[str, Any]:
             if len(parts) >= 3:
                 all_lines[parts[0].upper()] = (parts[1], parts[2])
 
-    # Always write idx_all844.txt (excluding benchmark ^JKSE / IDX_JKSE)
+    # Keep the default binary universe bounded to the explicitly selected issuers.
     def _write_universe(name: str, symbols: List[str]) -> int:
         rows = []
         for sym in sorted(set(s.upper() for s in symbols)):
@@ -308,8 +332,8 @@ def action_dump_bin(payload: Dict[str, Any]) -> Dict[str, Any]:
             (inst_dir / f"{name}.txt").write_text("\n".join(rows) + "\n", encoding="utf-8")
         return len(rows)
 
-    all_equity_syms = [s for s in all_lines.keys() if not s.startswith("IDX_") and not s.startswith("^")]
-    _write_universe("idx_all844", all_equity_syms)
+    converted_symbols = [s for s in all_lines.keys() if not s.startswith("IDX_") and not s.startswith("^")]
+    _write_universe("idx_selected", selected_symbols)
     for group_name, syms in universe_groups.items():
         clean_name = "".join(c for c in str(group_name).lower() if c.isalnum() or c == "_")
         if clean_name and isinstance(syms, list):
@@ -325,7 +349,7 @@ def action_dump_bin(payload: Dict[str, Any]) -> Dict[str, Any]:
 
             qlib.init(provider_uri=str(qlib_bin_dir), region=REG_CN)
             cal = D.calendar(freq="day")
-            sample_sym = "BBCA" if "BBCA" in all_lines else (all_equity_syms[0] if all_equity_syms else None)
+            sample_sym = "BBCA" if "BBCA" in all_lines else (converted_symbols[0] if converted_symbols else None)
             if sample_sym and len(cal) > 0:
                 df_sample = D.features([sample_sym], ["$close", "$volume", "$vwap"], start_time=str(cal[-5].date()), end_time=str(cal[-1].date()))
                 verify_sample = {
@@ -566,16 +590,13 @@ def action_run_workflow(payload: Dict[str, Any]) -> Dict[str, Any]:
     if feature_set not in ("Alpha158", "Alpha360"):
         feature_set = "Alpha158"
 
-    universe = str(payload.get("universe") or "idx_top150").lower()
-    custom_universe = universe == "custom"
-    if custom_universe:
-        selected_symbols = payload.get("selectedSymbols")
-        if not isinstance(selected_symbols, list) or not selected_symbols:
-            return {"ok": False, "error": "Pilih setidaknya satu emiten untuk semesta pilihan."}
-    elif universe not in store["universes"]:
-        universe = "idx_top150" if "idx_top150" in store["universes"] else "idx_all844"
-        if universe not in store["universes"]:
-            universe = "all"
+    universe = str(payload.get("universe") or "custom").lower()
+    if universe != "custom":
+        return {"ok": False, "error": "Qlib hanya menerima semesta emiten pilihan manual."}
+    custom_universe = True
+    selected_symbols = payload.get("selectedSymbols")
+    if not isinstance(selected_symbols, list) or not selected_symbols:
+        return {"ok": False, "error": "Pilih setidaknya satu emiten untuk semesta pilihan."}
 
     topk = max(5, min(60, int(payload.get("topk") or 20)))
     n_drop = max(1, min(topk - 1, int(payload.get("nDrop") or 4)))
@@ -609,7 +630,7 @@ def action_run_workflow(payload: Dict[str, Any]) -> Dict[str, Any]:
         qlib.init(provider_uri=str(qlib_bin_dir), region=REG_CN, kernels=2)
 
         # Determine usable calendar dates for the chosen universe
-        inst_file = qlib_bin_dir / "instruments" / ("all.txt" if custom_universe else f"{universe}.txt")
+        inst_file = qlib_bin_dir / "instruments" / "all.txt"
         inst_lines = [ln.strip().split("\t") for ln in inst_file.read_text(encoding="utf-8").splitlines() if ln.strip()]
         if custom_universe:
             try:

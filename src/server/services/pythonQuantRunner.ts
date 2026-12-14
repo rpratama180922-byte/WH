@@ -20,6 +20,7 @@ export interface PythonHealthStatus {
 
 let cachedHealth: { status: PythonHealthStatus; checkedAt: number } | null = null;
 let cachedResolvedBin: { configuredValue: string; resolvedBin: string; version: string | null } | null = null;
+let healthProbeInFlight: Promise<PythonHealthStatus> | null = null;
 
 export function getConfiguredPythonBin(): string {
   const configured = process.env.PYTHON_BIN?.trim();
@@ -615,7 +616,17 @@ async function probeModulesViaSubprocess(
   return Array.isArray(parsed.missing) ? parsed.missing.map((entry) => String(entry)) : [];
 }
 
-export async function checkPythonQuantHealth(forceRefresh = false): Promise<PythonHealthStatus> {
+export function checkPythonQuantHealth(forceRefresh = false): Promise<PythonHealthStatus> {
+  if (healthProbeInFlight) return healthProbeInFlight;
+  const probe = checkPythonQuantHealthUncached(forceRefresh);
+  const tracked = probe.finally(() => {
+    if (healthProbeInFlight === tracked) healthProbeInFlight = null;
+  });
+  healthProbeInFlight = tracked;
+  return tracked;
+}
+
+async function checkPythonQuantHealthUncached(forceRefresh: boolean): Promise<PythonHealthStatus> {
   const startedAt = performance.now();
   const now = Date.now();
   if (!forceRefresh && cachedHealth && now - cachedHealth.checkedAt < 30_000) {

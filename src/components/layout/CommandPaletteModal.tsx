@@ -86,7 +86,7 @@ const ROUTE_ITEMS: Array<{ to: string; label: string; subtitle: string; keywords
   { to: '/quant-lab', label: 'Lab Ekonometrika', subtitle: 'Black-Litterman, GARCH, regresi & eksperimen', keywords: 'quant lab kuantitatif faktor' },
   {
     to: '/quant-lab/qlib-bei',
-    label: 'Quantitative Lab · Qlib AI Quant Lab (BEI 844 Emiten)',
+    label: 'Quantitative Lab · Qlib AI Quant Lab (Seleksi Manual)',
     subtitle: 'Konversi dump_bin.py, Factor Mining Alpha158/Alpha360, LightGBM & Backtesting Top-K BEI',
     keywords: 'qlib microsoft alpha158 alpha360 lightgbm dump_bin factor mining backtest bei',
   },

@@ -64,7 +64,7 @@ export const QUANT_ENGINE_ADAPTERS: QuantEngineAdapterSpec[] = [
     id: 'QLIB_BEI_LGBM',
     label: 'Microsoft Qlib BEI (Alpha158/360)',
     methodologyFamily: 'Cross-Sectional ML Factor Mining & Top-K Dropout',
-    scientificDistinction: 'Ekstraksi 158–360 fitur time-series & pelatihan LightGBM untuk ranking cross-sectional 844 emiten BEI.',
+    scientificDistinction: 'Ekstraksi 158–360 fitur time-series & pelatihan LightGBM untuk ranking cross-sectional maksimal 50 emiten pilihan manual.',
     executionBackend: 'PYTHON',
     defaultAssumptions: CANONICAL_IDX_EXECUTION_ASSUMPTIONS,
   },

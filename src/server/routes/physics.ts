@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
-import { asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db/index.ts';
 import {
@@ -45,49 +45,65 @@ function runPhysicsPython(
   });
 }
 
-async function loadPhysicsContext(params: { symbol?: string; userId?: string }) {
+async function loadPhysicsContext(params: { symbol?: string; symbols?: string[]; userId?: string }) {
   await ensureMarketMasterSeeded();
 
-  const [assetRows, sectorRows, priceRows, intradayRows] = await Promise.all([
+  const [allAssetRows, sectorRows] = await Promise.all([
     db.select().from(assets),
     db.select().from(sectors),
-    db
-      .select({
-        assetId: marketPrices.assetId,
-        priceDate: marketPrices.priceDate,
-        open: marketPrices.open,
-        high: marketPrices.high,
-        low: marketPrices.low,
-        close: marketPrices.close,
-        volume: marketPrices.volume,
-      })
-      .from(marketPrices),
-    db
-      .select({
-        assetId: intradayPrices.assetId,
-        timestampUtc: intradayPrices.timestampUtc,
-        interval: intradayPrices.interval,
-        open: intradayPrices.open,
-        high: intradayPrices.high,
-        low: intradayPrices.low,
-        close: intradayPrices.close,
-        volume: intradayPrices.volume,
-      })
-      .from(intradayPrices)
-      .orderBy(asc(intradayPrices.timestampUtc)),
+  ]);
+  const requestedSymbols = params.symbols ? new Set(params.symbols.map(normalizeSymbol)) : null;
+  const targetSym = params.symbol ? normalizeSymbol(params.symbol) : null;
+  const assetRows = allAssetRows.filter((asset) => {
+    const symbol = normalizeSymbol(asset.symbol);
+    return targetSym ? symbol === targetSym : !requestedSymbols || requestedSymbols.has(symbol);
+  });
+  const assetIds = assetRows.map((asset) => asset.id);
+  const priceQuery = db
+    .select({
+      assetId: marketPrices.assetId,
+      priceDate: marketPrices.priceDate,
+      open: marketPrices.open,
+      high: marketPrices.high,
+      low: marketPrices.low,
+      close: marketPrices.close,
+      volume: marketPrices.volume,
+    })
+    .from(marketPrices);
+  const intradayQuery = db
+    .select({
+      assetId: intradayPrices.assetId,
+      timestampUtc: intradayPrices.timestampUtc,
+      interval: intradayPrices.interval,
+      open: intradayPrices.open,
+      high: intradayPrices.high,
+      low: intradayPrices.low,
+      close: intradayPrices.close,
+      volume: intradayPrices.volume,
+    })
+    .from(intradayPrices)
+    .orderBy(asc(intradayPrices.timestampUtc));
+  const [priceRows, intradayRows] = await Promise.all([
+    requestedSymbols || targetSym
+      ? assetIds.length
+        ? priceQuery.where(inArray(marketPrices.assetId, assetIds))
+        : Promise.resolve([])
+      : priceQuery,
+    requestedSymbols || targetSym
+      ? assetIds.length
+        ? intradayQuery.where(inArray(intradayPrices.assetId, assetIds))
+        : Promise.resolve([])
+      : intradayQuery,
   ]);
 
   const secMap = new Map(sectorRows.map((s) => [s.id, s.nameId]));
   const assetById = new Map(assetRows.map((a) => [a.id, a]));
-  const targetSym = params.symbol ? normalizeSymbol(params.symbol) : null;
-  const targetAssetId = targetSym ? assetRows.find((a) => normalizeSymbol(a.symbol) === targetSym)?.id ?? null : null;
 
   const pricesByAsset = new Map<
     string,
     Array<{ date: string; open: number; high: number; low: number; close: number; volume: number }>
   >();
   for (const pr of priceRows) {
-    if (targetAssetId && pr.assetId !== targetAssetId) continue;
     const arr = pricesByAsset.get(pr.assetId) ?? [];
     arr.push({
       date: pr.priceDate,
@@ -111,7 +127,6 @@ async function loadPhysicsContext(params: { symbol?: string; userId?: string }) 
     const asset = assetById.get(ir.assetId);
     if (!asset) continue;
     const sym = normalizeSymbol(asset.symbol);
-    if (params.symbol && sym !== normalizeSymbol(params.symbol)) continue;
     const arr = intradayBySymbol[sym] ?? [];
     arr.push({
       date: ir.timestampUtc instanceof Date ? ir.timestampUtc.toISOString() : String(ir.timestampUtc),
@@ -122,18 +137,25 @@ async function loadPhysicsContext(params: { symbol?: string; userId?: string }) 
       close: Number(ir.close),
       volume: Number(ir.volume),
     });
-    intradayBySymbol[sym] = arr;
+    intradayBySymbol[sym] = arr.slice(-260);
   }
 
   const orderFlowBySymbol: Record<string, Array<Record<string, unknown>>> = {};
   if (params.userId) {
+    const userOrderFlowFilter = requestedSymbols
+      ? and(
+          eq(orderFlowSnapshots.userId, params.userId),
+          inArray(orderFlowSnapshots.symbol, Array.from(requestedSymbols))
+        )
+      : eq(orderFlowSnapshots.userId, params.userId);
     const ordRows = await db
       .select()
       .from(orderFlowSnapshots)
-      .where(eq(orderFlowSnapshots.userId, params.userId));
+      .where(userOrderFlowFilter);
     for (const r of ordRows) {
       const sym = normalizeSymbol(r.symbol);
-      if (params.symbol && sym !== normalizeSymbol(params.symbol)) continue;
+      if (targetSym && sym !== targetSym) continue;
+      if (requestedSymbols && !requestedSymbols.has(sym)) continue;
       const arr = orderFlowBySymbol[sym] ?? [];
       arr.push({
         snapshotAt: r.snapshotAt instanceof Date ? r.snapshotAt.toISOString() : String(r.snapshotAt),
@@ -150,7 +172,7 @@ async function loadPhysicsContext(params: { symbol?: string; userId?: string }) 
 
   const mappedAssets = assetRows.map((a) => {
     const rawPrices = pricesByAsset.get(a.id) ?? [];
-    const prices = params.symbol ? rawPrices : rawPrices.slice(-160);
+    const prices = params.symbol ? rawPrices : rawPrices.slice(-260);
     return {
       id: a.id,
       symbol: a.symbol,
@@ -288,41 +310,30 @@ physicsRouter.get('/scanner', optionalAuth, async (req: AuthRequest, res) => {
     const signalState = String(req.query.signalState || '').trim();
     const sector = String(req.query.sector || '').trim();
 
-    // --- Accept explicit symbols list (max 50), otherwise use curated default ---
-    let symbols: string[] = [];
+    // The scanner only runs against an explicit, manually selected list.
     const rawSymbols = String(req.query.symbols || '').trim();
-    if (rawSymbols) {
-      symbols = rawSymbols.split(',').map(s => normalizeSymbol(s)).filter(Boolean);
-    }
-    // Enforce max 50 symbols
-    if (symbols.length > MAX_UNIVERSE_SYMBOLS) {
-      symbols = symbols.slice(0, MAX_UNIVERSE_SYMBOLS);
-    }
+    const symbols = rawSymbols.split(',').map((symbol) => normalizeSymbol(symbol)).filter(Boolean);
     if (symbols.length === 0) {
-      // Use first 50 assets from context as default
-      const ctxDefault = await loadPhysicsContext({ userId: req.dbUser?.id });
-      symbols = ctxDefault.assets.slice(0, MAX_UNIVERSE_SYMBOLS).map((a) => normalizeSymbol(a.symbol));
+      return res.status(400).json({ error: 'Pilih setidaknya satu emiten sebelum menjalankan scanner.' });
+    }
+    if (symbols.length > MAX_UNIVERSE_SYMBOLS) {
+      return res.status(400).json({ error: `Scanner dibatasi maksimal ${MAX_UNIVERSE_SYMBOLS} emiten.` });
+    }
+    if (new Set(symbols).size !== symbols.length) {
+      return res.status(400).json({ error: 'Daftar emiten scanner tidak boleh duplikat.' });
     }
 
-    const ctx = await loadPhysicsContext({ userId: req.dbUser?.id });
-
-    // Filter ctx.assets to only the selected symbols
-    const selectedAssets = ctx.assets.filter((a) => symbols.includes(normalizeSymbol(a.symbol)));
-    const selectedIntraday = symbols.reduce((acc, sym) => {
-      const asset = ctx.assets.find((a) => normalizeSymbol(a.symbol) === sym);
-      if (asset) acc[sym] = ctx.intradayBySymbol[sym] ?? [];
-      return acc;
-    }, {} as Record<string, Array<Record<string, unknown>>>);
-    const selectedOrderFlow = symbols.reduce((acc, sym) => {
-      const asset = ctx.assets.find((a) => normalizeSymbol(a.symbol) === sym);
-      if (asset) acc[sym] = ctx.orderFlowBySymbol[sym] ?? [];
-      return acc;
-    }, {} as Record<string, Array<Record<string, unknown>>>);
+    const ctx = await loadPhysicsContext({ userId: req.dbUser?.id, symbols });
+    const foundSymbols = new Set(ctx.assets.map((asset) => normalizeSymbol(asset.symbol)));
+    const unknownSymbols = symbols.filter((symbol) => !foundSymbols.has(symbol));
+    if (unknownSymbols.length > 0) {
+      return res.status(400).json({ error: `Emiten tidak ditemukan: ${unknownSymbols.join(', ')}.` });
+    }
 
     const out = await runPhysicsPython('physics_scanner', {
-      assets: selectedAssets,
-      intradayBySymbol: selectedIntraday,
-      orderFlowBySymbol: selectedOrderFlow,
+      assets: ctx.assets,
+      intradayBySymbol: ctx.intradayBySymbol,
+      orderFlowBySymbol: ctx.orderFlowBySymbol,
       filters: {
         horizon,
         targetPct: Number.isFinite(targetPct) ? targetPct : 2,
@@ -333,8 +344,8 @@ physicsRouter.get('/scanner', optionalAuth, async (req: AuthRequest, res) => {
         signalState,
         sector,
       },
-    }, 180_000);
-    res.json(out);
+    }, 60_000);
+    res.status(out.ok === false ? 400 : 200).json(out);
   } catch (err) {
     console.error('GET /api/physics/scanner error:', err);
     res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal menjalankan Physics IDX Surge Scanner.' });

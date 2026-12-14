@@ -152,6 +152,17 @@ class PhysicsSurgeEngineTests(unittest.TestCase):
         self.assertIn("equityCurve", bt)
         self.assertGreater(len(bt["equityCurve"]), 10)
 
+    def test_scanner_rejects_more_than_fifty_issuers(self):
+        assets = [
+            {"symbol": f"STK{index:03}", "prices": make_synthetic_bars(50)}
+            for index in range(51)
+        ]
+
+        result = scan_universe_physics({"assets": assets})
+
+        self.assertFalse(result["ok"])
+        self.assertIn("maksimal 50", result["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

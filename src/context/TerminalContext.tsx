@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { fetchJson, isTransientProxyError, resolveWsUrl } from '../lib/apiClient.ts';
+import { fetchJson, isTransientProxyError, resolveWsUrl, type FetchJsonOptions } from '../lib/apiClient.ts';
 import {
   type CostBasisMethod,
   type LedgerTransaction,
@@ -269,7 +269,7 @@ interface TerminalContextValue {
   deleteWorkspaceUser: (userId: string) => void;
   isAuthenticated: boolean;
   authLoading: boolean;
-  apiFetch: <T = unknown>(url: string, init?: RequestInit) => Promise<T>;
+  apiFetch: <T = unknown>(url: string, init?: RequestInit, options?: FetchJsonOptions) => Promise<T>;
   stocks: StockSummary[];
   overview: MarketOverview | null;
   marketLoading: boolean;
@@ -517,7 +517,11 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const apiFetch = useCallback(
-    async <T = unknown>(url: string, init: RequestInit = {}): Promise<T> => {
+    async <T = unknown>(
+      url: string,
+      init: RequestInit = {},
+      options: FetchJsonOptions = {}
+    ): Promise<T> => {
       const headers = new Headers(init.headers);
       if (!headers.has('Content-Type') && init.body) {
         headers.set('Content-Type', 'application/json');
@@ -525,7 +529,7 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
       const current = activeUserRef.current;
       headers.set('X-Workspace-User', current.id);
       headers.set('X-Workspace-Name', encodeURIComponent(current.name));
-      return fetchJson<T>(url, { ...init, headers });
+      return fetchJson<T>(url, { ...init, headers }, options);
     },
     []
   );

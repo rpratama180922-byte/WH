@@ -35,6 +35,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 
 ENGINE_VERSION = "2.1.0-physics-surge"
+MAX_SCANNER_SYMBOLS = 50
+MAX_SCANNER_BARS = 260
 DEFAULT_FEE_BUY = 0.0015
 DEFAULT_FEE_SELL = 0.0025
 DEFAULT_SLIPPAGE = 0.0010
@@ -1881,8 +1883,13 @@ def analyze_stock_physics(payload: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def scan_universe_physics(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Scans entire IDX universe and produces ranked Physics Surge opportunities + Global Market Physics Overview."""
+    """Scan only a bounded, explicitly selected set of issuers."""
     assets = payload.get("assets") or []
+    if len(assets) > MAX_SCANNER_SYMBOLS:
+        return {
+            "ok": False,
+            "error": f"Scanner dibatasi maksimal {MAX_SCANNER_SYMBOLS} emiten.",
+        }
     intraday_by_sym = payload.get("intradayBySymbol") or {}
     order_by_sym = payload.get("orderFlowBySymbol") or {}
     filters = payload.get("filters") or {}
@@ -1904,10 +1911,10 @@ def scan_universe_physics(payload: Dict[str, Any]) -> Dict[str, Any]:
         sym = str(asset.get("symbol") or "").upper().strip()
         if not sym:
             continue
-        bars = _normalize_bars(asset.get("prices") or [])
+        bars = _normalize_bars(asset.get("prices") or [])[-MAX_SCANNER_BARS:]
         if len(bars) < 30:
             continue
-        intraday = _normalize_bars(intraday_by_sym.get(sym) or [])
+        intraday = _normalize_bars(intraday_by_sym.get(sym) or [])[-MAX_SCANNER_BARS:]
         ord_rows = order_by_sym.get(sym) or []
         availability = assess_data_availability(bars, intraday, ord_rows, None)
         active_bars = intraday if len(intraday) >= 35 else bars

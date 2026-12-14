@@ -41,31 +41,34 @@ export function useEngineStatus(pollIntervalMs = 45_000): UseEngineStatusResult 
   const [checking, setChecking] = useState<boolean>(true);
   const [probeError, setProbeError] = useState<string | null>(null);
   const [frontendBackendLatencyMs, setFrontendBackendLatencyMs] = useState<number | null>(null);
-  const probeInFlight = useRef(false);
+  const probeInFlight = useRef<Promise<void> | null>(null);
 
-  const probeEngine = useCallback(async (forceRefresh = false, signal?: AbortSignal) => {
-    if (probeInFlight.current) return;
-    probeInFlight.current = true;
-    const startedAt = performance.now();
-    setChecking(true);
-    setProbeError(null);
-    try {
-      const qs = forceRefresh ? '?refresh=1' : '';
-      const res = await fetchJson<EngineRuntimeHealth>(
-        `/api/runtime/health${qs}`,
-        { signal },
-        { retries: 2, timeoutMs: 8000 }
-      );
-      setFrontendBackendLatencyMs(Math.max(1, Math.round(performance.now() - startedAt)));
-      setHealth(res);
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      setFrontendBackendLatencyMs(Math.max(1, Math.round(performance.now() - startedAt)));
-      setProbeError(err instanceof Error ? err.message : 'Gagal menghubungi runtime Python');
-    } finally {
-      probeInFlight.current = false;
-      setChecking(false);
-    }
+  const probeEngine = useCallback((forceRefresh = false, signal?: AbortSignal) => {
+    if (probeInFlight.current) return probeInFlight.current;
+    const request = (async () => {
+      const startedAt = performance.now();
+      setChecking(true);
+      setProbeError(null);
+      try {
+        const qs = forceRefresh ? '?refresh=1' : '';
+        const res = await fetchJson<EngineRuntimeHealth>(
+          `/api/runtime/health${qs}`,
+          { signal },
+          { retries: 2, timeoutMs: 8000 }
+        );
+        setFrontendBackendLatencyMs(Math.max(1, Math.round(performance.now() - startedAt)));
+        setHealth(res);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setFrontendBackendLatencyMs(Math.max(1, Math.round(performance.now() - startedAt)));
+        setProbeError(err instanceof Error ? err.message : 'Gagal menghubungi runtime Python');
+      } finally {
+        probeInFlight.current = null;
+        setChecking(false);
+      }
+    })();
+    probeInFlight.current = request;
+    return request;
   }, []);
 
   useEffect(() => {

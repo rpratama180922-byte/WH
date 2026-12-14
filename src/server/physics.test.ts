@@ -5,6 +5,7 @@ import http from 'node:http';
 import { healthRouter } from './routes/health.ts';
 import { physicsRouter } from './routes/physics.ts';
 import { resolveDatabaseBackend } from '../db/index.ts';
+import { shutdownPythonQuantWorkers } from './services/pythonQuantRunner.ts';
 
 async function withServer(fn: (baseUrl: string) => Promise<void>) {
   await resolveDatabaseBackend();
@@ -48,14 +49,26 @@ test('Engine Status & Physics Surge API full integration', async () => {
     // 2. Universe & Scanner
     const uniRes = await fetch(`${baseUrl}/api/physics/universe`);
     assert.equal(uniRes.status, 200);
-    const uniJson = (await uniRes.json()) as { count: number };
+    const uniJson = (await uniRes.json()) as {
+      count: number;
+      items: Array<{ symbol: string; tier1Bars: number }>;
+    };
     assert.ok(uniJson.count >= 5);
 
-    const scanRes = await fetch(`${baseUrl}/api/physics/scanner?horizon=120m&targetPct=2`);
+    const emptyScanRes = await fetch(`${baseUrl}/api/physics/scanner?horizon=120m&targetPct=2`);
+    assert.equal(emptyScanRes.status, 400);
+    const selectedSymbols = uniJson.items
+      .filter((item) => item.tier1Bars >= 30)
+      .slice(0, 5)
+      .map((item) => item.symbol);
+    assert.equal(selectedSymbols.length, 5);
+    const scanRes = await fetch(
+      `${baseUrl}/api/physics/scanner?horizon=120m&targetPct=2&symbols=${selectedSymbols.join(',')}`
+    );
     assert.equal(scanRes.status, 200);
     const scanJson = (await scanRes.json()) as { universeCount: number; rankings: Array<{ symbol: string }> };
-    assert.ok(scanJson.universeCount >= 5);
-    assert.ok(scanJson.rankings.length >= 5);
+    assert.equal(scanJson.universeCount, selectedSymbols.length);
+    assert.ok(scanJson.rankings.every((row) => selectedSymbols.includes(row.symbol)));
 
     // 3. Single Stock Deep Analysis + Sub-endpoints
     const targetSym = scanJson.rankings[0].symbol;
@@ -135,4 +148,8 @@ test('Engine Status & Physics Surge API full integration', async () => {
     const btJson = (await btRes.json()) as { equityCurve: unknown[] };
     assert.ok(btJson.equityCurve.length > 5);
   });
+});
+
+test.after(() => {
+  shutdownPythonQuantWorkers();
 });

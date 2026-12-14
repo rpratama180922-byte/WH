@@ -24,6 +24,20 @@ class TestQlibIssuerSelection(unittest.TestCase):
                 ["TIDAKADA"],
             )
 
+    def test_custom_selection_rejects_more_than_fifty_issuers(self):
+        instruments = [[f"STK{index:03}", "2020-01-01", "2026-12-01"] for index in range(51)]
+        selected = [row[0] for row in instruments]
+
+        with self.assertRaisesRegex(ValueError, "maksimal 50"):
+            select_instrument_rows(instruments, selected)
+
+    def test_custom_selection_rejects_duplicates(self):
+        with self.assertRaisesRegex(ValueError, "duplikat"):
+            select_instrument_rows(
+                [["BBCA", "2020-01-01", "2026-12-01"]],
+                ["BBCA", "BBCA.JK"],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

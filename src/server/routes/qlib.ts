@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
+import { inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db/index.ts';
 import { assets, marketPrices, sectors } from '../../db/schema.ts';
@@ -35,8 +36,8 @@ function runQlibPython(
 
 const runWorkflowSchema = z.object({
   featureSet: z.enum(['Alpha158', 'Alpha360']).default('Alpha158'),
-  universe: z.enum(['idx_top150', 'idx_lq45', 'idx_syariah', 'idx_all844', 'all', 'custom']).default('idx_top150'),
-  selectedSymbols: z.array(z.string().trim().regex(/^[A-Za-z0-9]+(?:\.JK)?$/i)).max(844).optional(),
+  universe: z.literal('custom').default('custom'),
+  selectedSymbols: z.array(z.string().trim().regex(/^[A-Za-z0-9]+(?:\.JK)?$/i)).min(1).max(50),
   topk: z.coerce.number().int().min(5).max(60).default(20),
   nDrop: z.coerce.number().int().min(1).max(30).default(4),
   learningRate: z.coerce.number().min(0.005).max(0.3).default(0.05),
@@ -222,23 +223,49 @@ qlibRouter.get('/status', async (_req, res) => {
 
 /**
  * POST /api/qlib/dump-bin
- * Exports historical OHLCV for all 844 BEI companies from WealthRio DB into CSVs
- * and converts them into Qlib binary format via Microsoft Qlib's scripts/dump_bin.py.
+ * Exports OHLCV only for the 1–50 explicitly selected issuers and converts that
+ * temporary CSV set into Qlib binary format via Microsoft Qlib's dump_bin.py.
  */
-qlibRouter.post('/dump-bin', async (_req, res) => {
+qlibRouter.post('/dump-bin', async (req, res) => {
+  let csvDir: string | null = null;
   try {
+    const parsed = z.object({
+      selectedSymbols: z.array(z.string().trim().regex(/^[A-Za-z0-9]+(?:\.JK)?$/i)).min(1).max(50),
+    }).safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Pilih 1–50 emiten sebelum konversi.',
+        details: parsed.error.flatten(),
+      });
+    }
+    const selectedSymbols = parsed.data.selectedSymbols.map(normalizeSymbol);
+    if (new Set(selectedSymbols).size !== selectedSymbols.length) {
+      return res.status(400).json({ ok: false, error: 'Emiten pilihan tidak boleh duplikat.' });
+    }
+
     const startedAt = performance.now();
     await ensureMarketMasterSeeded();
 
     const qlibRootDir = getQlibRootDir();
-    const csvDir = path.join(qlibRootDir, 'csv_raw');
     const qlibBinDir = path.join(qlibRootDir, 'qlib_bin');
-    fs.mkdirSync(csvDir, { recursive: true });
+    fs.mkdirSync(qlibRootDir, { recursive: true });
     fs.mkdirSync(qlibBinDir, { recursive: true });
+    csvDir = fs.mkdtempSync(path.join(qlibRootDir, 'csv_selected-'));
 
-    const [assetRows, priceRows] = await Promise.all([
-      db.select().from(assets),
-      db
+    const allAssetRows = await db.select().from(assets);
+    const assetsBySymbol = new Map(allAssetRows.map((asset) => [normalizeSymbol(asset.symbol), asset]));
+    const selectedAssets = selectedSymbols.map((symbol) => assetsBySymbol.get(symbol));
+    const missingSymbols = selectedSymbols.filter((_symbol, index) => !selectedAssets[index]);
+    if (missingSymbols.length > 0) {
+      return res.status(400).json({ ok: false, error: `Emiten tidak dikenal: ${missingSymbols.join(', ')}.` });
+    }
+    const selectedAssetRows = selectedAssets.filter(
+      (asset): asset is (typeof allAssetRows)[number] => asset !== undefined
+    );
+    const selectedAssetIds = selectedAssetRows.map((asset) => asset.id);
+    const priceRows = selectedAssetIds.length
+      ? await db
         .select({
           assetId: marketPrices.assetId,
           priceDate: marketPrices.priceDate,
@@ -250,8 +277,9 @@ qlibRouter.post('/dump-bin', async (_req, res) => {
           volume: marketPrices.volume,
           tradingValue: marketPrices.tradingValue,
         })
-        .from(marketPrices),
-    ]);
+        .from(marketPrices)
+        .where(inArray(marketPrices.assetId, selectedAssetIds))
+      : [];
 
     const pricesByAsset = new Map<
       string,
@@ -282,13 +310,11 @@ qlibRouter.post('/dump-bin', async (_req, res) => {
       pricesByAsset.set(pr.assetId, arr);
     }
 
-    const lq45Symbols: string[] = [];
-    const syariahSymbols: string[] = [];
     const barCountBySym: Array<{ symbol: string; bars: number }> = [];
     let exportedFiles = 0;
     let totalRowsExported = 0;
 
-    for (const a of assetRows) {
+    for (const a of selectedAssetRows) {
       const sym = normalizeSymbol(a.symbol);
       const bars = pricesByAsset.get(a.id);
       if (!sym || !bars || bars.length < 20) continue;
@@ -319,16 +345,19 @@ qlibRouter.post('/dump-bin', async (_req, res) => {
         exportedFiles++;
         barCountBySym.push({ symbol: sym, bars: lines.length - 1 });
 
-        const idxList = Array.isArray(a.indicesMembership)
-          ? a.indicesMembership.map((x) => String(x).toUpperCase())
-          : [];
-        if (idxList.includes('LQ45')) lq45Symbols.push(sym);
-        if (a.isSyariah) syariahSymbols.push(sym);
       }
     }
 
+    const exportedSymbols = new Set(barCountBySym.map((entry) => entry.symbol));
+    const missingPriceSymbols = selectedSymbols.filter((symbol) => !exportedSymbols.has(symbol));
+    if (missingPriceSymbols.length > 0) {
+      return res.status(400).json({
+        ok: false,
+        error: `Data OHLCV minimal 20 bar tidak tersedia untuk: ${missingPriceSymbols.join(', ')}.`,
+      });
+    }
+
     barCountBySym.sort((a, b) => b.bars - a.bars || a.symbol.localeCompare(b.symbol));
-    const top150Symbols = barCountBySym.slice(0, 150).map((x) => x.symbol);
 
     const csvExportMs = Math.round(performance.now() - startedAt);
     const dumpRes = await runQlibPython(
@@ -337,11 +366,8 @@ qlibRouter.post('/dump-bin', async (_req, res) => {
         qlibRootDir,
         csvDir,
         qlibBinDir,
-        universeGroups: {
-          idx_top150: top150Symbols,
-          idx_lq45: lq45Symbols,
-          idx_syariah: syariahSymbols,
-        },
+        selectedSymbols,
+        universeGroups: { idx_selected: selectedSymbols },
       },
       240_000
     );
@@ -359,6 +385,14 @@ qlibRouter.post('/dump-bin', async (_req, res) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Gagal menjalankan konversi dump_bin.py.';
     return res.status(500).json({ ok: false, error: message });
+  } finally {
+    if (csvDir) {
+      try {
+        fs.rmSync(csvDir, { recursive: true, force: true });
+      } catch (err) {
+        console.warn(`[qlib] Gagal membersihkan direktori CSV sementara ${csvDir}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
   }
 });
 
@@ -390,18 +424,16 @@ qlibRouter.post('/run', async (req, res) => {
       };
     }
 
-    const selectedSymbols = (parsed.data.selectedSymbols ?? []).map(normalizeSymbol);
-    if (parsed.data.universe === 'custom') {
-      if (new Set(selectedSymbols).size !== selectedSymbols.length) {
-        return res.status(400).json({ ok: false, error: 'Emiten pilihan tidak boleh duplikat.' });
-      }
-      const unknownSymbols = selectedSymbols.filter((symbol) => !stockMeta[symbol]);
-      if (unknownSymbols.length > 0) {
-        return res.status(400).json({
-          ok: false,
-          error: `Emiten tidak dikenal: ${unknownSymbols.join(', ')}.`,
-        });
-      }
+    const selectedSymbols = parsed.data.selectedSymbols.map(normalizeSymbol);
+    if (new Set(selectedSymbols).size !== selectedSymbols.length) {
+      return res.status(400).json({ ok: false, error: 'Emiten pilihan tidak boleh duplikat.' });
+    }
+    const unknownSymbols = selectedSymbols.filter((symbol) => !stockMeta[symbol]);
+    if (unknownSymbols.length > 0) {
+      return res.status(400).json({
+        ok: false,
+        error: `Emiten tidak dikenal: ${unknownSymbols.join(', ')}.`,
+      });
     }
 
     const qlibRootDir = getQlibRootDir();
@@ -410,7 +442,7 @@ qlibRouter.post('/run', async (req, res) => {
       {
         qlibRootDir,
         ...parsed.data,
-        ...(parsed.data.universe === 'custom' ? { selectedSymbols } : {}),
+        selectedSymbols,
         stockMeta,
       },
       240_000

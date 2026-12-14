@@ -1576,18 +1576,18 @@ const ROUTE_BRIEFS: Record<string, ModuleBriefDefinition> = {
   },
   '/quant-lab/qlib-bei': {
     id: 'qlib-bei',
-    title: 'Microsoft Qlib AI Quant Lab — Factor Mining & LightGBM (844 Emiten BEI)',
-    fungsiSingkat: 'Mengonversi data historis 844 emiten BEI ke format biner Microsoft Qlib (dump_bin.py), menjalankan ekstraksi faktor Alpha158/Alpha360, melatih model LightGBM, dan menguji portofolio Top-K Dropout dengan biaya transaksi BEI.',
+    title: 'Microsoft Qlib AI Quant Lab — Seleksi Manual Emiten BEI',
+    fungsiSingkat: 'Mengonversi dan memproses maksimal 50 emiten pilihan manual ke format biner Microsoft Qlib, menjalankan ekstraksi faktor Alpha158/Alpha360, melatih model LightGBM, dan menguji portofolio Top-K Dropout dengan biaya transaksi BEI.',
     cocokUntuk: 'Investor kuantitatif dan analis riset yang ingin mencari faktor alpha harga-volume terbaik serta menguji strategi ranking saham BEI berbasis Machine Learning.',
     langkahCepat: [
-      'Klik "Konversi 844 Emiten ke Qlib Binary (dump_bin.py)" untuk membangun database biner Qlib.',
-      'Pilih set faktor Alpha158 atau Alpha360, semesta emiten BEI (Top 150 / LQ45 / ISSI / All 844), dan parameter Top-K.',
-      'Klik "Jalankan Factor Mining & Backtest" untuk melihat kurva ekuitas, faktor paling berpengaruh, dan daftar sinyal saham teratas.',
+      'Pilih 1–50 emiten melalui daftar atau input kode manual.',
+      'Klik konversi untuk membangun database biner Qlib hanya dari emiten terpilih, lalu pilih Alpha158 atau Alpha360 dan parameter Top-K.',
+      'Jalankan Factor Mining & Backtest untuk melihat kurva ekuitas, faktor paling berpengaruh, dan daftar sinyal saham teratas.',
     ],
     buildStrategicInsight: (ctx) => ({
       verdictBadge: 'Qlib AI Siap',
       tone: 'info',
-      headline: `Pipeline Microsoft Qlib Siap Memproses ${ctx.stocks.length} Emiten BEI (Alpha158/Alpha360 + LightGBM)`,
+      headline: 'Pipeline Microsoft Qlib Siap untuk Emiten Pilihan (Alpha158/Alpha360 + LightGBM)',
       summary: 'Kombinasi faktor harga-volume Alpha158/Alpha360 dan model LightGBM membantu menyaring emiten BEI berpotensi outperform secara objektif dan terukur.',
       actionPoints: [
         'Pastikan database biner Qlib sudah dikonversi lewat tombol dump_bin.py agar pembacaan fitur Cython berjalan cepat.',

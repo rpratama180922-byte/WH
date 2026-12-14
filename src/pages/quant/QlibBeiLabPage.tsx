@@ -188,20 +188,8 @@ interface QlibWorkflowResult {
 
 const MAX_SELECT = 50;
 
-// Curated default list of 50 core BEI symbols (top by market cap/volume)
-const DEFAULT_50_SYMBOLS = useMemo(() => [
-  'BBCA', 'TLKM', 'BMRI', 'INEE', 'ADRO', 'MSME', 'GGRM', 'ANTM', 'PTBA', 'AISA',
-  'SKYX', 'BUKA', 'SMCB', 'UNTR', 'SMDR', 'INKP', 'SPMA', 'SWLK', 'TSPC', 'SWAB',
-  'TIRT', 'SSIA', 'MAPI', 'SPIN', 'SMAP', 'SPTO', 'SKBM', 'SIDO', 'SIRT', 'SBSM',
-  'SWSS', 'TSPM', 'TSPJ', 'TSPK', 'TSPL', 'TSPM', 'TSPN', 'TSPO', 'TSPP', 'TSPQ',
-  'TSPR', 'TSPS', 'TSPT', 'TSPU', 'TSPV', 'TSPW', 'TSPX', 'TSPY', 'TSPZ'
-], []);
-
 const UNIVERSE_OPTIONS = [
   { value: 'custom', label: 'Pilihan Emiten (ceklist manual - max 50)' },
-  { value: 'idx_top150', label: 'BEI Top 150 Likuid (Multi-Tahun)' },
-  { value: 'idx_lq45', label: 'Indeks LQ45 (Blue Chips)' },
-  { value: 'idx_syariah', label: 'Saham Syariah (ISSI)' },
 ] as const;
 
 function formatUniverseLabel(code: string): string {
@@ -219,9 +207,9 @@ export const QlibBeiLabPage: React.FC = () => {
 
   // Workflow parameters
   const [featureSet, setFeatureSet] = useState<'Alpha158' | 'Alpha360'>('Alpha158');
-  const [universe, setUniverse] = useState<string>('custom');
   const [selectedIssuers, setSelectedIssuers] = useState<string[]>([]);
   const [issuerFilter, setIssuerFilter] = useState('');
+  const [issuerInput, setIssuerInput] = useState('');
   const [topk, setTopk] = useState<number>(20);
   const [nDrop, setNDrop] = useState<number>(4);
   const [learningRate, setLearningRate] = useState<number>(0.05);
@@ -252,6 +240,31 @@ export const QlibBeiLabPage: React.FC = () => {
       }
       return [...selected, symbol];
     });
+  };
+
+  const addManualIssuers = () => {
+    const requested = issuerInput
+      .split(/[\s,;]+/)
+      .map((symbol) => symbol.trim().toUpperCase().replace(/\.JK$/i, ''))
+      .filter(Boolean);
+    if (requested.length === 0) return;
+
+    const availableSymbols = new Set((status?.issuers ?? []).map((issuer) => issuer.symbol.toUpperCase()));
+    const unknown = [...new Set(requested.filter((symbol) => !availableSymbols.has(symbol)))];
+    if (unknown.length > 0) {
+      setErrorMsg(`Kode emiten tidak ditemukan: ${unknown.join(', ')}.`);
+      return;
+    }
+
+    const merged = [...new Set([...selectedIssuers, ...requested])];
+    if (merged.length > MAX_SELECT) {
+      setErrorMsg(`Maksimal ${MAX_SELECT} emiten dapat dipilih.`);
+      return;
+    }
+
+    setErrorMsg(null);
+    setSelectedIssuers(merged);
+    setIssuerInput('');
   };
 
   const fetchStatus = useCallback(async (autoLoadLatest = false) => {
@@ -316,7 +329,11 @@ export const QlibBeiLabPage: React.FC = () => {
     setErrorMsg(null);
     setToastMsg(null);
     try {
-      const res = await fetch('/api/qlib/dump-bin', { method: 'POST' });
+      const res = await fetch('/api/qlib/dump-bin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ selectedSymbols: selectedIssuers }),
+      });
       const data = await res.json();
       if (!res.ok || !data.ok) {
         throw new Error(data.error || 'Konversi dump_bin.py gagal.');
@@ -342,8 +359,8 @@ export const QlibBeiLabPage: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           featureSet,
-          universe,
-          ...(universe === 'custom' ? { selectedSymbols: selectedIssuers } : {}),
+          universe: 'custom',
+          selectedSymbols: selectedIssuers,
           topk,
           nDrop,
           learningRate,
@@ -415,10 +432,10 @@ export const QlibBeiLabPage: React.FC = () => {
               </span>
             </div>
             <h1 className="font-heading text-lg sm:text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">
-              Qlib AI Quant Lab — Bursa Efek Indonesia ({status?.store?.instrumentsCount ?? 0 > 50 ? '844+' : String(status?.store?.instrumentsCount ?? 0)} Emiten)
+              Qlib AI Quant Lab — Seleksi Manual (maksimal {MAX_SELECT} emiten)
             </h1>
             <p className="text-xs text-[#475569] dark:text-[#94A3B8] max-w-3xl">
-              Pipeline kuantitatif penuh berbasis Microsoft Qlib: konversi data historis {status?.store?.instrumentsCount ?? 0} emiten BEI ke format biner
+              Pipeline Qlib hanya mengonversi dan memproses {selectedIssuers.length} emiten yang dipilih, lalu menjalankan
               kecepatan tinggi (<code className="font-mono">dump_bin.py</code>), ekstraksi faktor otomatis{' '}
               <strong>Alpha158 / Alpha360</strong>, pelatihan model <strong>LightGBM</strong>, dan backtesting portofolio
               Top-K Dropout dengan biaya transaksi BEI (beli 0,15%, jual 0,25%).
@@ -429,17 +446,17 @@ export const QlibBeiLabPage: React.FC = () => {
             <button
               type="button"
               onClick={handleDumpBin}
-              disabled={dumping || running || !envOk}
+              disabled={dumping || running || !envOk || selectedIssuers.length === 0}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold border border-[#CBD5E1] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#1E2536] text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#EEF2F6] dark:hover:bg-[#273147] disabled:opacity-50 transition-colors cursor-pointer"
             >
               {dumping ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <HardDrive className="w-3.5 h-3.5 text-sky-500" />}
-              {dumping ? 'Mengonversi ' + (status?.store?.instrumentsCount ?? 0) + ' Emiten...' : storeReady ? 'Perbarui Qlib Binary (dump_bin.py)' : 'Konversi ' + (status?.store?.instrumentsCount ?? 0) + ' Emiten ke Qlib Binary'}
+              {dumping ? `Mengonversi ${selectedIssuers.length} emiten...` : storeReady ? 'Perbarui Qlib Binary (pilihan)' : `Konversi ${selectedIssuers.length} emiten ke Qlib Binary`}
             </button>
 
             <button
               type="button"
               onClick={handleRunWorkflow}
-              disabled={running || dumping || !storeReady || (universe === 'custom' && selectedIssuers.length === 0)}
+              disabled={running || dumping || !storeReady || selectedIssuers.length === 0}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm disabled:opacity-50 transition-colors cursor-pointer"
             >
               {running ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
@@ -550,27 +567,14 @@ export const QlibBeiLabPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Universe */}
+          {/* Universe is intentionally restricted to manual selection. */}
           <div className="lg:col-span-2">
             <label className="block text-[11px] font-medium text-[#475569] dark:text-[#94A3B8] mb-1">
               Semesta Emiten BEI
             </label>
-            <select
-              aria-label="Semesta Emiten BEI"
-              value={universe}
-              onChange={(e) => setUniverse(e.target.value)}
-              className="w-full rounded-lg border border-[#CBD5E1] dark:border-[#2B354B] bg-[#F8FAFC] dark:bg-[#0F131D] px-2.5 py-1.5 text-xs text-[#0F172A] dark:text-[#F1F5F9]"
-            >
-              {UNIVERSE_OPTIONS.map((opt) => {
-                const cnt = status?.store?.universes?.[opt.value];
-                return (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                    {cnt ? ` (${cnt} emiten)` : ''}
-                  </option>
-                );
-              })}
-            </select>
+            <div className="rounded-lg border border-[#CBD5E1] dark:border-[#2B354B] bg-[#F8FAFC] dark:bg-[#0F131D] px-2.5 py-2 text-xs text-[#0F172A] dark:text-[#F1F5F9]">
+              {UNIVERSE_OPTIONS[0].label}
+            </div>
           </div>
 
           {/* Top-K & N-Drop */}
@@ -656,8 +660,7 @@ export const QlibBeiLabPage: React.FC = () => {
             </div>
           </div>
 
-          {universe === 'custom' && (
-            <div className="mt-4 sm:col-span-2 lg:col-span-6 rounded-lg border border-[#E2E7F0] dark:border-[#232A3B] bg-[#F8FAFC] dark:bg-[#0F131D] p-3">
+          <div className="mt-4 sm:col-span-2 lg:col-span-6 rounded-lg border border-[#E2E7F0] dark:border-[#232A3B] bg-[#F8FAFC] dark:bg-[#0F131D] p-3">
               <div className="flex flex-col sm:flex-row sm:items-center gap-2 mb-2">
                 <div className="flex-1">
                   <label htmlFor="qlib-issuer-search" className="block text-[11px] font-medium text-[#475569] dark:text-[#94A3B8] mb-1">
@@ -671,6 +674,35 @@ export const QlibBeiLabPage: React.FC = () => {
                     placeholder="Contoh: BBCA atau Bank Central"
                     className="w-full rounded-lg border border-[#CBD5E1] dark:border-[#2B354B] bg-white dark:bg-[#141824] px-2.5 py-1.5 text-xs text-[#0F172A] dark:text-[#F1F5F9]"
                   />
+                </div>
+                <div className="flex-1">
+                  <label htmlFor="qlib-issuer-manual" className="block text-[11px] font-medium text-[#475569] dark:text-[#94A3B8] mb-1">
+                    Input kode manual (pisahkan koma atau spasi)
+                  </label>
+                  <div className="flex gap-1.5">
+                    <input
+                      id="qlib-issuer-manual"
+                      type="text"
+                      value={issuerInput}
+                      onChange={(event) => setIssuerInput(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault();
+                          addManualIssuers();
+                        }
+                      }}
+                      placeholder="BBCA, BBRI, BMRI"
+                      className="min-w-0 flex-1 rounded-lg border border-[#CBD5E1] dark:border-[#2B354B] bg-white dark:bg-[#141824] px-2.5 py-1.5 text-xs text-[#0F172A] dark:text-[#F1F5F9]"
+                    />
+                    <button
+                      type="button"
+                      onClick={addManualIssuers}
+                      disabled={!issuerInput.trim()}
+                      className="rounded border border-[#CBD5E1] dark:border-[#2B354B] px-2 py-1 text-[11px] disabled:opacity-50"
+                    >
+                      Tambahkan
+                    </button>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2 text-[11px] text-[#475569] dark:text-[#94A3B8] sm:pt-5">
                   <span>{selectedIssuers.length} emiten dipilih</span>
@@ -711,8 +743,7 @@ export const QlibBeiLabPage: React.FC = () => {
                   Pilih setidaknya satu emiten. Tidak ada emiten yang diuji secara otomatis.
                 </p>
               )}
-            </div>
-          )}
+          </div>
         </div>
       </div>
 
@@ -751,12 +782,12 @@ export const QlibBeiLabPage: React.FC = () => {
           <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
             {storeReady
               ? 'Database Biner Qlib Siap — Jalankan Factor Mining & Backtest LightGBM'
-              : 'Langkah 1: Konversi 844 Emiten BEI ke Format Biner Qlib'}
+              : 'Langkah 1: Pilih emiten lalu konversi ke Format Biner Qlib'}
           </h3>
           <p className="text-xs text-[#64748B] dark:text-[#94A3B8] max-w-xl mx-auto">
             {storeReady
-              ? 'Pilih Alpha158 atau Alpha360 dan semesta emiten BEI di atas, lalu klik "Jalankan Factor Mining & Backtest" untuk melatih LightGBM dan melihat sinyal saham BEI.'
-              : 'Klik tombol "Konversi 844 Emiten ke Qlib Binary" di kanan atas untuk mengekspor seluruh histori OHLCV BEI dan membangun indeks biner menggunakan dump_bin.py.'}
+              ? 'Pilih maksimal 50 emiten pada daftar manual di atas, lalu jalankan Factor Mining & Backtest untuk melatih LightGBM hanya pada pilihan tersebut.'
+              : 'Pilih 1–50 emiten pada daftar atau input manual di atas, lalu konversi hanya histori OHLCV emiten terpilih menggunakan dump_bin.py.'}
           </p>
         </div>
       ) : null}

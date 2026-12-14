@@ -51,21 +51,13 @@ export function PhysicsSurgeEnginePage() {
   const [signalFilter, setSignalFilter] = useState<string>('');
   const [minMspi, setMinMspi] = useState<number>(0);
 
-  // Symbol selector state: up to 50 selectable tickers
+  // The scanner requires an explicit list so it never probes the whole exchange by default.
   const [selectedSymbols, setSelectedSymbols] = useState<string[]>([]);
+  const [symbolInput, setSymbolInput] = useState('');
   const MAX_SELECT = 50;
 
-  // Curated default list of 50 core/blue-chip BEI symbols (top by market cap/volume)
-  const DEFAULT_50_SYMBOLS = useMemo(() => [
-    'BBCA', 'TLKM', 'INEE', 'BMRI', 'ADRO', 'MSME', 'GGRM', 'ANTM', 'PTBA', 'AISA',
-    'SKYX', 'BUKA', 'SMCB', 'UNTR', 'SMDR', 'INKP', 'SPMA', 'SWLK', 'TSPC', 'SWAB',
-    'TIRT', 'SSIA', 'MAPI', 'SPIN', 'SMAP', 'SPTO', 'SKBM', 'SIDO', 'SIRT', 'SBSM',
-    'SWSS', 'TSPM', 'TSPJ', 'TSPK', 'TSPL', 'TSPM', 'TSPN', 'TSPO', 'TSPP', 'TSPQ',
-    'TSPR', 'TSPS', 'TSPT', 'TSPU', 'TSPV', 'TSPW', 'TSPX', 'TSPY', 'TSPZ'
-  ], []);
-
   const [scanner, setScanner] = useState<PhysicsScannerResponse | null>(null);
-  const [loadingScanner, setLoadingScanner] = useState<boolean>(true);
+  const [loadingScanner, setLoadingScanner] = useState<boolean>(false);
 
   const [stockAnalysis, setStockAnalysis] = useState<PhysicsStockAnalysis | null>(null);
   const [loadingStock, setLoadingStock] = useState<boolean>(false);
@@ -86,25 +78,27 @@ export function PhysicsSurgeEnginePage() {
   const [recordingSignal, setRecordingSignal] = useState<boolean>(false);
   const [evaluatingSignals, setEvaluatingSignals] = useState<boolean>(false);
 
-  // MAX_SELECT is defined at component top: const MAX_SELECT = 50;
-
   const loadScanner = useCallback(async () => {
+    if (selectedSymbols.length === 0) {
+      setScanner(null);
+      setLoadingScanner(false);
+      return;
+    }
     setLoadingScanner(true);
     try {
-      // Build symbols query param from selected symbols (max 50), fall back to default curated list
-      const symbolsToUse = selectedSymbols.length > 0
-        ? selectedSymbols.slice(0, MAX_SELECT)
-        : DEFAULT_50_SYMBOLS.slice(0, MAX_SELECT);
-      const symbolsParam = symbolsToUse.join(',');
       const qs = new URLSearchParams({
         horizon,
         targetPct: String(targetPct),
         minMspi: String(minMspi),
+        symbols: selectedSymbols.slice(0, MAX_SELECT).join(','),
       });
       if (regimeFilter) qs.set('regime', regimeFilter);
       if (signalFilter) qs.set('signalState', signalFilter);
-      if (symbolsParam) qs.set('symbols', symbolsParam);
-      const data = await apiFetch<PhysicsScannerResponse>(`/api/physics/scanner?${qs.toString()}`);
+      const data = await apiFetch<PhysicsScannerResponse>(
+        `/api/physics/scanner?${qs.toString()}`,
+        {},
+        { retries: 0, timeoutMs: 65_000 }
+      );
       setScanner(data);
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Gagal memuat Physics IDX Surge Scanner.');
@@ -112,6 +106,24 @@ export function PhysicsSurgeEnginePage() {
       setLoadingScanner(false);
     }
   }, [apiFetch, horizon, minMspi, notify, regimeFilter, signalFilter, targetPct, selectedSymbols]);
+
+  const applySymbolInput = () => {
+    const symbols = [...new Set(
+      symbolInput
+        .split(/[\s,;]+/)
+        .map((symbol) => symbol.trim().toUpperCase().replace(/\.JK$/i, ''))
+        .filter(Boolean)
+    )];
+    if (symbols.length === 0) {
+      notify('error', 'Masukkan setidaknya satu kode emiten.');
+      return;
+    }
+    if (symbols.length > MAX_SELECT) {
+      notify('error', `Scanner dibatasi maksimal ${MAX_SELECT} emiten.`);
+      return;
+    }
+    setSelectedSymbols(symbols);
+  };
 
   const loadStockDeepDive = useCallback(
     async (sym: string) => {
@@ -414,6 +426,7 @@ export function PhysicsSurgeEnginePage() {
               else if (tab === 'DIAGNOSTICS') void loadDiagnostics();
               else void loadSignals();
             }}
+            disabled={(tab === 'SCANNER' && (selectedSymbols.length === 0 || loadingScanner)) || loadingStock}
             className="wt-btn-secondary !h-8 !px-2.5 text-[11px]"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loadingScanner || loadingStock ? 'animate-spin' : ''}`} />
@@ -601,36 +614,46 @@ export function PhysicsSurgeEnginePage() {
                   className="wt-input !h-8 w-16 font-mono text-xs"
                 />
               </label>
-              <div className="inline-flex items-center gap-1.5 ml-auto font-mono text-[11px]">
-                <span className="text-[var(--wt-muted)]">Simbol (max {MAX_SELECT}):</span>
-                <select
-                  multiple
-                  size={4}
-                  value={selectedSymbols.join(',')}
-                  onChange={(e) => {
-                    const selectElem = e.target as HTMLSelectElement;
-                    const chosen = Array.from(new Set(
-                      Array.from(selectElem.options)
-                        .filter((o) => o.selected)
-                        .map((o) => o.value)
-                    ));
-                    setSelectedSymbols(chosen.length <= MAX_SELECT ? chosen : chosen.slice(0, MAX_SELECT));
-                  }}
-                  aria-label="Pilih emiten untuk scanner"
-                  className="wt-select !h-8 text-xs max-w-xs"
+              <div className="flex basis-full flex-wrap items-end gap-2 border-t border-[var(--wt-border)] pt-2">
+                <label className="min-w-[220px] flex-1 text-[11px] text-[var(--wt-muted)]">
+                  Emiten scanner (1–{MAX_SELECT}, pisahkan koma/spasi)
+                  <input
+                    type="text"
+                    value={symbolInput}
+                    onChange={(event) => setSymbolInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        applySymbolInput();
+                      }
+                    }}
+                    placeholder="BBCA, BBRI, BMRI"
+                    disabled={loadingScanner}
+                    aria-label="Masukkan kode emiten untuk scanner"
+                    className="wt-input mt-1 !h-8 w-full font-mono text-xs"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={applySymbolInput}
+                  disabled={!symbolInput.trim() || loadingScanner}
+                  className="wt-btn-secondary !h-8 !px-2.5 text-[11px]"
                 >
-                  <option value="">Semua emiten (default 50)</option>
-                  {DEFAULT_50_SYMBOLS.slice(0, 100).map((sym) => (
-                    <option key={sym} value={sym}>
-                      {sym}
-                    </option>
-                  ))}
-                </select>
+                  Terapkan pilihan
+                </button>
+                <span className="font-mono text-[11px] text-[var(--wt-muted)]">
+                  {selectedSymbols.length}/{MAX_SELECT} dipilih: {selectedSymbols.join(', ') || 'belum ada'}
+                </span>
               </div>
             </div>
           </Panel>
 
           {/* Scanner Results Table */}
+          {selectedSymbols.length === 0 && (
+            <Panel className="p-4 text-center text-xs text-[var(--wt-muted)]">
+              Masukkan kode emiten di atas untuk memulai scanner. Tidak ada pemindaian seluruh emiten secara otomatis.
+            </Panel>
+          )}
           {loadingScanner && !scanner ? (
             <Panel className="p-3"><TableSkeleton rows={8} cols={6} /></Panel>
           ) : (
