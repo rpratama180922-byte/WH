@@ -126,6 +126,10 @@ test('Phase 3 M03 Knowledge Graph & M04 Prompt-Injection Firewall work end-to-en
         assert.equal(singleNarrative.metadata.mode, 'SINGLE_MODULE_ANALYSIS');
         assert.deepEqual(singleNarrative.metadata.selectedModules, ['FINANCIAL_STATEMENTS']);
         assert.equal(singleNarrative.status === 'COMPLETED' || singleNarrative.status === 'PARTIAL', true);
+        assert.equal(singleNarrative.story.framework, 'WHAT_WHY_SO_WHAT');
+        assert.ok(singleNarrative.story.executiveOverview.what.length > 0);
+        assert.match(singleData.execution.outputMarkdown, /## Executive investment overview/);
+        assert.doesNotMatch(singleData.execution.outputMarkdown, /finding_[a-z0-9_]+/i);
 
         const multiRes = await fetch(`${baseUrl}/api/research-assistant/execute`, {
           method: 'POST',

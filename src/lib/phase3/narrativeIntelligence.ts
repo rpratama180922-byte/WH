@@ -33,10 +33,38 @@ export const narrativeFindingSchema = z.object({
     timestamp: z.string().nullable(),
     method: z.string().nullable(),
     quality: z.enum(['VERIFIED', 'PARTIAL', 'PROXY', 'STALE', 'UNAVAILABLE', 'INVALID']),
+    label: z.string().nullable().optional(),
   }),
   calculation: z.record(z.string(), z.unknown()).nullable(),
   quality: z.enum(['VERIFIED', 'PARTIAL', 'PROXY', 'STALE', 'UNAVAILABLE', 'INVALID']),
   limitations: z.array(z.string()),
+});
+
+const narrativeStoryClaimSchema = z.object({
+  text: z.string(),
+  evidenceRefs: z.array(z.string()),
+  quality: z.string(),
+});
+
+const narrativeStoryChapterSchema = z.object({
+  module: z.enum(NARRATIVE_MODULES),
+  title: z.string(),
+  what: z.array(narrativeStoryClaimSchema),
+  why: z.array(narrativeStoryClaimSchema),
+  soWhat: z.array(narrativeStoryClaimSchema),
+  assumptions: z.array(z.string()),
+  evidenceRefs: z.array(z.string()),
+  limitations: z.array(z.string()),
+});
+
+const narrativeStorySchema = z.object({
+  framework: z.literal('WHAT_WHY_SO_WHAT'),
+  executiveOverview: z.object({
+    what: z.array(narrativeStoryClaimSchema),
+    why: z.array(narrativeStoryClaimSchema),
+    soWhat: z.array(narrativeStoryClaimSchema),
+  }),
+  chapters: z.array(narrativeStoryChapterSchema),
 });
 
 export const narrativeIntelligenceSchema = z.object({
@@ -68,6 +96,7 @@ export const narrativeIntelligenceSchema = z.object({
     narrativeVersion: z.string(),
   }),
   status: z.enum(['COMPLETED', 'PARTIAL']),
+  story: narrativeStorySchema,
   sections: z.array(z.object({
     id: z.string(),
     title: z.string(),
@@ -80,6 +109,7 @@ export const narrativeIntelligenceSchema = z.object({
       evidenceRefs: z.array(z.string()),
       quality: z.string(),
     })),
+    story: narrativeStorySchema.optional(),
     metrics: z.array(narrativeFindingSchema),
     charts: z.array(z.unknown()),
     relatedModules: z.array(z.string()),

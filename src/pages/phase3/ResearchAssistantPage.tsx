@@ -61,6 +61,16 @@ const MODULE_LABELS: Record<NarrativeModule, string> = {
   MACRO_INTELLIGENCE: 'Macro Intelligence',
 };
 
+function formatEvidenceValue(value: number | null, unit: string | null): string {
+  if (value === null) return 'Tidak tersedia';
+  const formatted = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(value);
+  if (unit === 'IDR bn') return `Rp ${formatted} miliar`;
+  if (unit === 'IDR/share') return `Rp ${formatted} per saham`;
+  if (unit === 'reported_IDR_amount') return `Rp ${formatted} (skala sumber tidak tersedia)`;
+  if (unit === 'percent' || unit === '%') return `${formatted}%`;
+  return `${formatted}${unit ? ` ${unit}` : ''}`;
+}
+
 const ALL_AGENTS: ResearchAgentRole[] = [
   'COMPANY_AGENT',
   'FINANCIAL_AGENT',
@@ -194,6 +204,12 @@ export function ResearchAssistantPage() {
 
   const conf = activeExec?.confidenceBasisJson;
   const narrative = activeExec?.calculationsJson?.narrativeIntelligence;
+  const narrativeStory = narrative?.story;
+  const evidenceCitationById = new Map(
+    (narrative?.evidence ?? []).map((finding, index) => [finding.id, `S${index + 1}`])
+  );
+  const formatEvidenceCitations = (refs: string[]) =>
+    [...new Set(refs.map((ref) => evidenceCitationById.get(ref)).filter((ref): ref is string => Boolean(ref)))].join(', ');
   const selectionValid =
     narrativeMode === 'FULL_COMPANY_INTELLIGENCE' ||
     (narrativeMode === 'SINGLE_MODULE_ANALYSIS' && selectedModules.length === 1) ||
@@ -513,9 +529,40 @@ export function ResearchAssistantPage() {
                   </div>
 
                   <div className="p-3 rounded border border-[var(--wt-border)] bg-[var(--wt-elevated)] space-y-2">
-                    <h3 className="font-semibold">Ringkasan investasi · WHAT → WHY → SO WHAT</h3>
-                    <p className="whitespace-pre-line text-[var(--wt-muted)] leading-relaxed">{narrative.executiveNarrative}</p>
-                    <p className="text-[var(--wt-muted)] leading-relaxed">{narrative.detailedNarrative}</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-semibold">Executive investment overview · WHAT → WHY → SO WHAT</h3>
+                      <StatusTextBadge label={narrative.status} tone={narrative.status === 'PARTIAL' ? 'warning' : 'positive'} />
+                    </div>
+                    {narrative.status === 'PARTIAL' && (
+                      <p className="text-sm text-[#B45309]">
+                        Cakupan terbatas: sumber yang belum tersedia tidak digunakan untuk menarik kesimpulan.
+                      </p>
+                    )}
+                    {narrativeStory ? (
+                      <div className="grid gap-3 md:grid-cols-3">
+                        {([
+                          ['WHAT · Fakta', narrativeStory.executiveOverview.what],
+                          ['WHY · Hubungan', narrativeStory.executiveOverview.why],
+                          ['SO WHAT · Implikasi', narrativeStory.executiveOverview.soWhat],
+                        ] as const).map(([title, claims]) => (
+                          <div key={title} className="space-y-1">
+                            <h4 className="font-semibold text-[var(--wt-blue)]">{title}</h4>
+                            {claims.map((claim, index) => (
+                              <p key={`${title}-${index}`} className="text-[var(--wt-muted)] leading-relaxed">
+                                {claim.text}
+                                {claim.evidenceRefs.length > 0 && (
+                                  <span className="ml-1 font-mono text-[10px] text-[var(--wt-blue)]">
+                                    [{formatEvidenceCitations(claim.evidenceRefs)}]
+                                  </span>
+                                )}
+                              </p>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="whitespace-pre-line text-[var(--wt-muted)] leading-relaxed">{narrative.executiveNarrative}</p>
+                    )}
                   </div>
 
                   <div className="p-3 rounded border border-[var(--wt-border)] space-y-2">
@@ -532,21 +579,56 @@ export function ResearchAssistantPage() {
                   </div>
 
                   <div className="space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
-                    {narrative.sections.map((section) => (
-                      <div key={section.id} className="p-3 rounded border border-[var(--wt-border)] bg-[var(--wt-surface)] space-y-2">
+                    {(narrativeStory?.chapters ?? narrative.sections.map((section) => ({
+                      module: section.metrics[0]?.sourceModule ?? 'FINANCIAL_STATEMENTS',
+                      title: section.title,
+                      what: section.keyFindings.map((item) => ({
+                        text: item.claim,
+                        evidenceRefs: item.evidenceRefs,
+                        quality: item.quality,
+                      })),
+                      why: [],
+                      soWhat: [],
+                      assumptions: [],
+                      evidenceRefs: section.evidenceRefs,
+                      limitations: section.limitations,
+                    }))).map((chapter) => (
+                      <div key={chapter.module} className="p-3 rounded border border-[var(--wt-border)] bg-[var(--wt-surface)] space-y-2">
                         <div className="flex items-center justify-between gap-2">
-                          <h3 className="font-semibold">{section.title}</h3>
-                          <StatusTextBadge label={section.confidence} tone={section.confidence === 'MEDIUM' ? 'info' : 'warning'} />
+                          <h3 className="font-semibold">{chapter.title}</h3>
+                          <StatusTextBadge
+                            label={`${narrative.metadata.moduleCoverage.find((item) => item.module === chapter.module)?.status ?? 'AVAILABLE'} · ${MODULE_LABELS[chapter.module]}`}
+                            tone="info"
+                          />
                         </div>
-                        {section.keyFindings.map((finding) => (
-                          <div key={finding.id} className="text-[var(--wt-muted)] leading-relaxed">
-                            <StatusTextBadge label={`${finding.type} · ${finding.quality}`} tone={finding.quality === 'VERIFIED' ? 'positive' : 'warning'} />
-                            <span className="ml-1">{finding.claim}</span>
-                            <div className="font-mono text-[10px] mt-0.5">Bukti: {finding.evidenceRefs.join(', ')}</div>
+                        {([
+                          ['WHAT · Fakta', chapter.what],
+                          ['WHY · Interpretasi', chapter.why],
+                          ['SO WHAT', chapter.soWhat],
+                        ] as const).map(([stage, claims]) => claims.length > 0 && (
+                          <div key={stage} className="text-[var(--wt-muted)] leading-relaxed">
+                            <span className="font-semibold text-[var(--wt-text)]">{stage}: </span>
+                            {claims.map((claim, index) => (
+                              <span key={`${stage}-${index}`}>
+                                {claim.text}
+                                <span className="ml-1 text-[10px]">({claim.quality})</span>
+                                {claim.evidenceRefs.length > 0 && (
+                                  <span className="ml-1 font-mono text-[10px] text-[var(--wt-blue)]">
+                                    [{formatEvidenceCitations(claim.evidenceRefs)}]
+                                  </span>
+                                )}
+                                {index < claims.length - 1 ? ' ' : ''}
+                              </span>
+                            ))}
                           </div>
                         ))}
-                        {section.limitations.length > 0 && (
-                          <p className="text-[10px] text-[#B45309]">Keterbatasan: {section.limitations.join('; ')}</p>
+                        <p className="text-[10px] text-[var(--wt-muted)]">
+                          Asumsi: {chapter.assumptions.length > 0
+                            ? chapter.assumptions.join('; ')
+                            : 'Tidak ada asumsi forward-looking yang ditambahkan.'}
+                        </p>
+                        {chapter.limitations.length > 0 && (
+                          <p className="text-[10px] text-[#B45309]">Keterbatasan: {chapter.limitations.join('; ')}</p>
                         )}
                       </div>
                     ))}
@@ -559,7 +641,7 @@ export function ResearchAssistantPage() {
                         <div key={relation.id} className="border-t border-[var(--wt-border)] pt-2">
                           <div>{relation.interpretation}</div>
                           <div className="text-[var(--wt-muted)]">{relation.implication}</div>
-                          <div className="font-mono text-[10px]">Metode: {relation.method} · Bukti: {relation.evidenceRefs.join(', ')}</div>
+                          <div className="font-mono text-[10px]">Metode: {relation.method} · Sumber: {formatEvidenceCitations(relation.evidenceRefs)}</div>
                         </div>
                       )) : <p className="text-[var(--wt-muted)]">Belum ada relasi yang lolos pemeriksaan periode, unit, dan kualitas.</p>}
                     </div>
@@ -569,7 +651,7 @@ export function ResearchAssistantPage() {
                         <div key={item.id} className="border-t border-[var(--wt-border)] pt-2">
                           <div>{item.interpretation}</div>
                           <div className="text-[var(--wt-muted)]">{item.implication}</div>
-                          <div className="font-mono text-[10px]">Bukti: {item.evidenceRefs.join(', ')}</div>
+                          <div className="font-mono text-[10px]">Sumber: {formatEvidenceCitations(item.evidenceRefs)}</div>
                         </div>
                       )) : <p className="text-[var(--wt-muted)]">Tidak ada kontradiksi terukur dalam cakupan yang dipilih.</p>}
                     </div>
@@ -578,12 +660,14 @@ export function ResearchAssistantPage() {
                   <details className="p-3 rounded border border-[var(--wt-border)]">
                     <summary className="cursor-pointer font-semibold">Drilldown bukti sumber ({narrative.evidence.length})</summary>
                     <div className="space-y-2 mt-2">
-                      {narrative.evidence.map((item) => (
+                      {narrative.evidence.map((item, index) => (
                         <div key={item.id} className="border-t border-[var(--wt-border)] pt-2">
-                          <div className="font-mono">{item.id} · {item.sourceModule ?? 'UNKNOWN'} · {item.metric}</div>
-                          <div>{item.text ?? `${item.value ?? 'Tidak tersedia'} ${item.unit ?? ''}`}</div>
+                          <div className="font-mono">
+                            S{index + 1} · {item.sourceModule ? MODULE_LABELS[item.sourceModule] : 'Modul tidak diketahui'} · {item.metric?.replace(/_/g, ' ')}
+                          </div>
+                          <div>{item.text ?? formatEvidenceValue(item.value, item.unit)}</div>
                           <div className="text-[var(--wt-muted)]">
-                            Periode: {item.period?.start ?? '—'} sampai {item.period?.end ?? '—'} · Kualitas: {item.quality} · Sumber: {item.source.recordId ?? item.source.analysisId ?? '—'} · Waktu sumber: {item.source.timestamp ?? 'Tidak tersedia'}
+                            Periode: {item.period?.start ?? '—'} sampai {item.period?.end ?? '—'} · Kualitas: {item.quality} · Sumber: {item.source.label ?? item.source.recordId ?? item.source.analysisId ?? '—'} · Waktu sumber: {item.source.timestamp ?? 'Tidak tersedia'}
                           </div>
                           <div className="text-[10px] text-[#B45309]">{item.limitations.join('; ')}</div>
                         </div>
