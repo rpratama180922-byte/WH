@@ -101,6 +101,10 @@ jobs:
           else
             ${{ matrix.build_cmd }} --publish never
           fi
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]] || [[ "${{ inputs.publish_release }}" == "true" ]]; then
+            VERSION="$(node -p 'require("./package.json").version')"
+            gh release upload "v${VERSION}" release/*.exe release/*.blockmap release/latest.yml --clobber
+          fi
 
       - name: Upload build artifacts for inspection
         uses: actions/upload-artifact@v4
