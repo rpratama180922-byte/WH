@@ -18,6 +18,17 @@ test('stock forecast UI exposes loading, error, empty, result, and table states'
   assert.match(source, /Walk-Forward Holdout/);
 });
 
+test('Stock Forecasting is first in the validation subtab strip', () => {
+  const file = path.resolve(process.cwd(), 'src/pages/unified/QuantStrategyModulePage.tsx');
+  const source = fs.readFileSync(file, 'utf8');
+  const forecastIndex = source.indexOf("{ id: 'forecasting' as const, label: 'Stock Forecasting' }");
+  const optimizationIndex = source.indexOf("{ id: 'optimization' as const, label: 'Optimization' }");
+
+  assert.ok(forecastIndex >= 0);
+  assert.ok(optimizationIndex >= 0);
+  assert.ok(forecastIndex < optimizationIndex, 'Stock Forecasting should be visible before the overflowing tabs.');
+});
+
 test('stock forecast persistence has dedicated schema and migration', () => {
   const schema = fs.readFileSync(path.resolve(process.cwd(), 'src/db/schema.ts'), 'utf8');
   const migration = fs.readFileSync(path.resolve(process.cwd(), 'drizzle/0006_stock_forecasting.sql'), 'utf8');

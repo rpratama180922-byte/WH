@@ -319,6 +319,7 @@ export function QuantStrategyModulePage({
         <div className="space-y-4">
           <div className="wt-glass rounded-xl border border-[var(--wt-border)] p-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {[
+              { id: 'forecasting' as const, label: 'Stock Forecasting' },
               { id: 'optimization' as const, label: 'Optimization' },
               { id: 'walk-forward' as const, label: 'Walk-Forward' },
               { id: 'monte-carlo' as const, label: 'Monte Carlo' },
@@ -331,7 +332,6 @@ export function QuantStrategyModulePage({
               { id: 'factors' as const, label: 'Factors & Signals' },
               { id: 'market-data' as const, label: 'Market Data' },
               { id: 'indicators' as const, label: 'Indicators' },
-              { id: 'forecasting' as const, label: 'Stock Forecasting' },
             ].map((v) => (
               <button
                 key={v.id}
