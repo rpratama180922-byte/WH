@@ -60,6 +60,20 @@ function isAllowedAuthNavigation(rawUrl, authDomain) {
   }
 }
 
+function createWindowOpenHandler(authDomain, openExternal) {
+  return ({ url }) => {
+    if (isAllowedAuthNavigation(url, authDomain)) {
+      return { action: 'allow' };
+    }
+
+    const safeExt = validateExternalUrl(url);
+    if (safeExt) {
+      void openExternal(safeExt);
+    }
+    return { action: 'deny' };
+  };
+}
+
 function registerIpcHandlers({
   updater,
   buildMeta,
@@ -187,5 +201,6 @@ module.exports = {
   registerIpcHandlers,
   validateExternalUrl,
   isAllowedAuthNavigation,
+  createWindowOpenHandler,
   isTrustedSender,
 };

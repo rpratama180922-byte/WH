@@ -15,7 +15,12 @@ const net = require('node:net');
 const path = require('node:path');
 
 const { createAppMenu } = require('./menu');
-const { registerIpcHandlers, validateExternalUrl, isAllowedAuthNavigation } = require('./ipc-handlers');
+const {
+  registerIpcHandlers,
+  validateExternalUrl,
+  isAllowedAuthNavigation,
+  createWindowOpenHandler,
+} = require('./ipc-handlers');
 const { createUpdaterService } = require('./updater');
 
 const APP_NAME = 'WealthRio';
@@ -435,6 +440,14 @@ function createWindow(targetRoute = '') {
       allowRunningInsecureContent: false,
     },
   });
+  let firebaseAuthDomain = null;
+  try {
+    firebaseAuthDomain = JSON.parse(
+      fs.readFileSync(path.resolve(__dirname, '..', 'firebase-applet-config.json'), 'utf8')
+    ).authDomain;
+  } catch {
+    // Without a configured auth domain, only Google-hosted steps can be allowed.
+  }
 
   // Security: disallow embedded webviews
   win.webContents.on('will-attach-webview', (event) => {
@@ -449,14 +462,7 @@ function createWindow(targetRoute = '') {
       if (allowed.includes(parsed.origin)) {
         return;
       }
-      const firebaseConfig = (() => {
-        try {
-          return JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'firebase-applet-config.json'), 'utf8'));
-        } catch {
-          return {};
-        }
-      })();
-      if (isAllowedAuthNavigation(navigationUrl, firebaseConfig.authDomain)) {
+      if (isAllowedAuthNavigation(navigationUrl, firebaseAuthDomain)) {
         return;
       }
       event.preventDefault();
@@ -469,13 +475,19 @@ function createWindow(targetRoute = '') {
     }
   });
 
-  // Security: block arbitrary popups; allow safe external HTTPS links in OS browser
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    const safeExt = validateExternalUrl(url);
-    if (safeExt) {
-      void shell.openExternal(safeExt);
-    }
-    return { action: 'deny' };
+  // Security: allow only the auth popup origins Firebase needs; keep its child window constrained.
+  win.webContents.setWindowOpenHandler(
+    createWindowOpenHandler(firebaseAuthDomain, (url) => shell.openExternal(url))
+  );
+  win.webContents.on('did-create-window', (authWindow) => {
+    const blockUntrustedAuthNavigation = (event, navigationUrl) => {
+      if (!isAllowedAuthNavigation(navigationUrl, firebaseAuthDomain)) {
+        event.preventDefault();
+      }
+    };
+    authWindow.webContents.on('will-navigate', blockUntrustedAuthNavigation);
+    authWindow.webContents.on('will-redirect', blockUntrustedAuthNavigation);
+    authWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   });
 
   let shown = false;

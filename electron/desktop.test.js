@@ -60,6 +60,7 @@ const {
 const {
   validateExternalUrl,
   isAllowedAuthNavigation,
+  createWindowOpenHandler,
   isTrustedSender,
   registerIpcHandlers,
 } = require('./ipc-handlers');
@@ -260,6 +261,32 @@ test('isAllowedAuthNavigation permits only Google/Firebase OAuth navigation', ()
     isAllowedAuthNavigation('http://accounts.google.com/o/oauth2/auth', 'keen-order-l4cnq.firebaseapp.com'),
     false
   );
+});
+
+test('window open handler allows only Google/Firebase OAuth popups', () => {
+  const externalUrls = [];
+  const handleWindowOpen = createWindowOpenHandler(
+    'wealthrio.firebaseapp.com',
+    (url) => externalUrls.push(url)
+  );
+
+  assert.deepEqual(
+    handleWindowOpen({ url: 'https://accounts.google.com/o/oauth2/auth' }),
+    { action: 'allow' }
+  );
+  assert.deepEqual(
+    handleWindowOpen({ url: 'https://wealthrio.firebaseapp.com/__/auth/handler' }),
+    { action: 'allow' }
+  );
+  assert.deepEqual(
+    handleWindowOpen({ url: 'https://evil.example.com/steal' }),
+    { action: 'deny' }
+  );
+  assert.deepEqual(
+    handleWindowOpen({ url: 'https://github.com/acme/project' }),
+    { action: 'deny' }
+  );
+  assert.deepEqual(externalUrls, ['https://github.com/acme/project']);
 });
 
 test('updater detects newer release in dev read-only check and enforces packaged-only download', async () => {
