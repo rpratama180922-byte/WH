@@ -1953,6 +1953,29 @@ export const modelRegistryEntries = pgTable(
   (t) => [uniqueIndex('model_registry_user_model_idx').on(t.userId, t.modelId)]
 );
 
+export const stockForecastRuns = pgTable(
+  'stock_forecast_runs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    runCode: text('run_code').notNull(),
+    symbol: text('symbol').notNull(),
+    modelFamily: text('model_family').notNull().default('DIRECT_MULTI_HORIZON_LSTM'),
+    modelArtifactJson: jsonb('model_artifact_json').$type<Record<string, unknown>>().notNull().default({}),
+    horizonsJson: jsonb('horizons_json').$type<Array<Record<string, unknown>>>().notNull().default([]),
+    benchmarksJson: jsonb('benchmarks_json').$type<Record<string, unknown>>().notNull().default({}),
+    scenariosJson: jsonb('scenarios_json').$type<Record<string, unknown>>().notNull().default({}),
+    walkForwardJson: jsonb('walk_forward_json').$type<Array<Record<string, unknown>>>().notNull().default([]),
+    governanceJson: jsonb('governance_json').$type<Record<string, unknown>>().notNull().default({}),
+    dataQualityJson: jsonb('data_quality_json').$type<Record<string, unknown>>().notNull().default({}),
+    status: text('status').notNull().default('COMPLETED'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('stock_forecast_runs_user_symbol_idx').on(t.userId, t.symbol, t.createdAt)]
+);
+
 export const institutionalReportRuns = pgTable(
   'institutional_report_runs',
   {

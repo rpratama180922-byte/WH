@@ -27,6 +27,7 @@ import { MarketDataPage, IndicatorsExplorerPage } from '../quant/MarketDataAndIn
 import { FactorAndSignalsPage } from '../quant/FactorAndSignalsPage.tsx';
 import { QlibBeiLabPage } from '../quant/QlibBeiLabPage.tsx';
 import { PhysicsSurgeEnginePage } from '../quant/PhysicsSurgeEnginePage.tsx';
+import { StockForecastPage } from '../quant/StockForecastPage.tsx';
 import EconophysicsPage from '../EconophysicsPage.tsx';
 import { AlgoTradingPage } from '../AlgoTradingPage.tsx';
 import { FixedIncomeDerivativesPage } from '../FixedIncomeDerivativesPage.tsx';
@@ -46,7 +47,8 @@ type ValidationSubView =
   | 'market-regime'
   | 'factors'
   | 'market-data'
-  | 'indicators';
+  | 'indicators'
+  | 'forecasting';
 
 export function QuantStrategyModulePage({
   initialTab,
@@ -329,6 +331,7 @@ export function QuantStrategyModulePage({
               { id: 'factors' as const, label: 'Factors & Signals' },
               { id: 'market-data' as const, label: 'Market Data' },
               { id: 'indicators' as const, label: 'Indicators' },
+              { id: 'forecasting' as const, label: 'Stock Forecasting' },
             ].map((v) => (
               <button
                 key={v.id}
@@ -357,6 +360,7 @@ export function QuantStrategyModulePage({
           {validationSub === 'factors' && <FactorAndSignalsPage />}
           {validationSub === 'market-data' && <MarketDataPage />}
           {validationSub === 'indicators' && <IndicatorsExplorerPage />}
+          {validationSub === 'forecasting' && <StockForecastPage />}
         </div>
       )}
 

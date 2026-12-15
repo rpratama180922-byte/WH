@@ -33,6 +33,8 @@ import {
   marketBars,
   brokerFlowRecords,
   orderFlowSnapshots,
+  stockForecastRuns,
+  modelRegistryEntries,
 } from '../../db/schema.ts';
 import { optionalAuth, requireAuth, type AuthRequest } from '../../middleware/auth.ts';
 import { ensureMarketMasterSeeded } from '../../services/marketData/syncService.ts';
@@ -1468,6 +1470,134 @@ quantV1Router.get('/walk-forward/runs', requireAuth, async (req: AuthRequest, re
     .from(walkForwardRuns)
     .where(eq(walkForwardRuns.userId, req.dbUser!.id))
     .orderBy(desc(walkForwardRuns.createdAt))
+    .limit(20);
+  res.json({ runs: rows });
+});
+
+const stockForecastSchema = z.object({
+  symbol: z.string().trim().min(1).max(20).default('BBCA'),
+  horizons: z.array(z.number().int().min(1).max(60)).min(1).max(8).default([1, 5, 10, 20]),
+  lookback: z.number().int().min(5).max(60).default(20),
+  epochs: z.number().int().min(1).max(100).default(25),
+});
+
+quantV1Router.post('/forecast/stock', optionalAuth, async (req: AuthRequest, res) => {
+  try {
+    const parsed = stockForecastSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'VALIDATION_ERROR',
+        message: parsed.error.issues[0]?.message || 'Parameter forecast tidak valid.',
+      });
+    }
+    const p = parsed.data;
+    await ensureMarketMasterSeeded();
+    const normalizedSymbol = p.symbol.toUpperCase().replace(/\.JK$/i, '');
+    const [asset] = await db.select().from(assets).where(eq(assets.symbol, normalizedSymbol)).limit(1);
+    if (!asset) {
+      return res.status(404).json({
+        error: 'SYMBOL_NOT_FOUND',
+        message: `Saham ${normalizedSymbol} tidak ditemukan dalam market master.`,
+      });
+    }
+
+    const priceRows = await db
+      .select({
+        date: marketPrices.priceDate,
+        close: marketPrices.close,
+        adjClose: marketPrices.adjClose,
+      })
+      .from(marketPrices)
+      .where(eq(marketPrices.assetId, asset.id))
+      .orderBy(asc(marketPrices.priceDate));
+
+    const bars = priceRows
+      .map((row) => ({
+        date: row.date,
+        close: row.adjClose != null ? Number(row.adjClose) : Number(row.close ?? 0),
+      }))
+      .filter((row) => Number.isFinite(row.close) && row.close > 0);
+
+    if (bars.length < 60) {
+      return res.status(422).json({
+        error: 'INSUFFICIENT_DATA',
+        message: `Forecast ${normalizedSymbol} memerlukan minimal 60 close price historis; tersedia ${bars.length}.`,
+        availableBars: bars.length,
+      });
+    }
+
+    const out = await runPythonQuantCli('stock_forecast', {
+      symbol: normalizedSymbol,
+      bars,
+      horizons: p.horizons,
+      lookback: p.lookback,
+      epochs: p.epochs,
+    }, 300_000);
+
+    if (req.dbUser) {
+      const horizons = (out.horizons as Array<Record<string, unknown>>) ?? [];
+      const runCode = `STOCK-FC-${normalizedSymbol}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+      await db.insert(stockForecastRuns).values({
+        userId: req.dbUser.id,
+        runCode,
+        symbol: normalizedSymbol,
+        modelFamily: 'DIRECT_MULTI_HORIZON_LSTM',
+        modelArtifactJson: (out.modelArtifact as Record<string, unknown>) ?? {},
+        horizonsJson: horizons,
+        benchmarksJson: (out.benchmarks as Record<string, unknown>) ?? {},
+        scenariosJson: (out.scenarios as Record<string, unknown>) ?? {},
+        walkForwardJson: (out.walkForward as Array<Record<string, unknown>>) ?? [],
+        governanceJson: (out.governance as Record<string, unknown>) ?? {},
+        dataQualityJson: (out.dataQuality as Record<string, unknown>) ?? {},
+        status: 'COMPLETED',
+      });
+
+      await db.insert(modelRegistryEntries).values({
+        userId: req.dbUser.id,
+        modelId: `STOCK_FORECAST_LSTM_${normalizedSymbol}`,
+        name: `Stock Price Forecast LSTM ${normalizedSymbol}`,
+        category: 'PREDICTIVE',
+        owner: 'Quant Trading Lab',
+        purpose: 'Direct multi-horizon out-of-sample stock price forecasting.',
+        methodology: 'Chronological 70/15/15 split, train-only scaling, direct LSTM horizons, residual uncertainty.',
+        version: '1.0.0',
+        codeRef: 'python/stock_forecast.py',
+        lifecycleStatus: 'INTERNAL_TESTING',
+        riskClass: 'TIER_2_MODERATE',
+        validationStatus: 'PENDING',
+        approvalStatus: 'PENDING',
+        modelCardJson: {
+          symbol: normalizedSymbol,
+          horizons: p.horizons,
+          lookback: p.lookback,
+          dataQuality: out.dataQuality,
+          governance: out.governance,
+          holdoutEvaluation: out.evaluation,
+        },
+        validationHistoryJson: [{
+          date: new Date().toISOString(),
+          result: 'COMPLETED',
+          type: 'TEMPORAL_HOLDOUT',
+        }],
+      }).onConflictDoNothing();
+    }
+
+    res.json(out);
+  } catch (err) {
+    console.error('POST /api/v1/forecast/stock error:', err);
+    res.status(500).json({
+      error: 'FORECAST_ERROR',
+      message: err instanceof Error ? err.message : 'Stock forecasting gagal dijalankan.',
+    });
+  }
+});
+
+quantV1Router.get('/forecast/stock/runs', requireAuth, async (req: AuthRequest, res) => {
+  const rows = await db
+    .select()
+    .from(stockForecastRuns)
+    .where(eq(stockForecastRuns.userId, req.dbUser!.id))
+    .orderBy(desc(stockForecastRuns.createdAt))
     .limit(20);
   res.json({ runs: rows });
 });

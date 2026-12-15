@@ -35,6 +35,29 @@ test('GET /api/v1/indicators/catalog and /indicators/:symbol return real Python 
   }
 });
 
+test('POST /api/v1/forecast/stock validates symbols and insufficient-data state', async () => {
+  const { server, baseUrl } = await startV1Server();
+  try {
+    const invalid = await fetch(`${baseUrl}/api/v1/forecast/stock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ symbol: 'NOT-A-REAL-SYMBOL', horizons: [1, 5] }),
+    });
+    assert.equal(invalid.status, 404);
+    const invalidJson = await invalid.json() as { error: string };
+    assert.equal(invalidJson.error, 'SYMBOL_NOT_FOUND');
+
+    const badHorizon = await fetch(`${baseUrl}/api/v1/forecast/stock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ symbol: 'BBCA', horizons: [0, 61] }),
+    });
+    assert.equal(badHorizon.status, 400);
+  } finally {
+    server.close();
+  }
+});
+
 test('POST /api/v1/strategies/validate rejects look-ahead DSL and accepts valid template', async () => {
   const { server, baseUrl } = await startV1Server();
   try {

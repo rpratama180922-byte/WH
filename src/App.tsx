@@ -190,6 +190,7 @@ export default function App() {
                           <Route path="/quant-lab/factor-research" element={<QuantStrategyModulePage initialTab="validation" initialSubView="factors" />} />
                           <Route path="/quant-lab/market-data" element={<QuantStrategyModulePage initialTab="validation" initialSubView="market-data" />} />
                           <Route path="/quant-lab/indicators" element={<QuantStrategyModulePage initialTab="validation" initialSubView="indicators" />} />
+                          <Route path="/quant-lab/forecasting" element={<QuantStrategyModulePage initialTab="validation" initialSubView="forecasting" />} />
                           <Route path="/quant-lab/qlib-bei" element={<QuantStrategyModulePage initialTab="qlib" />} />
                           <Route path="/quant-lab/physics-surge" element={<QuantStrategyModulePage initialTab="physics" />} />
                           <Route path="/econophysics" element={<QuantStrategyModulePage initialTab="econophysics" />} />

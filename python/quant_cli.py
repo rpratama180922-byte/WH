@@ -33,10 +33,13 @@ from physics_surge_engine import (
     run_physics_backtest,
     scan_universe_physics,
 )
+from stock_forecast import run_stock_forecast
 
 
 def dispatch(action: str, payload: Dict[str, Any]) -> Dict[str, Any]:
     act = str(action or "").lower().strip()
+    if act == "stock_forecast":
+        return run_stock_forecast(payload)
     if act == "backtest_v2":
         return run_advanced_backtest(payload)
     if act == "indicators_catalog":

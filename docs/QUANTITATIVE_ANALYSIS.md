@@ -81,3 +81,15 @@ Implemented in `quantExpansion.ts`:
 2. **Diagnostic Why** (tail risk, persistence, regime transitions, PCA concentration).
 3. **Predictive Outlook** (horizon percentiles, volatility forecast, regime continuation probabilities).
 4. **Prescriptive Action & Portfolio Impact** (concrete options—e.g., trim concentrated high-vol holding, rotate to trend vs mean-reversion rule—with estimated portfolio volatility/drawdown impact), exportable as Markdown or saved directly to `/journal`.
+
+---
+
+## 8. Historical Stock Price Forecasting (`/quant-lab/forecasting`)
+
+The Stock Forecasting workspace uses adjusted close history from the existing PostgreSQL `market_prices` table and the Quant CLI Python subprocess. `POST /api/v1/forecast/stock` accepts an IDX symbol, direct horizons in trading days, lookback, and training epochs; `GET /api/v1/forecast/stock/runs` returns saved runs for the authenticated user.
+
+- The primary model is a deterministic, trained direct multi-output LSTM implemented in `python/stock_forecast.py` using the production Python standard library. Missing machine-learning packages fail no request: this engine does not depend on them or substitute fixed predictions.
+- Samples are split chronologically into 70% train, 15% validation, and 15% holdout. Each fit estimates feature/target scaling from its training segment only; sequence targets must remain inside that segment. Walk-forward folds refit the model on each expanding training window and report per-horizon MAE, RMSE, and MAPE.
+- Naive, mean-drift, and trailing moving-average benchmarks are scored on the same holdout origins as the LSTM. Prediction scenarios use P10/P50/P90 residual quantiles from the chronological validation segment; they are empirical intervals, not guaranteed outcomes.
+- Authenticated runs persist forecasts, evaluation and governance metadata, and the final model weights/scalers to `stock_forecast_runs`; model metadata is recorded in `model_registry_entries`. Apply migration `drizzle/0006_stock_forecasting.sql` before enabling the feature against an initialized PostgreSQL database.
+- Forecasting rejects invalid or insufficient history and is analytical research output, not investment advice.

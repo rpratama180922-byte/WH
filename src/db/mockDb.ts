@@ -98,6 +98,7 @@ const PERSISTED_TABLES = new Set([
   'surveillance_thresholds',
   'surveillance_alerts',
   'model_registry_entries',
+  'stock_forecast_runs',
   'institutional_report_runs',
   'learning_feedback_items',
   'intelligence_pipeline_runs',
