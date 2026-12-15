@@ -106,6 +106,77 @@ test('Phase 3 M03 Knowledge Graph & M04 Prompt-Injection Firewall work end-to-en
         validFrom: '2024-01-01',
       }),
     });
+
+    test('Phase 3 Narrative Intelligence supports single, multi, and partial full-company modes', async () => {
+      const { server, baseUrl } = await startPhase3TestServer();
+      try {
+        const singleRes = await fetch(`${baseUrl}/api/research-assistant/execute`, {
+          method: 'POST',
+          headers: USER_A_HEADERS,
+          body: JSON.stringify({
+            symbol: 'BBCA',
+            mode: 'SINGLE_MODULE_ANALYSIS',
+            selectedModules: ['FINANCIAL_STATEMENTS'],
+            objective: 'Menguji kinerja laporan keuangan BBCA pada cakupan tunggal.',
+          }),
+        });
+        assert.equal(singleRes.status, 201);
+        const singleData = await singleRes.json();
+        const singleNarrative = singleData.execution.calculationsJson.narrativeIntelligence;
+        assert.equal(singleNarrative.metadata.mode, 'SINGLE_MODULE_ANALYSIS');
+        assert.deepEqual(singleNarrative.metadata.selectedModules, ['FINANCIAL_STATEMENTS']);
+        assert.equal(singleNarrative.status === 'COMPLETED' || singleNarrative.status === 'PARTIAL', true);
+
+        const multiRes = await fetch(`${baseUrl}/api/research-assistant/execute`, {
+          method: 'POST',
+          headers: USER_A_HEADERS,
+          body: JSON.stringify({
+            symbol: 'BBCA',
+            mode: 'MULTI_MODULE_ANALYSIS',
+            selectedModules: ['FINANCIAL_STATEMENTS', 'EARNINGS_QUALITY'],
+            objective: 'Menghubungkan laba dan kualitas arus kas BBCA.',
+          }),
+        });
+        assert.equal(multiRes.status, 201);
+        const multiData = await multiRes.json();
+        assert.deepEqual(
+          multiData.execution.calculationsJson.narrativeIntelligence.metadata.selectedModules,
+          ['FINANCIAL_STATEMENTS', 'EARNINGS_QUALITY'],
+        );
+        assert.ok(Array.isArray(multiData.execution.calculationsJson.narrativeIntelligence.relationships));
+        assert.ok(Array.isArray(multiData.execution.calculationsJson.narrativeIntelligence.contradictions));
+
+        const fullRes = await fetch(`${baseUrl}/api/research-assistant/execute`, {
+          method: 'POST',
+          headers: USER_A_HEADERS,
+          body: JSON.stringify({
+            symbol: 'BBCA',
+            mode: 'FULL_COMPANY_INTELLIGENCE',
+            objective: 'Menyusun cerita intelijen perusahaan penuh untuk BBCA.',
+          }),
+        });
+        assert.equal(fullRes.status, 201);
+        const fullData = await fullRes.json();
+        const fullNarrative = fullData.execution.calculationsJson.narrativeIntelligence;
+        assert.equal(fullNarrative.metadata.mode, 'FULL_COMPANY_INTELLIGENCE');
+        assert.ok(fullNarrative.metadata.moduleCoverage.length >= 1);
+        assert.equal(fullNarrative.status === 'COMPLETED' || fullNarrative.status === 'PARTIAL', true);
+
+        const invalidSingleRes = await fetch(`${baseUrl}/api/research-assistant/execute`, {
+          method: 'POST',
+          headers: USER_A_HEADERS,
+          body: JSON.stringify({
+            symbol: 'BBCA',
+            mode: 'SINGLE_MODULE_ANALYSIS',
+            selectedModules: [],
+            objective: 'Mode tunggal yang tidak memiliki modul.',
+          }),
+        });
+        assert.equal(invalidSingleRes.status, 400);
+      } finally {
+        server.close();
+      }
+    });
     assert.equal(relRes.status, 201);
 
     const kgRes = await fetch(`${baseUrl}/api/knowledge-graph?includeHistorical=true&maxHops=2`, {

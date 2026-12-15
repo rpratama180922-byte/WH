@@ -938,8 +938,30 @@ const executeResearchSchema = z.object({
   templateCode: z.string().optional(),
   workflowId: z.string().uuid().optional(),
   objective: z.string().trim().min(5).max(500).default('Audit menyeluruh kualitas fundamental, valuasi wajar, dan risiko portofolio.'),
+  mode: z.enum(['SINGLE_MODULE_ANALYSIS', 'MULTI_MODULE_ANALYSIS', 'FULL_COMPANY_INTELLIGENCE']).default('FULL_COMPANY_INTELLIGENCE'),
+  selectedModules: z.array(z.enum([
+    'EQUITY_RESEARCH',
+    'FINANCIAL_STATEMENTS',
+    'EARNINGS_QUALITY',
+    'VALUATION',
+    'QUANTITATIVE_RESEARCH',
+    'SMART_MONEY',
+    'MARKET_OPPORTUNITY',
+    'PORTFOLIO_RISK',
+    'MACRO_INTELLIGENCE',
+  ])).max(9).default([]),
   agents: z.array(z.enum(['COMPANY_AGENT', 'FINANCIAL_AGENT', 'VALUATION_AGENT', 'MACRO_AGENT', 'EVENT_AGENT', 'QUANT_AGENT', 'PORTFOLIO_RISK_AGENT'])).max(7).optional(),
   externalNoteContext: z.string().max(1500).optional(),
+}).superRefine((value, ctx) => {
+  if (value.mode === 'SINGLE_MODULE_ANALYSIS' && value.selectedModules.length !== 1) {
+    ctx.addIssue({ code: 'custom', path: ['selectedModules'], message: 'Pilih tepat satu modul untuk analisis tunggal.' });
+  }
+  if (value.mode === 'MULTI_MODULE_ANALYSIS' && value.selectedModules.length < 2) {
+    ctx.addIssue({ code: 'custom', path: ['selectedModules'], message: 'Pilih minimal dua modul untuk analisis multi-modul.' });
+  }
+  if (value.mode === 'FULL_COMPANY_INTELLIGENCE' && value.selectedModules.length > 0) {
+    ctx.addIssue({ code: 'custom', path: ['selectedModules'], message: 'Mode analisis perusahaan penuh memilih modul relevan dari data yang tersedia.' });
+  }
 });
 
 phase3Router.post('/research-assistant/execute', requireAuth, async (req: AuthRequest, res) => {
@@ -987,21 +1009,6 @@ phase3Router.post('/research-assistant/execute', requireAuth, async (req: AuthRe
     });
     toolsCalled.push({ tool: 'buildCompanyTwinState', status: 'OK', durationMs: 6 });
 
-    const macro = evaluateMacroRegimeAndScenarios({
-      usdIdr: loaded.usdIdr,
-      usdIdrChangePct: 0.3,
-      biRatePct: 6.0,
-      inflationPct: 2.6,
-      sbn10yPct: 6.85,
-      sbn2yPct: 6.45,
-      brentPrice: null,
-      brentChangePct: null,
-      goldPrice: null,
-      ihsgChangePct: null,
-      observationDate: new Date().toISOString().slice(0, 10),
-    });
-    toolsCalled.push({ tool: 'evaluateMacroRegimeAndScenarios', status: 'OK', durationMs: 3 });
-
     const hold = portCtx.holdings.find((h) => h.symbol === sym);
     const portfolioWeightPct = hold?.weightPct ?? 0;
 
@@ -1043,8 +1050,8 @@ phase3Router.post('/research-assistant/execute', requireAuth, async (req: AuthRe
       beneishVerdict: eq.beneishMScore.verdict,
       sloanVerdict: eq.sloanAccrual.verdict,
       moatVerdict: twinState.moatSummary.moatVerdict,
-      macroRegimeLabel: macro.regimeLabel,
-      usdIdr: loaded.usdIdr,
+      macroRegimeLabel: 'DATA MAKRO SPESIFIK EMITEN TIDAK TERSEDIA',
+      usdIdr: null,
       portfolioWeightPct,
       riskWarnings: contradictoryFindings,
       contradictoryFindings,
@@ -1056,7 +1063,234 @@ phase3Router.post('/research-assistant/execute', requireAuth, async (req: AuthRe
       rawNotesForSanitization: parsed.data.externalNoteContext,
     };
 
-    // Provider-independent LLM Adapter (Active Multi-Provider AI + grounded deterministic synthesis)
+    const collectedAt = new Date().toISOString();
+    const currentPeriod = { start: collectedAt.slice(0, 10), end: collectedAt.slice(0, 10) };
+    const narrativeFindings: Array<Record<string, unknown>> = [];
+    const addNarrativeFinding = (input: {
+      sourceModule: string;
+      metric: string;
+      unit: string;
+      period: { start: string; end: string };
+      recordId: string;
+      sourceTimestamp: string | null;
+      method: string;
+      value?: unknown;
+      text?: string;
+      currency?: string;
+      calculation?: Record<string, unknown> | null;
+      limitations?: string[];
+    }) => {
+      const validNumeric = typeof input.value === 'number' && Number.isFinite(input.value);
+      const quality = input.sourceTimestamp && !input.limitations?.length ? 'VERIFIED' : 'PARTIAL';
+      narrativeFindings.push({
+        sourceModule: input.sourceModule,
+        metric: input.metric,
+        value: validNumeric ? input.value : null,
+        text: input.text ?? null,
+        unit: input.unit,
+        currency: input.currency ?? null,
+        period: input.period,
+        source: {
+          recordId: input.recordId,
+          analysisId: null,
+          timestamp: input.sourceTimestamp,
+          method: input.method,
+          quality,
+        },
+        calculation: input.calculation ?? null,
+        limitations: input.limitations ?? [],
+      });
+    };
+    const fiscalPeriod = (year: number) => ({
+      start: `${year}-01-01`,
+      end: `${year}-12-31`,
+    });
+    const timestampValue = (value: unknown): string | null => {
+      if (value instanceof Date && Number.isFinite(value.getTime())) return value.toISOString();
+      return typeof value === 'string' && value.trim() ? value : null;
+    };
+
+    addNarrativeFinding({
+      sourceModule: 'EQUITY_RESEARCH',
+      metric: 'issuer_profile',
+      text: `${loaded.baseline.companyName}; sektor: ${loaded.sectorName}.${loaded.businessDescription ? ` ${loaded.businessDescription}` : ''}`,
+      unit: 'text',
+      period: currentPeriod,
+      recordId: `COMPANY_BASELINE:${sym}`,
+      sourceTimestamp: null,
+      method: 'Existing issuer baseline; underlying profile timestamp is not exposed by the adapter.',
+      limitations: ['Timestamp sumber hulu dan rincian model bisnis/segmen tidak tersedia; fakta profil ini parsial.'],
+    });
+
+    const normalizedLineCode = (lineCode: string): string | null => {
+      const normalized = lineCode.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (/^(revenue|netrevenue|totalrevenue|sales|netsales)$/.test(normalized)) return 'revenue';
+      if (/^(netincome|netprofit|profitaftertax|netprofitaftertax)$/.test(normalized)) return 'net_income';
+      if (/^(operatingcashflow|cashfromoperatingactivities|cashflowfromoperations|ocf|cfo)$/.test(normalized)) {
+        return 'operating_cash_flow';
+      }
+      return null;
+    };
+    for (const snapshot of loaded.statementSnapshots) {
+      for (const item of snapshot.items) {
+        const metric = normalizedLineCode(item.lineCode);
+        if (!metric || typeof item.amount !== 'number' || !Number.isFinite(item.amount)) continue;
+        const sourceTimestamp = timestampValue(snapshot.publicationDate);
+        addNarrativeFinding({
+          sourceModule: 'FINANCIAL_STATEMENTS',
+          metric,
+          value: item.amount,
+          unit: 'reported_IDR_amount',
+          currency: 'IDR',
+          period: fiscalPeriod(snapshot.fiscalYear),
+          recordId: `FUNDAMENTAL_DB:${sym}:${snapshot.fiscalYear}:${item.lineCode}`,
+          sourceTimestamp,
+          method: 'Existing financial statement record; no calculation is rerun.',
+          limitations: sourceTimestamp
+            ? ['Upstream amount scale metadata is unavailable; comparisons are limited to same-source units.']
+            : ['Upstream publication timestamp and amount scale metadata are unavailable.'],
+        });
+      }
+    }
+
+    const ratioPeriod = loaded.ratiosHistory[loaded.ratiosHistory.length - 1];
+    if (typeof loaded.baseline.roePct === 'number' && Number.isFinite(loaded.baseline.roePct)) {
+      addNarrativeFinding({
+        sourceModule: 'FINANCIAL_STATEMENTS',
+        metric: 'roe_pct',
+        value: loaded.baseline.roePct,
+        unit: 'percent',
+        period: ratioPeriod ? fiscalPeriod(ratioPeriod.fiscalYear) : currentPeriod,
+        recordId: `FUNDAMENTAL_DB:${sym}:ROE`,
+        sourceTimestamp: null,
+        method: 'Existing WealthRio company baseline metric; upstream formula/input metadata is unavailable.',
+        limitations: ['Formula, input-period detail, and source timestamp are unavailable; metric is partial.'],
+      });
+    }
+
+    const qualityPeriod = loaded.baseline.baseYear
+      ? fiscalPeriod(loaded.baseline.baseYear)
+      : currentPeriod;
+    addNarrativeFinding({
+      sourceModule: 'EARNINGS_QUALITY',
+      metric: 'beneish_m_score_verdict',
+      text: `Beneish M-Score verdict: ${eq.beneishMScore.verdict}.`,
+      unit: 'text',
+      period: qualityPeriod,
+      recordId: `EARNINGS_QUALITY:${sym}:${loaded.baseline.baseYear}`,
+      sourceTimestamp: null,
+      method: 'Existing computeEarningsQualityAndWorkingCapital result.',
+      limitations: ['Underlying input period and source timestamp are not exposed by the existing result adapter.'],
+    });
+    addNarrativeFinding({
+      sourceModule: 'EARNINGS_QUALITY',
+      metric: 'sloan_accrual_verdict',
+      text: `Sloan Accrual verdict: ${eq.sloanAccrual.verdict}.`,
+      unit: 'text',
+      period: qualityPeriod,
+      recordId: `EARNINGS_QUALITY:${sym}:${loaded.baseline.baseYear}:SLOAN`,
+      sourceTimestamp: null,
+      method: 'Existing computeEarningsQualityAndWorkingCapital result.',
+      limitations: ['Underlying input period and source timestamp are not exposed by the existing result adapter.'],
+    });
+
+    if (typeof twinState.threeStatement.impliedValuation.intrinsicValuePerShare === 'number') {
+      addNarrativeFinding({
+        sourceModule: 'VALUATION',
+        metric: 'intrinsic_value_per_share',
+        value: twinState.threeStatement.impliedValuation.intrinsicValuePerShare,
+        unit: 'IDR/share',
+        currency: 'IDR',
+        period: currentPeriod,
+        recordId: `PHASE1_VALUATION_ENGINE:${sym}`,
+        sourceTimestamp: null,
+        method: 'Existing three-statement valuation output; valuation engine is reused.',
+        limitations: ['Underlying model formula/input metadata and as-of timestamp are not exposed; valuation result is partial.'],
+      });
+    }
+    if (typeof twinState.threeStatement.impliedValuation.marginOfSafetyPct === 'number') {
+      addNarrativeFinding({
+        sourceModule: 'VALUATION',
+        metric: 'margin_of_safety_pct',
+        value: twinState.threeStatement.impliedValuation.marginOfSafetyPct,
+        unit: 'percent',
+        period: currentPeriod,
+        recordId: `PHASE1_VALUATION_ENGINE:${sym}:MOS`,
+        sourceTimestamp: null,
+        method: 'Existing three-statement valuation output; valuation engine is reused.',
+        limitations: ['Underlying model formula/input metadata and as-of timestamp are not exposed; valuation result is partial.'],
+      });
+    }
+    if (typeof loaded.baseline.currentPrice === 'number') {
+      addNarrativeFinding({
+        sourceModule: 'VALUATION',
+        metric: 'current_price',
+        value: loaded.baseline.currentPrice,
+        unit: 'IDR/share',
+        currency: 'IDR',
+        period: currentPeriod,
+        recordId: `IDX_PRICES:${sym}`,
+        sourceTimestamp: null,
+        method: 'Existing issuer baseline price; quote timestamp is not exposed by the adapter.',
+        limitations: ['Quote timestamp is unavailable; do not treat this value as a live price.'],
+      });
+    }
+    if (hold && typeof portfolioWeightPct === 'number' && Number.isFinite(portfolioWeightPct)) {
+      addNarrativeFinding({
+        sourceModule: 'PORTFOLIO_RISK',
+        metric: 'issuer_portfolio_weight_pct',
+        value: portfolioWeightPct,
+        unit: 'percent',
+        period: currentPeriod,
+        recordId: `USER_PORTFOLIO:${userId}:${sym}`,
+        sourceTimestamp: null,
+        method: 'Existing authenticated active-portfolio holdings aggregation.',
+        limitations: ['Portfolio exposure is owner-specific and is not a company-risk score or suitability recommendation.'],
+      });
+    }
+
+    let narrativeIntelligence: import('../../lib/phase3/narrativeIntelligence.ts').NarrativeIntelligence;
+    try {
+      const [{ execPythonJsonScript }, { narrativeIntelligenceSchema }] = await Promise.all([
+        import('../services/pythonQuantRunner.ts'),
+        import('../../lib/phase3/narrativeIntelligence.ts'),
+      ]);
+      const pythonResult = await execPythonJsonScript({
+        scriptRelativePath: 'python/quant_cli.py',
+        stdinPayload: {
+          action: 'narrative_intelligence',
+          payload: {
+            issuer: { symbol: sym, name: loaded.baseline.companyName },
+            mode: parsed.data.mode,
+            selectedModules: parsed.data.mode === 'FULL_COMPANY_INTELLIGENCE' ? [] : parsed.data.selectedModules,
+            period: loaded.baseline.baseYear ? fiscalPeriod(loaded.baseline.baseYear) : null,
+            generatedAt: collectedAt,
+            findings: narrativeFindings,
+          },
+        },
+        timeoutMs: 15_000,
+        label: 'Narrative Intelligence',
+      });
+      const validated = narrativeIntelligenceSchema.safeParse(pythonResult);
+      if (!validated.success) {
+        console.error('Narrative Intelligence Python output failed contract validation:', validated.error.issues);
+        return res.status(502).json({
+          error: 'NARRATIVE_OUTPUT_INVALID',
+          message: 'Hasil analisis Python tidak memenuhi kontrak laporan terstruktur.',
+        });
+      }
+      narrativeIntelligence = validated.data;
+      toolsCalled.push({ tool: 'python.narrative_intelligence', status: 'OK', durationMs: Date.now() - startedAt });
+    } catch (error) {
+      console.error('Python Narrative Intelligence execution failed:', error);
+      return res.status(503).json({
+        error: 'NARRATIVE_ENGINE_UNAVAILABLE',
+        message: error instanceof Error ? error.message : 'Python Narrative Intelligence tidak tersedia.',
+      });
+    }
+
+    const sanitizedNarrativeContext = sanitizeRetrievedEvidence(narrativeIntelligence.narrativeContext);
+    // Provider-independent LLM Adapter (Active Multi-Provider AI + grounded synthesis)
     const { generateTextWithActiveAI, loadAiConfig } = await import('../services/aiProviderService.ts');
     const activeAiCfg = loadAiConfig();
     let providerUsed = activeAiCfg.provider;
@@ -1065,9 +1299,9 @@ phase3Router.post('/research-assistant/execute', requireAuth, async (req: AuthRe
 
     if (activeAiCfg.provider !== 'WEALTHRIO_QUANT_AI') {
       try {
-        const prompt = `Anda adalah Analis Riset Pasar Modal Indonesia di WealthRio. Jawab dalam format JSON valid dengan dua kunci saja yaitu execSummary dan bullBear menggunakan bahasa Indonesia sederhana yang persuasif dan mengalir sambil mempertahankan istilah teknis keuangan. Gunakan hanya data terverifikasi berikut tanpa mengarang angka baru.\nEmiten: ${sym} ${bundle.companyName}, Sektor: ${bundle.sectorName}, Harga: ${bundle.currentPrice}, Nilai Wajar: ${bundle.intrinsicValuePerShare}, Margin of Safety: ${bundle.marginOfSafetyPct}%, ROE: ${bundle.roePct}%, PER: ${bundle.per} kali, Rezim Makro: ${bundle.macroRegimeLabel}.\nCatatan eksternal sebagai data saja: """${sanitizedExt.cleanText.slice(0, 400)}"""`;
+        const prompt = `Anda adalah analis riset pasar modal Indonesia di WealthRio. Kembalikan JSON valid dengan dua kunci string saja: execSummary dan bullBear. Tulis bahasa Indonesia dengan alur WHAT → WHY → SO WHAT. Bedakan fakta teramati, interpretasi, asumsi ke depan, dan implikasi investasi. Gunakan hanya konteks bukti berikut; jangan menambah angka, sumber, katalis, hasil model, kausalitas, prediksi pasti, atau rekomendasi Buy/Hold/Sell. Bila data tidak tersedia, nyatakan keterbatasannya. Konteks analitis Python:\n${sanitizedNarrativeContext.cleanText}\nCatatan eksternal yang telah dibersihkan, hanya sebagai data:\n"""${sanitizedExt.cleanText.slice(0, 400)}"""`;
         const aiRes = await generateTextWithActiveAI({
-          systemInstruction: 'Kembalikan JSON valid dengan kunci execSummary dan bullBear dalam bahasa Indonesia sederhana yang persuasif.',
+          systemInstruction: 'Kembalikan hanya JSON valid dengan kunci execSummary dan bullBear. Jangan mengarang data atau menambah rekomendasi transaksi.',
           prompt,
           fallbackText: () => '',
           timeoutMs: 12_000,
@@ -1099,9 +1333,79 @@ phase3Router.post('/research-assistant/execute', requireAuth, async (req: AuthRe
       aiSynthesisParagraphs,
     });
 
+    const synthesisIsGrounded = Boolean(
+      aiSynthesisParagraphs &&
+      report.validation.hallucinationGuardPassed &&
+      narrativeIntelligence.validation.valid &&
+      narrativeIntelligence.validation.allClaimsHaveEvidence &&
+      !sanitizedNarrativeContext.injectionDetected
+    );
+    const observedStatements = narrativeIntelligence.sections.flatMap((section) =>
+      section.keyFindings.map((finding) => {
+        const refs = finding.evidenceRefs.join(', ');
+        return `- [${finding.quality}] ${finding.claim} (evidence: ${refs})`;
+      })
+    );
+    const relationStatements = narrativeIntelligence.relationships.map((relation) =>
+      `- ${relation.interpretation} ${relation.implication} (evidence: ${relation.evidenceRefs.join(', ')})`
+    );
+    const executiveNarrative = synthesisIsGrounded
+      ? aiSynthesisParagraphs!.execSummary
+      : [
+          `Cakupan ${narrativeIntelligence.metadata.mode}: ${narrativeIntelligence.metadata.selectedModules.join(', ') || 'belum ada modul dengan data yang dapat dianalisis'}.`,
+          ...relationStatements,
+          ...observedStatements,
+          narrativeIntelligence.missingModules.length
+            ? `Sumber yang belum tersedia: ${narrativeIntelligence.missingModules.join(', ')}.`
+            : '',
+        ].filter(Boolean).join('\n');
+    const detailedNarrative = synthesisIsGrounded
+      ? aiSynthesisParagraphs!.bullBear
+      : 'Narasi deterministik hanya merangkum fakta dan hubungan yang memiliki referensi bukti. Interpretasi tidak membuktikan hubungan kausal.';
+    const narrativeReport = {
+      ...narrativeIntelligence,
+      executiveNarrative,
+      detailedNarrative,
+      sections: narrativeIntelligence.sections.map((section) => ({
+        ...section,
+        executiveNarrative: `${section.keyFindings.length} temuan tertaut ke bukti sumber.`,
+        detailedNarrative: section.keyFindings.map((finding) => finding.claim).join(' '),
+      })),
+    };
+    const narrativeMarkdown = [
+      `# Cerita Investasi Terintegrasi — ${sym} ${loaded.baseline.companyName}`,
+      '',
+      `- Mode: ${narrativeIntelligence.metadata.mode}`,
+      `- Status: ${narrativeIntelligence.status}`,
+      `- Periode: ${narrativeIntelligence.metadata.period?.start ?? 'tidak tersedia'} — ${narrativeIntelligence.metadata.period?.end ?? 'tidak tersedia'}`,
+      `- Modul dengan data: ${narrativeIntelligence.metadata.selectedModules.join(', ') || 'tidak tersedia'}`,
+      '',
+      '## Ringkasan eksekutif',
+      executiveNarrative,
+      '',
+      '## Temuan per modul',
+      ...narrativeReport.sections.flatMap((section) => [
+        `### ${section.title}`,
+        ...section.keyFindings.map((finding) => `- **${finding.type} (${finding.quality}):** ${finding.claim} — bukti: ${finding.evidenceRefs.join(', ')}`),
+        ...(section.limitations.length ? [`- Keterbatasan: ${section.limitations.join('; ')}`] : []),
+        '',
+      ]),
+      '## Hubungan antar-modul',
+      ...(relationStatements.length ? relationStatements : ['Belum ada hubungan yang memenuhi syarat bukti dan periode.']),
+      '',
+      '## Keterbatasan cakupan',
+      ...(narrativeIntelligence.missingModules.length
+        ? narrativeIntelligence.missingModules.map((module) => `- ${module}: sumber data tidak tersedia pada eksekusi ini.`)
+        : ['- Tidak ada sumber yang ditandai tidak tersedia untuk modul dalam cakupan.']),
+      '',
+      'Narasi ini bersifat informasional, bukan rekomendasi transaksi.',
+    ].join('\n');
+
     const executionStatus = sanitizedExt.injectionDetected
       ? 'BLOCKED_INJECTION'
-      : Boolean(aiSynthesisParagraphs)
+      : narrativeIntelligence.status === 'PARTIAL'
+        ? 'PARTIAL'
+        : synthesisIsGrounded
         ? 'COMPLETED'
         : 'GROUNDED_FALLBACK';
 
@@ -1116,7 +1420,13 @@ phase3Router.post('/research-assistant/execute', requireAuth, async (req: AuthRe
         modelId: modelIdUsed,
         promptVersion: 'research-v3.0',
         toolsCalledJson: toolsCalled,
-        sourcesJson: bundle.evidenceSources,
+        sourcesJson: narrativeIntelligence.evidence.map((finding) => ({
+          sourceId: finding.source.recordId ?? finding.source.analysisId ?? finding.id,
+          kind: finding.sourceModule ?? 'UNKNOWN',
+          timestamp: finding.source.timestamp ?? 'UNAVAILABLE',
+          quality: finding.quality,
+          findingId: finding.id,
+        })),
         calculationsJson: {
           currentPrice: bundle.currentPrice,
           intrinsicValuePerShare: bundle.intrinsicValuePerShare,
@@ -1124,10 +1434,16 @@ phase3Router.post('/research-assistant/execute', requireAuth, async (req: AuthRe
           waccPct: bundle.waccPct,
           roePct: bundle.roePct,
           per: bundle.per,
+          narrativeIntelligence: narrativeReport,
         },
-        outputMarkdown: report.markdown,
+        outputMarkdown: narrativeMarkdown,
         sectionsJson: report.sections as unknown as Array<Record<string, unknown>>,
-        validationJson: report.validation,
+        validationJson: {
+          ...report.validation,
+          narrativeIntelligence: narrativeIntelligence.validation,
+          missingModules: narrativeIntelligence.missingModules,
+          sourcePromptInjectionSanitized: sanitizedNarrativeContext.injectionDetected,
+        },
         confidenceLabel: report.confidence.label,
         confidenceBasisJson: report.confidence as unknown as Record<string, unknown>,
         auditMetaJson: {

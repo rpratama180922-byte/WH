@@ -15,6 +15,12 @@ import type {
   ResearchSectionItem,
   ResearchWorkflowTemplate,
 } from '../../lib/phase3/researchAssistantEngine.ts';
+import {
+  NARRATIVE_MODULES,
+  type NarrativeIntelligence,
+  type NarrativeMode,
+  type NarrativeModule,
+} from '../../lib/phase3/narrativeIntelligence.ts';
 
 interface WorkflowRecord {
   id: string;
@@ -39,7 +45,21 @@ interface ExecutionRecord {
   sourcesJson: Array<{ sourceId: string; kind: string; timestamp: string }>;
   auditMetaJson: { agentsExecuted?: string[]; durationMs?: number; injectionFlagged?: boolean };
   validationJson: { verifiedNumbersCount?: number; hallucinationGuardPassed?: boolean; injectionWarning?: string | null };
+  calculationsJson?: { narrativeIntelligence?: NarrativeIntelligence };
+  outputMarkdown?: string;
 }
+
+const MODULE_LABELS: Record<NarrativeModule, string> = {
+  EQUITY_RESEARCH: 'Equity Research',
+  FINANCIAL_STATEMENTS: 'Financial Statements',
+  EARNINGS_QUALITY: 'Earnings Quality',
+  VALUATION: 'Valuation Studio',
+  QUANTITATIVE_RESEARCH: 'Quantitative Research',
+  SMART_MONEY: 'Smart Money',
+  MARKET_OPPORTUNITY: 'Market Opportunity',
+  PORTFOLIO_RISK: 'Portfolio & Risk',
+  MACRO_INTELLIGENCE: 'Macro Intelligence',
+};
 
 const ALL_AGENTS: ResearchAgentRole[] = [
   'COMPANY_AGENT',
@@ -60,6 +80,8 @@ export function ResearchAssistantPage() {
   const [loading, setLoading] = useState(true);
 
   const [selectedTemplate, setSelectedTemplate] = useState('FULL_EQUITY_RESEARCH');
+  const [narrativeMode, setNarrativeMode] = useState<NarrativeMode>('FULL_COMPANY_INTELLIGENCE');
+  const [selectedModules, setSelectedModules] = useState<NarrativeModule[]>([]);
   const [objective, setObjective] = useState('Audit menyeluruh kualitas fundamental, margin of safety valuasi DCF, dan dampak risiko portofolio.');
   const [externalNoteContext, setExternalNoteContext] = useState('');
   const [running, setRunning] = useState(false);
@@ -112,6 +134,8 @@ export function ResearchAssistantPage() {
           symbol,
           templateCode: selectedTemplate,
           objective,
+          mode: narrativeMode,
+          selectedModules: narrativeMode === 'FULL_COMPANY_INTELLIGENCE' ? [] : selectedModules,
           externalNoteContext: externalNoteContext.trim() || undefined,
         }),
       });
@@ -120,7 +144,10 @@ export function ResearchAssistantPage() {
       if (res.execution.status === 'BLOCKED_INJECTION') {
         notify('info', 'Pola prompt-injection terdeteksi & dibersihkan oleh firewall sebelum sintesis riset.');
       } else {
-        notify('success', `Laporan riset 15-bagian ${symbol} selesai (${res.execution.provider}).`);
+        notify(
+          res.execution.status === 'PARTIAL' ? 'info' : 'success',
+          `Cerita investasi ${symbol} selesai dengan status ${res.execution.status}.`
+        );
       }
     } catch (err: unknown) {
       notify('error', err instanceof Error ? err.message : 'Gagal menjalankan asisten riset otonom.');
@@ -155,13 +182,29 @@ export function ResearchAssistantPage() {
     }
   };
 
+  const handleExportNarrative = async () => {
+    if (!activeExec?.outputMarkdown) return;
+    try {
+      await navigator.clipboard.writeText(activeExec.outputMarkdown);
+      notify('success', 'Cerita investasi dan jejak bukti disalin untuk ekspor.');
+    } catch {
+      notify('error', 'Clipboard tidak tersedia untuk ekspor laporan.');
+    }
+  };
+
   const conf = activeExec?.confidenceBasisJson;
+  const narrative = activeExec?.calculationsJson?.narrativeIntelligence;
+  const selectionValid =
+    narrativeMode === 'FULL_COMPANY_INTELLIGENCE' ||
+    (narrativeMode === 'SINGLE_MODULE_ANALYSIS' && selectedModules.length === 1) ||
+    (narrativeMode === 'MULTI_MODULE_ANALYSIS' && selectedModules.length >= 2);
+  const previousSameIssuer = executions.find((item) => item.symbol === activeExec?.symbol && item.id !== activeExec?.id);
 
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Autonomous Institutional Research Assistant & Workflow Orchestrator"
-        subtitle="Orkestrasi 7 agen riset berbatas dengan firewall prompt-injection, grounding angka terverifikasi, rubrik keyakinan deterministik, serta laporan terstruktur 15 bagian."
+        title="Cross-Module Narrative Intelligence"
+        subtitle="Cerita investasi terintegrasi berbasis hasil analisis WealthRio, pemrosesan Python, bukti yang dapat ditelusuri, dan sintesis grounded."
         meta={['M04 Autonomous Research', `${templates.length} Template`, 'Non-Advisory']}
       />
 
@@ -187,7 +230,7 @@ export function ResearchAssistantPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="space-y-4">
           <Panel>
-            <SectionHeader title="Eksekusi Orkestrasi Riset (Max 7 Agen)" />
+            <SectionHeader title="Pilih Cakupan Analisis" />
             <form onSubmit={handleExecute} className="wt-panel-pad space-y-2.5 text-xs">
               <div>
                 <label htmlFor="ra-sym" className="block text-[11px] font-medium text-[var(--wt-muted)] mb-1">
@@ -201,6 +244,55 @@ export function ResearchAssistantPage() {
                   ))}
                 </select>
               </div>
+
+              <div>
+                <label htmlFor="ra-mode" className="block text-[11px] font-medium text-[var(--wt-muted)] mb-1">
+                  Mode Narrative Intelligence
+                </label>
+                <select
+                  id="ra-mode"
+                  value={narrativeMode}
+                  onChange={(e) => setNarrativeMode(e.target.value as NarrativeMode)}
+                  className="wt-select w-full"
+                >
+                  <option value="SINGLE_MODULE_ANALYSIS">Single Module Analysis</option>
+                  <option value="MULTI_MODULE_ANALYSIS">Multi-Module Analysis</option>
+                  <option value="FULL_COMPANY_INTELLIGENCE">Full Company Intelligence</option>
+                </select>
+              </div>
+
+              <fieldset disabled={narrativeMode === 'FULL_COMPANY_INTELLIGENCE'} className="space-y-1">
+                <legend className="text-[11px] font-medium text-[var(--wt-muted)] mb-1">
+                  Sumber analisis (Full Company memilih yang memiliki data)
+                </legend>
+                <div className="grid grid-cols-1 gap-1">
+                  {NARRATIVE_MODULES.map((module) => (
+                    <label key={module} className="flex items-center gap-2 text-[10.5px] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={selectedModules.includes(module)}
+                        onChange={(e) => {
+                          if (narrativeMode === 'SINGLE_MODULE_ANALYSIS' && e.target.checked) {
+                            setSelectedModules([module]);
+                          } else if (e.target.checked) {
+                            setSelectedModules((previous) => [...new Set([...previous, module])]);
+                          } else {
+                            setSelectedModules((previous) => previous.filter((item) => item !== module));
+                          }
+                        }}
+                        className="accent-[#2563EB]"
+                      />
+                      <span>{MODULE_LABELS[module]}</span>
+                    </label>
+                  ))}
+                </div>
+                {narrativeMode === 'SINGLE_MODULE_ANALYSIS' && selectedModules.length !== 1 && (
+                  <p className="text-[10px] text-[#B45309]">Pilih tepat satu modul.</p>
+                )}
+                {narrativeMode === 'MULTI_MODULE_ANALYSIS' && selectedModules.length < 2 && (
+                  <p className="text-[10px] text-[#B45309]">Pilih minimal dua modul untuk menghubungkan temuan.</p>
+                )}
+              </fieldset>
 
               <div>
                 <label htmlFor="ra-tpl" className="block text-[11px] font-medium text-[var(--wt-muted)] mb-1">
@@ -251,9 +343,9 @@ export function ResearchAssistantPage() {
                 />
               </div>
 
-              <button type="submit" disabled={running} className="wt-btn-primary w-full !h-9">
+              <button type="submit" disabled={running || !selectionValid} className="wt-btn-primary w-full !h-9">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>{running ? 'Mengorkestrasi 7 Agen...' : 'Jalankan Orkestrasi Riset 15-Bagian'}</span>
+                <span>{running ? 'Memproses bukti dan relasi...' : 'Bangun Cerita Investasi'}</span>
               </button>
             </form>
           </Panel>
@@ -316,30 +408,37 @@ export function ResearchAssistantPage() {
           <SectionHeader
             title={
               activeExec
-                ? `Laporan Riset 15-Bagian — ${activeExec.symbol}`
-                : 'Laporan Riset Institusional 15-Bagian'
+                ? `Cerita Investasi Terintegrasi — ${activeExec.symbol}`
+                : 'Cerita Investasi Terintegrasi'
             }
             meta={
               activeExec
                 ? [
+                    narrative ? `Mode: ${narrative.metadata.mode}` : '',
+                    narrative ? `Versi: ${narrative.metadata.narrativeVersion}` : '',
                     `Provider: ${activeExec.provider}`,
                     `Model: ${activeExec.modelId}`,
                     `Durasi: ${activeExec.auditMetaJson?.durationMs ?? 0} ms`,
-                  ]
-                : ['Jalankan orkestrasi untuk melihat laporan']
+                  ].filter(Boolean)
+                : ['Pilih emiten dan mode sumber analisis']
             }
             actions={
               activeExec && (
-                <StatusTextBadge
-                  label={activeExec.status}
-                  tone={
-                    activeExec.status === 'BLOCKED_INJECTION'
-                      ? 'warning'
-                      : activeExec.status === 'COMPLETED'
+                <div className="flex items-center gap-2">
+                  <StatusTextBadge
+                    label={activeExec.status}
+                    tone={
+                      activeExec.status === 'COMPLETED'
                         ? 'positive'
-                        : 'info'
-                  }
-                />
+                        : activeExec.status === 'BLOCKED_INJECTION' || activeExec.status === 'PARTIAL'
+                          ? 'warning'
+                          : 'info'
+                    }
+                  />
+                  <button type="button" onClick={() => void handleExportNarrative()} className="wt-btn-secondary !h-7 px-2">
+                    Ekspor
+                  </button>
+                </div>
               )
             }
           />
@@ -392,29 +491,133 @@ export function ResearchAssistantPage() {
                 </div>
               )}
 
-              {/* 15 Sections */}
-              <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
-                {(activeExec.sectionsJson ?? []).map((sec) => (
-                  <div key={sec.code} className="p-3 rounded border border-[var(--wt-border)] bg-[var(--wt-surface)] space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-semibold text-[var(--wt-text)]">{sec.title}</h3>
-                      <StatusTextBadge
-                        label={sec.category}
-                        tone={
-                          sec.category === 'VERIFIED_FACT'
-                            ? 'positive'
-                            : sec.category === 'LIMITATION'
-                              ? 'warning'
-                              : sec.category === 'MODEL_OUTPUT'
-                                ? 'info'
-                                : 'neutral'
-                        }
-                      />
+              {narrative ? (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                    <div className="p-2 rounded border border-[var(--wt-border)]">
+                      <div className="text-[10px] text-[var(--wt-muted)]">Kualitas</div>
+                      <div className="font-mono">{`V:${narrative.metadata.dataQualitySummary.verified} P:${narrative.metadata.dataQualitySummary.partial} Proxy:${narrative.metadata.dataQualitySummary.proxy} Stale:${narrative.metadata.dataQualitySummary.stale}`}</div>
                     </div>
-                    <p className="text-[var(--wt-muted)] leading-relaxed">{sec.content}</p>
+                    <div className="p-2 rounded border border-[var(--wt-border)]">
+                      <div className="text-[10px] text-[var(--wt-muted)]">Sumber tidak tersedia</div>
+                      <div>{narrative.missingModules.length}</div>
+                    </div>
+                    <div className="p-2 rounded border border-[var(--wt-border)]">
+                      <div className="text-[10px] text-[var(--wt-muted)]">Relasi lintas-modul</div>
+                      <div>{narrative.relationships.length}</div>
+                    </div>
+                    <div className="p-2 rounded border border-[var(--wt-border)]">
+                      <div className="text-[10px] text-[var(--wt-muted)]">Kontradiksi sinyal</div>
+                      <div>{narrative.contradictions.length}</div>
+                    </div>
                   </div>
-                ))}
-              </div>
+
+                  <div className="p-3 rounded border border-[var(--wt-border)] bg-[var(--wt-elevated)] space-y-2">
+                    <h3 className="font-semibold">Ringkasan investasi · WHAT → WHY → SO WHAT</h3>
+                    <p className="whitespace-pre-line text-[var(--wt-muted)] leading-relaxed">{narrative.executiveNarrative}</p>
+                    <p className="text-[var(--wt-muted)] leading-relaxed">{narrative.detailedNarrative}</p>
+                  </div>
+
+                  <div className="p-3 rounded border border-[var(--wt-border)] space-y-2">
+                    <h3 className="font-semibold">Cakupan modul dan kualitas sumber</h3>
+                    <div className="flex flex-wrap gap-1.5">
+                      {narrative.metadata.moduleCoverage.map((coverage) => (
+                        <StatusTextBadge
+                          key={coverage.module}
+                          label={`${MODULE_LABELS[coverage.module]} · ${coverage.status}`}
+                          tone={coverage.status === 'AVAILABLE' ? 'positive' : 'warning'}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
+                    {narrative.sections.map((section) => (
+                      <div key={section.id} className="p-3 rounded border border-[var(--wt-border)] bg-[var(--wt-surface)] space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="font-semibold">{section.title}</h3>
+                          <StatusTextBadge label={section.confidence} tone={section.confidence === 'MEDIUM' ? 'info' : 'warning'} />
+                        </div>
+                        {section.keyFindings.map((finding) => (
+                          <div key={finding.id} className="text-[var(--wt-muted)] leading-relaxed">
+                            <StatusTextBadge label={`${finding.type} · ${finding.quality}`} tone={finding.quality === 'VERIFIED' ? 'positive' : 'warning'} />
+                            <span className="ml-1">{finding.claim}</span>
+                            <div className="font-mono text-[10px] mt-0.5">Bukti: {finding.evidenceRefs.join(', ')}</div>
+                          </div>
+                        ))}
+                        {section.limitations.length > 0 && (
+                          <p className="text-[10px] text-[#B45309]">Keterbatasan: {section.limitations.join('; ')}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+                    <div className="p-3 rounded border border-[var(--wt-border)] space-y-2">
+                      <h3 className="font-semibold">Hubungan antar-modul</h3>
+                      {narrative.relationships.length ? narrative.relationships.map((relation) => (
+                        <div key={relation.id} className="border-t border-[var(--wt-border)] pt-2">
+                          <div>{relation.interpretation}</div>
+                          <div className="text-[var(--wt-muted)]">{relation.implication}</div>
+                          <div className="font-mono text-[10px]">Metode: {relation.method} · Bukti: {relation.evidenceRefs.join(', ')}</div>
+                        </div>
+                      )) : <p className="text-[var(--wt-muted)]">Belum ada relasi yang lolos pemeriksaan periode, unit, dan kualitas.</p>}
+                    </div>
+                    <div className="p-3 rounded border border-[var(--wt-border)] space-y-2">
+                      <h3 className="font-semibold">Kontradiksi dan perbedaan sinyal</h3>
+                      {narrative.contradictions.length ? narrative.contradictions.map((item) => (
+                        <div key={item.id} className="border-t border-[var(--wt-border)] pt-2">
+                          <div>{item.interpretation}</div>
+                          <div className="text-[var(--wt-muted)]">{item.implication}</div>
+                          <div className="font-mono text-[10px]">Bukti: {item.evidenceRefs.join(', ')}</div>
+                        </div>
+                      )) : <p className="text-[var(--wt-muted)]">Tidak ada kontradiksi terukur dalam cakupan yang dipilih.</p>}
+                    </div>
+                  </div>
+
+                  <details className="p-3 rounded border border-[var(--wt-border)]">
+                    <summary className="cursor-pointer font-semibold">Drilldown bukti sumber ({narrative.evidence.length})</summary>
+                    <div className="space-y-2 mt-2">
+                      {narrative.evidence.map((item) => (
+                        <div key={item.id} className="border-t border-[var(--wt-border)] pt-2">
+                          <div className="font-mono">{item.id} · {item.sourceModule ?? 'UNKNOWN'} · {item.metric}</div>
+                          <div>{item.text ?? `${item.value ?? 'Tidak tersedia'} ${item.unit ?? ''}`}</div>
+                          <div className="text-[var(--wt-muted)]">
+                            Periode: {item.period?.start ?? '—'} sampai {item.period?.end ?? '—'} · Kualitas: {item.quality} · Sumber: {item.source.recordId ?? item.source.analysisId ?? '—'} · Waktu sumber: {item.source.timestamp ?? 'Tidak tersedia'}
+                          </div>
+                          <div className="text-[10px] text-[#B45309]">{item.limitations.join('; ')}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+
+                  <div className="p-3 rounded border border-[var(--wt-border)] text-[11px]">
+                    <div className="font-semibold">Versi dan perbandingan</div>
+                    <div>Versi narasi: {narrative.metadata.narrativeVersion} · Dibuat: {narrative.metadata.generatedAt}</div>
+                    {previousSameIssuer?.calculationsJson?.narrativeIntelligence ? (
+                      <div className="text-[var(--wt-muted)]">
+                        Eksekusi sebelumnya {previousSameIssuer.id}: versi {previousSameIssuer.calculationsJson.narrativeIntelligence.metadata.narrativeVersion};
+                        {' '}cakupan {previousSameIssuer.calculationsJson.narrativeIntelligence.metadata.selectedModules.join(', ') || 'tidak tersedia'}.
+                      </div>
+                    ) : <div className="text-[var(--wt-muted)]">Belum ada versi sebelumnya untuk dibandingkan.</div>}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
+                  {(activeExec.sectionsJson ?? []).map((sec) => (
+                    <div key={sec.code} className="p-3 rounded border border-[var(--wt-border)] bg-[var(--wt-surface)] space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-semibold text-[var(--wt-text)]">{sec.title}</h3>
+                        <StatusTextBadge
+                          label={sec.category}
+                          tone={sec.category === 'VERIFIED_FACT' ? 'positive' : sec.category === 'LIMITATION' ? 'warning' : 'neutral'}
+                        />
+                      </div>
+                      <p className="text-[var(--wt-muted)] leading-relaxed">{sec.content}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {/* AI Audit Trail */}
               <div className="pt-3 border-t border-[var(--wt-border)] text-[11px] space-y-1">
