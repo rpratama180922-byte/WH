@@ -62,6 +62,73 @@ class NarrativeIntelligenceTests(unittest.TestCase):
         self.assertEqual(relationship["metrics"]["ocfToRevenue"], 0.12)
         self.assertEqual(set(relationship["evidenceRefs"]), {f["id"] for f in result["evidence"]})
 
+    def test_longitudinal_cash_flow_relationship_is_one_readable_story_insight(self):
+        observations = []
+        for year, revenue, cash_flow in [
+            (2021, 80, 8),
+            (2022, 90, 9),
+            (2023, 100, 11),
+            (2024, 110, 12),
+        ]:
+            observations.extend(
+                [
+                    finding("FINANCIAL_STATEMENTS", "revenue", revenue, f"{year}-01-01", f"{year}-12-31"),
+                    finding("EARNINGS_QUALITY", "operating_cash_flow", cash_flow, f"{year}-01-01", f"{year}-12-31"),
+                ]
+            )
+        result = analyze_narrative_intelligence(
+            self.request(
+                "MULTI_MODULE_ANALYSIS",
+                ["FINANCIAL_STATEMENTS", "EARNINGS_QUALITY"],
+                observations,
+            )
+        )
+
+        relations = [item for item in result["relationships"] if item["kind"] == "REVENUE_CASH_FLOW"]
+        self.assertEqual(len(relations), 1)
+        self.assertEqual(len(relations[0]["metrics"]["observations"]), 4)
+        self.assertEqual(len(relations[0]["evidenceRefs"]), 8)
+        self.assertIn("4 periode", relations[0]["interpretation"])
+        financial_chapter = next(
+            chapter for chapter in result["story"]["chapters"]
+            if chapter["module"] == "FINANCIAL_STATEMENTS"
+        )
+        self.assertEqual(len(financial_chapter["what"]), 1)
+        self.assertEqual(len(financial_chapter["what"][0]["evidenceRefs"]), 4)
+        self.assertIn("Rp 80 miliar pada FY2021", financial_chapter["what"][0]["text"])
+        self.assertIn("Rp 110 miliar pada FY2024", financial_chapter["what"][0]["text"])
+        self.assertEqual(financial_chapter["assumptions"], [])
+
+    def test_deterministic_story_uses_what_why_so_what_and_readable_values(self):
+        result = analyze_narrative_intelligence(
+            self.request(
+                "SINGLE_MODULE_ANALYSIS",
+                ["FINANCIAL_STATEMENTS"],
+                [finding("FINANCIAL_STATEMENTS", "revenue", 1234.5, unit="IDR bn")],
+            )
+        )
+
+        story = result["story"]
+        self.assertEqual(story["framework"], "WHAT_WHY_SO_WHAT")
+        overview = story["executiveOverview"]
+        self.assertIn("Pendapatan: Rp 1.234,5 miliar (FY2024).", overview["what"][0]["text"])
+        self.assertTrue(overview["what"][0]["evidenceRefs"])
+        self.assertTrue(overview["why"][0]["text"])
+        self.assertTrue(overview["soWhat"][0]["text"])
+        self.assertTrue(validate_narrative_output(result))
+
+        invalid_story = {
+            **result,
+            "story": {
+                **story,
+                "executiveOverview": {
+                    **overview,
+                    "what": [{**overview["what"][0], "evidenceRefs": ["missing-evidence"]}],
+                },
+            },
+        }
+        self.assertFalse(validate_narrative_output(invalid_story))
+
     def test_full_company_with_unavailable_modules_is_partial(self):
         result = analyze_narrative_intelligence(
             self.request(

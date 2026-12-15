@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import math
 from datetime import datetime, timezone
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 SCHEMA_VERSION = "narrative-intelligence.v1"
 QUALITY_STATUSES = {"VERIFIED", "PARTIAL", "PROXY", "STALE", "UNAVAILABLE", "INVALID"}
@@ -137,6 +137,8 @@ def _normalize_finding(raw: Any, index: int) -> Dict[str, Any]:
             "timestamp": timestamp,
             "method": method,
             "quality": quality,
+            "label": _string(source.get("label"))
+            or f"{_MODULE_TITLES.get(module, 'Sumber analisis')} · {_period_label({'period': period})}",
         },
         "calculation": calculation,
         "quality": quality,
@@ -186,6 +188,59 @@ def _make_relationship(
     }
 
 
+def _make_series_relationship(
+    kind: str,
+    pairs: List[Tuple[Dict[str, Any], Dict[str, Any]]],
+    method: str,
+    label: str,
+    implication: str,
+    ratio_key: str,
+    ratio_label: str,
+) -> Dict[str, Any]:
+    latest_left, latest_right = pairs[-1]
+    observations = []
+    evidence_refs: List[str] = []
+    ratios = []
+    for left, right in pairs:
+        ratio = right["value"] / left["value"] if left["value"] else None
+        if ratio is not None:
+            ratios.append(ratio)
+        observations.append(
+            {
+                "period": left["period"]["end"],
+                "primary": left["value"],
+                "supporting": right["value"],
+                ratio_key: ratio,
+            }
+        )
+        evidence_refs.extend([left["id"], right["id"]])
+    return {
+        "id": _stable_id("relation", kind, *sorted(evidence_refs)),
+        "kind": kind,
+        "primaryFindingId": latest_left["id"],
+        "supportingFindingIds": [right["id"] for _, right in pairs],
+        "sourceModules": sorted({left["sourceModule"] for left, _ in pairs} | {right["sourceModule"] for _, right in pairs}),
+        "metrics": {
+            "observations": observations,
+            "latestPeriod": latest_left["period"]["end"],
+            ratio_key: ratios[-1] if ratios else None,
+        },
+        "method": method,
+        "evidenceRefs": list(dict.fromkeys(evidence_refs)),
+        "interpretation": (
+            f"{label} dibandingkan pada {len(pairs)} periode yang sebanding; "
+            f"rasio {ratio_label} terakhir {ratios[-1]:.2f}." if ratios else
+            f"{label} dibandingkan pada {len(pairs)} periode yang sebanding."
+        ),
+        "implication": implication,
+        "confidence": "MEDIUM",
+        "limitations": [
+            "Perbandingan deskriptif; tidak menunjukkan hubungan sebab-akibat.",
+            "Hanya periode dengan unit, mata uang, dan periode yang sebanding yang disertakan.",
+        ],
+    }
+
+
 def _find_relations(findings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     usable = [finding for finding in findings if finding.get("value") is not None]
     relations: List[Dict[str, Any]] = []
@@ -193,49 +248,49 @@ def _find_relations(findings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     for finding in usable:
         by_metric.setdefault(str(finding.get("metric", "")).lower(), []).append(finding)
 
-    for revenue in by_metric.get("revenue", []):
-        for cash_flow in by_metric.get("operating_cash_flow", []):
-            if not _same_observation(revenue, cash_flow):
-                continue
-            currency = revenue.get("currency")
-            if not currency or revenue["value"] == 0:
-                continue
-            conversion = cash_flow["value"] / revenue["value"]
-            relations.append(
-                _make_relationship(
-                    "REVENUE_CASH_FLOW",
-                    revenue,
-                    cash_flow,
-                    "Same-period OCF divided by revenue; currency and units must match.",
-                    "Revenue and operating cash flow are observed for the same period.",
-                    "Compare cash generation with reported sales; this association alone does not establish cause.",
-                    {"revenue": revenue["value"], "operatingCashFlow": cash_flow["value"], "ocfToRevenue": conversion},
-                    ["Derived ratio uses the supplied values and is not a forecast."],
-                )
-            )
+    def matching_pairs(
+        primary_metric: str, supporting_metric: str
+    ) -> List[Tuple[Dict[str, Any], Dict[str, Any]]]:
+        supporting_by_period = {
+            item["period"]["end"]: item
+            for item in by_metric.get(supporting_metric, [])
+            if item.get("currency") and item.get("period")
+        }
+        pairs = []
+        for primary in by_metric.get(primary_metric, []):
+            supporting = supporting_by_period.get(primary.get("period", {}).get("end"))
+            if supporting and _same_observation(primary, supporting) and primary.get("currency"):
+                if primary.get("value") != 0:
+                    pairs.append((primary, supporting))
+        return sorted(pairs, key=lambda pair: pair[0]["period"]["end"])
 
-    for net_income in by_metric.get("net_income", []):
-        for cash_flow in by_metric.get("operating_cash_flow", []):
-            if not _same_observation(net_income, cash_flow):
-                continue
-            if not net_income.get("currency") or net_income["value"] == 0:
-                continue
-            relations.append(
-                _make_relationship(
-                    "EARNINGS_CASH_CONVERSION",
-                    net_income,
-                    cash_flow,
-                    "Same-period operating cash flow divided by net income; matching unit/currency required.",
-                    "Cash conversion is compared with reported net income.",
-                    "Assess earnings quality alongside accrual and non-recurring item evidence.",
-                    {
-                        "netIncome": net_income["value"],
-                        "operatingCashFlow": cash_flow["value"],
-                        "ocfToNetIncome": cash_flow["value"] / net_income["value"],
-                    },
-                    ["A single-period comparison does not establish persistence or causation."],
-                )
+    revenue_cash_pairs = matching_pairs("revenue", "operating_cash_flow")
+    if revenue_cash_pairs:
+        relations.append(
+            _make_series_relationship(
+                "REVENUE_CASH_FLOW",
+                revenue_cash_pairs,
+                "Operating cash flow divided by revenue for each matched period; source currency and units must match.",
+                "Pendapatan dan arus kas operasi",
+                "Gunakan konversi kas sebagai konteks kualitas pendapatan; rasio historis bukan proyeksi.",
+                "ocfToRevenue",
+                "arus kas operasi terhadap pendapatan",
             )
+        )
+
+    earnings_cash_pairs = matching_pairs("net_income", "operating_cash_flow")
+    if earnings_cash_pairs:
+        relations.append(
+            _make_series_relationship(
+                "EARNINGS_CASH_CONVERSION",
+                earnings_cash_pairs,
+                "Operating cash flow divided by net income for each matched period; source currency and units must match.",
+                "Laba bersih dan arus kas operasi",
+                "Evaluasi bersama akrual, item non-berulang, dan tren beberapa periode; rasio saja tidak mengukur keberlanjutan laba.",
+                "ocfToNetIncome",
+                "arus kas operasi terhadap laba bersih",
+            )
+        )
 
     for price in by_metric.get("current_price", []):
         for fair_value in by_metric.get("intrinsic_value_per_share", []):
@@ -330,6 +385,222 @@ def _validate_request(payload: Any) -> Tuple[Dict[str, Any], List[str]]:
     }, invalids
 
 
+_MODULE_TITLES = {
+    "EQUITY_RESEARCH": "Profil & bisnis",
+    "FINANCIAL_STATEMENTS": "Kinerja keuangan",
+    "EARNINGS_QUALITY": "Kualitas laba",
+    "VALUATION": "Perspektif valuasi",
+    "QUANTITATIVE_RESEARCH": "Sinyal kuantitatif",
+    "SMART_MONEY": "Aktivitas pelaku pasar",
+    "MARKET_OPPORTUNITY": "Peluang pasar",
+    "PORTFOLIO_RISK": "Risiko portofolio",
+    "MACRO_INTELLIGENCE": "Konteks makro",
+}
+
+_METRIC_TITLES = {
+    "revenue": "Pendapatan",
+    "net_income": "Laba bersih",
+    "operating_cash_flow": "Arus kas operasi",
+    "current_price": "Harga pasar",
+    "intrinsic_value_per_share": "Nilai intrinsik per saham",
+    "margin_of_safety_pct": "Margin of safety",
+    "roe_pct": "ROE",
+    "issuer_portfolio_weight_pct": "Bobot emiten dalam portofolio",
+    "beneish_m_score_verdict": "Beneish M-Score",
+    "sloan_accrual_verdict": "Sloan Accrual",
+    "issuer_profile": "Profil emiten",
+    "business_model": "Model bisnis",
+}
+
+
+def _format_number(value: float) -> str:
+    rendered = f"{value:,.2f}".rstrip("0").rstrip(".")
+    return rendered.replace(",", "\0").replace(".", ",").replace("\0", ".")
+
+
+def _period_label(finding: Dict[str, Any]) -> str:
+    period = finding.get("period") or {}
+    start = period.get("start", "")
+    end = period.get("end", "")
+    if start[:4] == end[:4] and start[:4]:
+        return f"FY{end[:4]}"
+    if start and end:
+        return f"periode {start}–{end}"
+    return "periode tidak tercatat"
+
+
+def _finding_sentence(finding: Dict[str, Any]) -> str:
+    metric = finding.get("metric") or "Indikator"
+    title = _METRIC_TITLES.get(metric, metric.replace("_", " ").capitalize())
+    if finding.get("text"):
+        return f"{title}: {finding['text']}"
+    value = finding.get("value")
+    if value is None:
+        return f"{title}: data belum tersedia."
+    number = _format_number(float(value))
+    unit = finding.get("unit") or ""
+    if unit == "reported_IDR_amount":
+        rendered_value = f"Rp {number} (satuan sumber; skala pelaporan tidak tersedia)"
+    elif unit == "IDR bn":
+        rendered_value = f"Rp {number} miliar"
+    elif unit in {"percent", "%"}:
+        rendered_value = f"{number}%"
+    elif unit == "IDR/share":
+        rendered_value = f"Rp {number} per saham"
+    elif unit == "text":
+        rendered_value = number
+    else:
+        rendered_value = f"{number} {unit}".strip()
+    return f"{title}: {rendered_value} ({_period_label(finding)})."
+
+
+def _finding_series_sentence(findings: List[Dict[str, Any]]) -> str:
+    ordered = sorted(findings, key=lambda item: (item.get("period") or {}).get("end", ""))
+    first, latest = ordered[0], ordered[-1]
+    distinct_periods = {
+        (item.get("period") or {}).get("end")
+        for item in ordered
+    }
+    if len(distinct_periods) < 2:
+        return _finding_sentence(latest)
+    title = _METRIC_TITLES.get(
+        latest.get("metric") or "",
+        (latest.get("metric") or "Indikator").replace("_", " ").capitalize(),
+    )
+    first_sentence = _finding_sentence(first).removesuffix(".")
+    latest_sentence = _finding_sentence(latest).removesuffix(".")
+    first_value = first_sentence.split(": ", 1)[-1].rsplit(" (", 1)[0]
+    latest_value = latest_sentence.split(": ", 1)[-1].rsplit(" (", 1)[0]
+    first_period = _period_label(first)
+    latest_period = _period_label(latest)
+    return (
+        f"{title} tercatat {first_value} pada {first_period} dan "
+        f"{latest_value} pada {latest_period}; data mencakup "
+        f"{len(distinct_periods)} periode laporan."
+    )
+
+
+def _story_claim(text: str, refs: List[str], quality: str = "PARTIAL") -> Dict[str, Any]:
+    return {"text": text, "evidenceRefs": list(dict.fromkeys(refs)), "quality": quality}
+
+
+def _build_story(
+    issuer: Dict[str, str],
+    findings: List[Dict[str, Any]],
+    relations: List[Dict[str, Any]],
+    missing_modules: List[str],
+) -> Dict[str, Any]:
+    by_module: Dict[str, List[Dict[str, Any]]] = {}
+    for finding in findings:
+        module = finding.get("sourceModule")
+        if module:
+            by_module.setdefault(module, []).append(finding)
+
+    chapters = []
+    overview_facts: List[Dict[str, Any]] = []
+    for module, module_findings in by_module.items():
+        module_findings = sorted(
+            module_findings,
+            key=lambda item: (
+                (item.get("period") or {}).get("end", ""),
+                item.get("metric") or "",
+            ),
+        )
+        findings_by_metric: Dict[Tuple[str, str, str], List[Dict[str, Any]]] = {}
+        for item in module_findings:
+            if item.get("value") is not None or item.get("text"):
+                group_key = (
+                    item.get("metric") or "unknown",
+                    item.get("unit") or "",
+                    item.get("currency") or "",
+                )
+                findings_by_metric.setdefault(group_key, []).append(item)
+        fact_claims = []
+        for metric_findings in sorted(
+            findings_by_metric.values(),
+            key=lambda items: max((item.get("period") or {}).get("end", "") for item in items),
+            reverse=True,
+        )[:3]:
+            ordered_findings = sorted(
+                metric_findings,
+                key=lambda item: (item.get("period") or {}).get("end", ""),
+            )
+            fact_claims.append(
+                _story_claim(
+                    _finding_series_sentence(ordered_findings),
+                    [item["id"] for item in ordered_findings],
+                    "VERIFIED" if all(item["quality"] == "VERIFIED" for item in ordered_findings) else "PARTIAL",
+                )
+            )
+        if len(overview_facts) < 3:
+            overview_facts.extend(fact_claims[: 3 - len(overview_facts)])
+        related = [
+            relation for relation in relations if module in relation.get("sourceModules", [])
+        ]
+        related_refs = [ref for relation in related for ref in relation.get("evidenceRefs", [])]
+        chapter_why = [
+            _story_claim(relation["interpretation"], relation["evidenceRefs"], "PARTIAL")
+            for relation in related
+        ]
+        chapter_implications = [
+            _story_claim(relation["implication"], relation["evidenceRefs"], "PARTIAL")
+            for relation in related
+        ]
+        chapters.append(
+            {
+                "module": module,
+                "title": _MODULE_TITLES.get(module, module.replace("_", " ").title()),
+                "what": fact_claims,
+                "why": chapter_why or [_story_claim("Belum ada relasi terukur yang dapat menjelaskan temuan ini.", [], "PARTIAL")],
+                "soWhat": chapter_implications or [_story_claim("Gunakan temuan ini dalam cakupan modulnya saja; data saat ini belum mendukung implikasi lintas-modul.", [], "PARTIAL")],
+                "assumptions": [],
+                "evidenceRefs": list(dict.fromkeys([ref for claim in fact_claims for ref in claim["evidenceRefs"]] + related_refs)),
+                "limitations": list(dict.fromkeys(limitation for item in module_findings for limitation in item["limitations"])),
+            }
+        )
+
+    why_claims = [
+        _story_claim(relation["interpretation"], relation["evidenceRefs"], "PARTIAL")
+        for relation in relations[:3]
+    ]
+    so_what_claims = [
+        _story_claim(relation["implication"], relation["evidenceRefs"], "PARTIAL")
+        for relation in relations[:3]
+    ]
+    if missing_modules:
+        unavailable_text = (
+            "Analisis belum mencakup sumber yang tidak tersedia: "
+            + ", ".join(_MODULE_TITLES.get(module, module) for module in missing_modules)
+            + ". Kesimpulan dibatasi pada data yang ada."
+        )
+        so_what_claims.append(_story_claim(unavailable_text, [], "PARTIAL"))
+    if not overview_facts:
+        overview_facts.append(
+            _story_claim(
+                "Belum ada fakta terukur yang memenuhi syarat untuk dirangkai menjadi cerita investasi.",
+                [],
+                "UNAVAILABLE",
+            )
+        )
+    if not why_claims:
+        why_claims.append(
+            _story_claim("Belum tersedia relasi antarindikator yang lolos pemeriksaan periode, satuan, dan kualitas.", [], "UNAVAILABLE")
+        )
+    if not so_what_claims:
+        so_what_claims.append(
+            _story_claim("Tidak ada proyeksi atau rekomendasi transaksi yang disimpulkan dari bukti terbatas ini.", [], "PARTIAL")
+        )
+    return {
+        "framework": "WHAT_WHY_SO_WHAT",
+        "executiveOverview": {
+            "what": overview_facts,
+            "why": why_claims,
+            "soWhat": so_what_claims,
+        },
+        "chapters": chapters,
+    }
+
+
 def analyze_narrative_intelligence(payload: Any) -> Dict[str, Any]:
     """Validate, analyze, and build a traceable context from supplied analysis results."""
     request, invalid_ids = _validate_request(payload)
@@ -359,6 +630,7 @@ def analyze_narrative_intelligence(payload: Any) -> Dict[str, Any]:
         if finding.get("quality") not in {"UNAVAILABLE", "INVALID"}
     }
     missing_modules = [module for module in scope_modules if module not in covered]
+    story = _build_story(request["issuer"], chosen_findings, relations, missing_modules)
     degraded_quality = any(
         finding.get("quality") in {"PARTIAL", "PROXY", "STALE", "UNAVAILABLE", "INVALID"}
         for finding in chosen_findings
@@ -475,6 +747,7 @@ def analyze_narrative_intelligence(payload: Any) -> Dict[str, Any]:
         "sections": sections,
         "relationships": relations,
         "contradictions": contradictions,
+        "story": story,
         "evidence": chosen_findings,
         "missingModules": missing_modules,
         "narrativeContext": "\n".join(context_lines),
@@ -499,6 +772,29 @@ def validate_narrative_output(result: Any) -> bool:
     evidence_ids = {
         item.get("id") for item in result.get("evidence", []) if isinstance(item, dict)
     }
+    story = result.get("story")
+    overview = story.get("executiveOverview") if isinstance(story, dict) else None
+    if not isinstance(overview, dict) or not isinstance(story.get("chapters"), list):
+        return False
+
+    def claims_are_traceable(claims: Any) -> bool:
+        return isinstance(claims, list) and all(
+            isinstance(claim, dict)
+            and isinstance(claim.get("text"), str)
+            and isinstance(claim.get("evidenceRefs"), list)
+            and all(ref in evidence_ids for ref in claim["evidenceRefs"])
+            for claim in claims
+        )
+
+    if any(not claims_are_traceable(overview.get(stage)) for stage in ("what", "why", "soWhat")):
+        return False
+    for chapter in story["chapters"]:
+        if not isinstance(chapter, dict):
+            return False
+        if any(not claims_are_traceable(chapter.get(stage)) for stage in ("what", "why", "soWhat")):
+            return False
+        if not isinstance(chapter.get("assumptions"), list) or not isinstance(chapter.get("limitations"), list):
+            return False
     for section in result["sections"]:
         if not isinstance(section, dict):
             return False
