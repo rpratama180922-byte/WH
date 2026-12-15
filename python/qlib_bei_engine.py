@@ -16,10 +16,12 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import errno
 import io
 import json
 import math
 import os
+import sqlite3
 import subprocess
 import sys
 import time
@@ -33,6 +35,166 @@ warnings.filterwarnings("ignore")
 os.environ.setdefault("OMP_NUM_THREADS", "2")
 
 from qlib_issuer_selection import MAX_SELECTED_ISSUERS, select_instrument_rows
+
+
+@contextlib.contextmanager
+def _tracking_store_lock(lock_path: Path):
+    with lock_path.open("a+b") as lock_file:
+        if os.name == "nt":
+            import msvcrt
+
+            lock_file.seek(0, os.SEEK_END)
+            if lock_file.tell() == 0:
+                lock_file.write(b"\0")
+                lock_file.flush()
+            lock_file.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError as exc:
+                    if exc.errno not in (errno.EACCES, errno.EDEADLK):
+                        raise
+                    time.sleep(0.1)
+            try:
+                yield
+            finally:
+                lock_file.seek(0)
+                msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+
+
+def _sqlite_tracking_uri(db_path: Path) -> str:
+    return f"sqlite:///{db_path.resolve().as_posix()}"
+
+
+def _migration_was_completed(db_path: Path, legacy_store: Path) -> bool:
+    connection = sqlite3.connect(str(db_path), timeout=30)
+    try:
+        row = connection.execute(
+            "SELECT source_path FROM wealthrio_migrations WHERE migration_key = ?",
+            ("file_store",),
+        ).fetchone()
+    except sqlite3.Error:
+        return False
+    finally:
+        connection.close()
+    return row is not None and row[0] == str(legacy_store.resolve())
+
+
+def _mark_migration_completed(db_path: Path, legacy_store: Path) -> None:
+    connection = sqlite3.connect(str(db_path), timeout=30)
+    try:
+        tables = {
+            row[0]
+            for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+        }
+        if not {"experiments", "runs"}.issubset(tables):
+            raise RuntimeError("MLflow migration did not create the expected SQLite tracking tables.")
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS wealthrio_migrations (
+                migration_key TEXT PRIMARY KEY,
+                source_path TEXT NOT NULL,
+                completed_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
+            INSERT OR REPLACE INTO wealthrio_migrations (migration_key, source_path, completed_at)
+            VALUES (?, ?, ?)
+            """,
+            ("file_store", str(legacy_store.resolve()), datetime.now(timezone.utc).isoformat()),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def _ensure_mlflow_tracking_uri() -> str:
+    configured_data_dir = os.environ.get("WEALTHRIO_DATA_DIR", "").strip()
+    data_dir = Path(configured_data_dir).expanduser() if configured_data_dir else Path.cwd() / ".data"
+    data_dir = data_dir.resolve()
+    db_path = data_dir / "mlflow.db"
+    # Qlib's default MLflow URI is the current working directory's mlruns folder.
+    legacy_store = (Path.cwd() / "mlruns").resolve()
+    data_dir.mkdir(parents=True, exist_ok=True)
+
+    with _tracking_store_lock(data_dir / ".mlflow-migration.lock"):
+        if db_path.exists():
+            if legacy_store.exists() and not _migration_was_completed(db_path, legacy_store):
+                raise RuntimeError(
+                    "Both legacy MLflow file-store data and an SQLite tracking database exist. "
+                    "No data was changed; resolve the two stores before retrying."
+                )
+            return _sqlite_tracking_uri(db_path)
+
+        if not legacy_store.exists():
+            return _sqlite_tracking_uri(db_path)
+        if not legacy_store.is_dir():
+            raise RuntimeError("The legacy MLflow tracking path exists but is not a directory.")
+
+        staging_path = data_dir / f".mlflow-migration-{uuid.uuid4().hex}.db"
+        try:
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "mlflow",
+                    "migrate-filestore",
+                    "--source",
+                    str(legacy_store),
+                    "--target",
+                    _sqlite_tracking_uri(staging_path),
+                    "--no-progress",
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=180,
+            )
+            _mark_migration_completed(staging_path, legacy_store)
+            if db_path.exists():
+                raise RuntimeError("The SQLite tracking database appeared during migration; no data was overwritten.")
+            os.replace(staging_path, db_path)
+        except subprocess.CalledProcessError as exc:
+            detail = (exc.stderr or exc.stdout or "").strip().splitlines()
+            suffix = f" {detail[-1][:300]}" if detail else ""
+            raise RuntimeError(
+                f"MLflow file-store migration failed with exit code {exc.returncode}; "
+                f"the original tracking data was left unchanged.{suffix}"
+            ) from exc
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError(
+                "MLflow file-store migration timed out; the original tracking data was left unchanged."
+            ) from exc
+        finally:
+            for suffix in ("", "-journal", "-wal", "-shm"):
+                Path(f"{staging_path}{suffix}").unlink(missing_ok=True)
+
+        return _sqlite_tracking_uri(db_path)
+
+
+def _init_qlib(qlib: Any, provider_uri: str, region: Any, **kwargs: Any) -> None:
+    tracking_uri = _ensure_mlflow_tracking_uri()
+    qlib.init(
+        provider_uri=provider_uri,
+        region=region,
+        exp_manager={
+            "class": "MLflowExpManager",
+            "module_path": "qlib.workflow.expm",
+            "kwargs": {"uri": tracking_uri, "default_exp_name": "Experiment"},
+        },
+        **kwargs,
+    )
 
 
 def _find_dump_bin_script() -> Optional[str]:
@@ -416,7 +578,7 @@ def action_dump_bin(payload: Dict[str, Any]) -> Dict[str, Any]:
             from qlib.constant import REG_CN
             from qlib.data import D
 
-            qlib.init(provider_uri=str(qlib_bin_dir), region=REG_CN)
+            _init_qlib(qlib, provider_uri=str(qlib_bin_dir), region=REG_CN)
             cal = D.calendar(freq="day")
             sample_sym = "BBCA" if "BBCA" in all_lines else (converted_symbols[0] if converted_symbols else None)
             if sample_sym and len(cal) > 0:
@@ -696,7 +858,7 @@ def action_run_workflow(payload: Dict[str, Any]) -> Dict[str, Any]:
                         df = df.replace([np.inf, -np.inf], np.nan)
                 return df
 
-        qlib.init(provider_uri=str(qlib_bin_dir), region=REG_CN, kernels=2)
+        _init_qlib(qlib, provider_uri=str(qlib_bin_dir), region=REG_CN, kernels=2)
 
         # Determine usable calendar dates for the chosen universe
         inst_file = qlib_bin_dir / "instruments" / "all.txt"

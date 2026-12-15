@@ -1,3 +1,7 @@
+import importlib.util
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -5,6 +9,164 @@ from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
 
 import qlib_bei_engine as engine
+
+
+def _has_qlib_tracking_runtime():
+    try:
+        return all(importlib.util.find_spec(name) is not None for name in ("qlib", "lightgbm", "mlflow"))
+    except (ImportError, ValueError):
+        return False
+
+
+@unittest.skipUnless(_has_qlib_tracking_runtime(), "Qlib tracking runtime is not installed")
+class QlibMlflowTrackingTests(unittest.TestCase):
+    def test_lgb_model_fit_migrates_legacy_runs_and_uses_sqlite(self):
+        script = r"""
+import json
+import os
+from pathlib import Path
+import mlflow
+
+legacy_store = Path.cwd() / 'mlruns'
+os.environ['MLFLOW_ALLOW_FILE_STORE'] = 'true'
+mlflow.set_tracking_uri('file:' + str(legacy_store.resolve()))
+legacy_experiment_id = mlflow.create_experiment('legacy-fixture')
+with mlflow.start_run(experiment_id=legacy_experiment_id) as legacy_run:
+    mlflow.log_param('fixture_param', 'preserve-me')
+    mlflow.log_metric('fixture_metric', 3.25, step=1)
+    artifact = Path.cwd() / 'fixture.txt'
+    artifact.write_text('artifact-preserved', encoding='utf-8')
+    mlflow.log_artifact(str(artifact))
+    legacy_run_id = legacy_run.info.run_id
+Path('manifest.json').write_text(
+    json.dumps({'experiment_id': legacy_experiment_id, 'run_id': legacy_run_id}),
+    encoding='utf-8',
+)
+os.environ.pop('MLFLOW_ALLOW_FILE_STORE', None)
+os.environ.pop('MLFLOW_TRACKING_URI', None)
+
+import numpy as np
+import pandas as pd
+import qlib
+import qlib_bei_engine as engine
+from qlib.constant import REG_CN
+from qlib.contrib.model.gbdt import LGBModel
+from qlib.workflow import R
+
+engine._init_qlib(qlib, provider_uri='.', region=REG_CN)
+columns = pd.MultiIndex.from_tuples([('feature', 'x1'), ('feature', 'x2'), ('label', 'label')])
+values = np.arange(40, dtype=float)
+frame = pd.DataFrame(np.column_stack((values, values % 7, values * 0.1)), columns=columns)
+
+class TinyDataset:
+    segments = {'train': None, 'valid': None}
+
+    def prepare(self, segment, **kwargs):
+        return frame.iloc[:30] if segment == 'train' else frame.iloc[30:]
+
+model = LGBModel(num_boost_round=2, early_stopping_rounds=1, verbosity=-1)
+model.fit(TinyDataset(), num_boost_round=2, early_stopping_rounds=1, verbose_eval=0)
+
+from mlflow.tracking import MlflowClient
+manifest = json.loads(Path('manifest.json').read_text(encoding='utf-8'))
+client = MlflowClient(tracking_uri=R.get_uri())
+legacy_experiment = client.get_experiment(manifest['experiment_id'])
+legacy_run = client.get_run(manifest['run_id'])
+assert R.get_uri().startswith('sqlite:///')
+assert (Path(os.environ['WEALTHRIO_DATA_DIR']) / 'mlflow.db').is_file()
+assert legacy_experiment.name == 'legacy-fixture'
+assert legacy_run.data.params.get('fixture_param') == 'preserve-me'
+assert legacy_run.data.metrics.get('fixture_metric') == 3.25
+assert (legacy_store / manifest['experiment_id'] / manifest['run_id'] / 'artifacts' / 'fixture.txt').is_file()
+assert engine._ensure_mlflow_tracking_uri() == R.get_uri()
+"""
+        with tempfile.TemporaryDirectory() as work_dir:
+            env = os.environ.copy()
+            for name in (
+                "MLFLOW_TRACKING_URI",
+                "MLFLOW_TRACKING_USERNAME",
+                "MLFLOW_TRACKING_PASSWORD",
+                "MLFLOW_TRACKING_TOKEN",
+                "MLFLOW_ALLOW_FILE_STORE",
+            ):
+                env.pop(name, None)
+            env["MLFLOW_DISABLE_AGENT_HINT"] = "1"
+            env["WEALTHRIO_DATA_DIR"] = str(Path(work_dir) / "user-data")
+            python_dir = str(Path(engine.__file__).resolve().parent)
+            env["PYTHONPATH"] = os.pathsep.join(
+                item for item in (python_dir, env.get("PYTHONPATH", "")) if item
+            )
+            result = subprocess.run(
+                [sys.executable, "-c", script],
+                cwd=work_dir,
+                env=env,
+                capture_output=True,
+                check=False,
+                text=True,
+                timeout=240,
+            )
+
+        output = result.stdout + result.stderr
+        self.assertNotIn("filesystem tracking backend", output)
+        self.assertEqual(result.returncode, 0, output)
+
+
+class QlibTrackingSetupTests(unittest.TestCase):
+    def test_first_run_uses_the_user_data_directory(self):
+        with tempfile.TemporaryDirectory() as root:
+            working_dir = Path(root) / "runtime"
+            data_dir = Path(root) / "user-data"
+            working_dir.mkdir()
+            with (
+                patch.dict(engine.os.environ, {"WEALTHRIO_DATA_DIR": str(data_dir)}),
+                patch.object(engine.Path, "cwd", return_value=working_dir),
+            ):
+                tracking_uri = engine._ensure_mlflow_tracking_uri()
+
+            self.assertEqual(tracking_uri, f"sqlite:///{(data_dir / 'mlflow.db').resolve().as_posix()}")
+            self.assertTrue(data_dir.is_dir())
+            self.assertFalse((data_dir / "mlflow.db").exists())
+
+    def test_refuses_to_overwrite_an_unmigrated_store(self):
+        with tempfile.TemporaryDirectory() as root:
+            working_dir = Path(root) / "runtime"
+            data_dir = Path(root) / "user-data"
+            legacy_store = working_dir / "mlruns"
+            db_path = data_dir / "mlflow.db"
+            legacy_store.mkdir(parents=True)
+            data_dir.mkdir()
+            db_path.write_bytes(b"existing tracking database")
+
+            with (
+                patch.dict(engine.os.environ, {"WEALTHRIO_DATA_DIR": str(data_dir)}),
+                patch.object(engine.Path, "cwd", return_value=working_dir),
+                self.assertRaisesRegex(RuntimeError, "Both legacy MLflow file-store data"),
+            ):
+                engine._ensure_mlflow_tracking_uri()
+
+            self.assertEqual(db_path.read_bytes(), b"existing tracking database")
+            self.assertTrue(legacy_store.is_dir())
+
+    def test_migration_failure_keeps_the_legacy_store_and_removes_staging_db(self):
+        with tempfile.TemporaryDirectory() as root:
+            working_dir = Path(root) / "runtime"
+            data_dir = Path(root) / "user-data"
+            legacy_store = working_dir / "mlruns"
+            legacy_store.mkdir(parents=True)
+            (legacy_store / "fixture.txt").write_text("unchanged", encoding="utf-8")
+            failure = subprocess.CalledProcessError(1, ["mlflow"], stderr="migration failed")
+
+            with (
+                patch.dict(engine.os.environ, {"WEALTHRIO_DATA_DIR": str(data_dir)}),
+                patch.object(engine.Path, "cwd", return_value=working_dir),
+                patch.object(engine.subprocess, "run", side_effect=failure),
+                self.assertRaisesRegex(RuntimeError, "original tracking data was left unchanged"),
+            ):
+                engine._ensure_mlflow_tracking_uri()
+
+            self.assertEqual((legacy_store / "fixture.txt").read_text(encoding="utf-8"), "unchanged")
+            self.assertFalse((data_dir / "mlflow.db").exists())
+            self.assertEqual(list(data_dir.glob(".mlflow-migration-*.db")), [])
 
 
 class QlibRuntimeStatusTests(unittest.TestCase):
