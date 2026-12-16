@@ -493,6 +493,116 @@ export interface AlgoPaperCycleCandidate {
   strategyId: string;
 }
 
+export type AlgoIntelligenceDecision = 'PAPER_CANDIDATE' | 'WATCH' | 'NO_TRADE' | 'BLOCKED';
+export type AlgoIntelligenceAgentStatus = 'COMPLETED' | 'UNAVAILABLE' | 'NOT_RUN' | 'BLOCKED';
+
+export interface AlgoIntelligenceAgentFinding {
+  agentNumber: number;
+  agentId: string;
+  name: string;
+  status: AlgoIntelligenceAgentStatus;
+  signal: string | null;
+  evidence: string[];
+  limitation: string | null;
+  executionRef?: string | null;
+  executedAt?: string | null;
+}
+
+export interface AlgoSurveillanceAnomaly {
+  method: string;
+  statisticValue: number;
+  severity: string;
+  isAnomaly: boolean;
+  interpretation: string;
+  limitations: string;
+}
+
+export interface AlgoMarketSurveillanceEvidence {
+  status: 'COMPLETED' | 'UNAVAILABLE' | 'BLOCKED';
+  benchmarkSymbol: string;
+  source: string | null;
+  sourceRef: string | null;
+  asOfDate: string | null;
+  observations: number;
+  anomaly: AlgoSurveillanceAnomaly | null;
+  unavailableReason: string | null;
+}
+
+export interface AlgoCrossSectionalAlphaEvidence {
+  status: 'COMPLETED' | 'UNAVAILABLE' | 'BLOCKED';
+  runId: string | null;
+  createdAt: string | null;
+  latestSignalDate: string | null;
+  featureSet: string | null;
+  universeCount: number | null;
+  topk: number | null;
+  rank: number | null;
+  predScore: number | null;
+  signal: string | null;
+  testIc: number | null;
+  testRankIc: number | null;
+  sourceRef: string | null;
+  unavailableReason: string | null;
+}
+
+export interface AlgoForecastHorizonResult {
+  horizonDays: number;
+  predictedClose: number;
+  predictedReturnPct: number;
+  lowerP10: number;
+  medianP50: number;
+  upperP90: number;
+  holdoutMetrics: Record<string, number>;
+}
+
+export interface AlgoIntelligenceReview {
+  reviewId: string;
+  ticker: string;
+  strategyId: string;
+  createdAt: string;
+  dataQuality: {
+    status: 'PASS' | 'WARNING' | 'BLOCKED';
+    score: number;
+    source: string;
+    priceDate: string | null;
+    bars: number;
+    issues: string[];
+  };
+  signal: {
+    label: AlgoSignalCategory;
+    riskGate: AlgoSignalOutput['risk']['risk_gate'];
+    strategyVerdict: AlgoValidationVerdict | null;
+    experimentId: string | null;
+  };
+  physics: {
+    status: 'COMPLETED' | 'UNAVAILABLE';
+    regime: string | null;
+    signal: string | null;
+    mci: number | null;
+    mspi: number | null;
+    tier3Trades: string;
+    tier4OrderBook: string;
+    unavailableReason: string | null;
+  };
+  marketSurveillance?: AlgoMarketSurveillanceEvidence;
+  crossSectionalAlpha?: AlgoCrossSectionalAlphaEvidence;
+  forecast: {
+    status: 'COMPLETED' | 'UNAVAILABLE';
+    model: string | null;
+    horizons: AlgoForecastHorizonResult[];
+    holdoutBars: number | null;
+    walkForwardFolds: number;
+    trainedThrough: string | null;
+    unavailableReason: string | null;
+  };
+  agents: AlgoIntelligenceAgentFinding[];
+  disagreements?: string[];
+  decision: AlgoIntelligenceDecision;
+  hardRiskVeto: boolean;
+  rationale: string[];
+  executionBoundary: 'PAPER_ONLY_HUMAN_APPROVAL_REQUIRED';
+}
+
 export interface AlgoAuditLogEntry {
   id: string;
   timestamp: string;
@@ -506,7 +616,8 @@ export interface AlgoAuditLogEntry {
     | 'HUMAN_APPROVAL_GATE'
     | 'PAPER_EXECUTION'
     | 'KILL_SWITCH'
-    | 'AI_RESEARCH';
+    | 'AI_RESEARCH'
+    | 'CHIEF_INTELLIGENCE';
   action: string;
   ticker?: string | null;
   strategyId?: string | null;

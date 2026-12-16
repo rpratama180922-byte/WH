@@ -11,6 +11,9 @@ export interface PythonHealthStatus {
   executable: string;
   version: string | null;
   latencyMs: number;
+  startupLatencyMs: number | null;
+  probeMode: 'WARM_WORKER' | 'SUBPROCESS' | 'CACHED_BUSY';
+  probeDeferred: boolean;
   modulesAvailable: boolean;
   physicsReady: boolean;
   checkedModules: string[];
@@ -529,6 +532,7 @@ export async function warmPythonQuantWorker(): Promise<void> {
     console.info(
       `[pythonQuantRunner] Warm Python worker #${worker.id} siap dalam ${Math.round(performance.now() - startedAt)} ms.`
     );
+    await checkPythonQuantHealth(true);
   } catch (err) {
     removeWorkerFromPool(worker);
     worker.terminate('warmup failure');
@@ -632,6 +636,15 @@ async function checkPythonQuantHealthUncached(forceRefresh: boolean): Promise<Py
   if (!forceRefresh && cachedHealth && now - cachedHealth.checkedAt < 30_000) {
     return cachedHealth.status;
   }
+  const previousStatus = cachedHealth?.status ?? null;
+  const workerStats = getPythonWorkerStats();
+  if (previousStatus && workerStats.workers > 0 && workerStats.busy > 0) {
+    return {
+      ...previousStatus,
+      probeMode: 'CACHED_BUSY',
+      probeDeferred: true,
+    };
+  }
 
   const configuredBin = getConfiguredPythonBin();
   const checkedModules = [
@@ -663,12 +676,16 @@ async function checkPythonQuantHealthUncached(forceRefresh: boolean): Promise<Py
   }
 
   if (!version) {
+    const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
     const status: PythonHealthStatus = {
       available: false,
       configuredBin,
       executable,
       version: null,
-      latencyMs: Math.max(1, Math.round(performance.now() - startedAt)),
+      latencyMs,
+      startupLatencyMs: previousStatus?.startupLatencyMs ?? latencyMs,
+      probeMode: 'SUBPROCESS',
+      probeDeferred: false,
       modulesAvailable: false,
       physicsReady: false,
       checkedModules,
@@ -684,16 +701,21 @@ async function checkPythonQuantHealthUncached(forceRefresh: boolean): Promise<Py
   try {
     // Warm-path probe: the worker already imported the stack, so module checks are dictionary
     // look-ups instead of a full interpreter boot.
-    const missing =
-      (await probeModulesViaWorker(checkedModules)) ??
-      (await probeModulesViaSubprocess(executable, pythonDir, checkedModules));
+    const workerMissing = await probeModulesViaWorker(checkedModules);
+    const missing = workerMissing ?? (await probeModulesViaSubprocess(executable, pythonDir, checkedModules));
+    const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
+    const probeMode = workerMissing === null ? 'SUBPROCESS' : 'WARM_WORKER';
     const physicsMissing = missing.some((m) => m.startsWith('physics_surge_engine'));
     const status: PythonHealthStatus = {
       available: true,
       configuredBin,
       executable,
       version,
-      latencyMs: Math.max(1, Math.round(performance.now() - startedAt)),
+      latencyMs,
+      startupLatencyMs:
+        previousStatus?.startupLatencyMs ?? (probeMode === 'SUBPROCESS' ? latencyMs : null),
+      probeMode,
+      probeDeferred: false,
       modulesAvailable: missing.length === 0,
       physicsReady: !physicsMissing,
       checkedModules,
@@ -703,12 +725,16 @@ async function checkPythonQuantHealthUncached(forceRefresh: boolean): Promise<Py
     cachedHealth = { status, checkedAt: now };
     return status;
   } catch (err) {
+    const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
     const status: PythonHealthStatus = {
       available: true,
       configuredBin,
       executable,
       version,
-      latencyMs: Math.max(1, Math.round(performance.now() - startedAt)),
+      latencyMs,
+      startupLatencyMs: previousStatus?.startupLatencyMs ?? latencyMs,
+      probeMode: 'SUBPROCESS',
+      probeDeferred: false,
       modulesAvailable: false,
       physicsReady: false,
       checkedModules,

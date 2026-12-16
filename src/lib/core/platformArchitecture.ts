@@ -23,6 +23,8 @@ export interface UnifiedModuleSpec {
   basePath: string;
   description: string;
   primaryResponsibility: string;
+  offlineCapabilities: string[];
+  onlineOnlyActions: string[];
   legacyRoutes: string[];
   subTabs: Array<{ id: string; label: string; description: string }>;
 }
@@ -46,6 +48,8 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
     description:
       'Pusat penemuan peluang pasar BEI: pulse IHSG, heatmap sektor, emiten Tbk, screener multi-faktor, dividen, watchlist, dan peringkat kandidat saham.',
     primaryResponsibility: 'Market discovery, sector rotation, stock screening, liquidity & dividend screening',
+    offlineCapabilities: ['Baca snapshot harga, indeks, FX, direktori emiten dan fundamental tersimpan', 'Screener, watchlist, heatmap dan ranking menghitung dari data lokal'],
+    onlineOnlyActions: ['Sinkronisasi harga BEI, indeks, FX dan profil perusahaan'],
     legacyRoutes: ['/markets', '/stocks', '/screener', '/sectors', '/dividends', '/watchlists'],
     subTabs: [
       { id: 'overview', label: 'Opportunity Hub', description: 'Ringkasan peluang pasar, rezim IHSG & radar kandidat teratas' },
@@ -67,6 +71,8 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
     description:
       'Satu Company Research Workspace aktif per ticker: profil bisnis, kualitas laba, moat, proyeksi 3-statement, valuasi multi-model (DCF/DDM/APV/RI/Graham), tesis, debat Bull/Bear & bukti.',
     primaryResponsibility: 'Canonical per-ticker company research workspace, financial normalization & multi-model valuation',
+    offlineCapabilities: ['Baca laporan, rasio, profil perusahaan dan tesis yang tersimpan', 'Valuasi deterministik dan analisis lokal memakai data tersimpan'],
+    onlineOnlyActions: ['Pembaruan data keuangan dari provider eksternal', 'Provider AI eksternal untuk narasi riset'],
     legacyRoutes: ['/research', '/valuation', '/research-workbench', '/stocks/:symbol'],
     subTabs: [
       { id: 'workspace', label: 'Company Workspace', description: 'Pusat riset aktif per ticker, moat, tesis & bukti' },
@@ -84,6 +90,8 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
     description:
       'Quant Research Workspace terpadu untuk metodologi Technical, Econometrics, Stochastic, Qlib BEI, Physics Surge, Econophysics & Backtesting via Quant Execution Core.',
     primaryResponsibility: 'Scientific alpha research, backtest standardization & deployment risk gate',
+    offlineCapabilities: ['Analisis kuantitatif dan backtest JS/Python dengan data lokal yang tersedia', 'Strategi, hasil eksperimen dan risk gate tersimpan lokal'],
+    onlineOnlyActions: ['Sinkronisasi data pasar/makro', 'Unduh data atau model dari provider eksternal'],
     navigationLabel: 'Quant & Trading Lab',
     legacyRoutes: ['/technical', '/quant-lab', '/backtest', '/econophysics', '/derivatives-bonds'],
     subTabs: [
@@ -108,6 +116,8 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
     description:
       'Analisis partisipasi institusional & mikrostruktur BEI dengan pemisahan ketat: VERIFIED DATA, PROXY, POTENTIAL, HYPOTHESIS, dan DATA NOT AVAILABLE.',
     primaryResponsibility: 'Volume anomaly, OHLCV institutional flow proxy, broker L2 parser, order book & event study',
+    offlineCapabilities: ['Analisis OHLCV lokal dan berkas broker yang sudah diimpor', 'Flow berbasis OHLCV tetap berlabel proxy, bukan data institusi terverifikasi'],
+    onlineOnlyActions: ['Sinkronisasi OHLCV terbaru', 'Feed broker/order-book langsung tidak tersedia offline'],
     legacyRoutes: ['/smart-money-lab', '/smart-money-lab/:symbol'],
     subTabs: [
       { id: 'lab', label: 'Microstructure Lab', description: 'Scanner RVOL, Proxy Akumulasi, Stock 360, Broker L2 & Event Study' },
@@ -123,6 +133,8 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
     description:
       'Satu buku besar transaksi kanonik, dasbor eksekutif portofolio, analitik VaR/CVaR & stress test, simulasi multi-industri, serta Portfolio Suitability Evaluator.',
     primaryResponsibility: 'Canonical portfolio ledger, risk analytics, rebalancing, IPS mandate & suitability gate',
+    offlineCapabilities: ['Ledger transaksi, holdings, mandat dan hasil analisis risiko tersimpan lokal', 'Perhitungan risiko/suitability memakai ledger lokal dan harga tersimpan'],
+    onlineOnlyActions: ['Pembaruan harga pasar dari provider eksternal'],
     legacyRoutes: ['/dashboard', '/portfolio', '/holdings', '/transactions', '/risk', '/portfolio-simulation'],
     subTabs: [
       { id: 'overview', label: 'Ringkasan & Suitability', description: 'Dasbor eksekutif portofolio, KPI, alokasi & uji kecocokan kandidat saham' },
@@ -143,6 +155,8 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
     description:
       'Pusat tata kelola keputusan investasi 12-bidang, Komite 12-Peran, Digital Twin, Knowledge Graph, Predictive Risk Surveillance, Jurnal & Laporan Institusional.',
     primaryResponsibility: 'Structured decision governance, post-mortem attribution, surveillance & read-only AI orchestration',
+    offlineCapabilities: ['Decision ledger, jurnal, audit keputusan dan simulasi skenario tersimpan lokal', 'Analisis deterministik berjalan dengan data lokal yang tersedia'],
+    onlineOnlyActions: ['Provider AI eksternal dan sumber riset online'],
     legacyRoutes: [
       '/decision-hub',
       '/digital-twin',
@@ -174,6 +188,8 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
     description:
       'Pusat tata kelola data, kelayakan data rekomendasi (Eligibility Gate), Model Registry, System Audit (UWSAE), System Atlas, Knowledge Center & Pengaturan.',
     primaryResponsibility: 'Data quality quarantine gate, model risk governance, system audit, knowledge hub & settings',
+    offlineCapabilities: ['Registry, audit, pengaturan, dokumentasi dan backup lokal tersedia offline', 'Status kualitas menggunakan bukti tersimpan; tidak mengarang data yang belum disinkronkan'],
+    onlineOnlyActions: ['Sinkronisasi data pasar', 'Provider AI eksternal dan backup cloud'],
     legacyRoutes: [
       '/data-intelligence',
       '/data-center',
@@ -205,10 +221,13 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
     navigationLabel: 'Autonomous Trading Intelligence',
     basePath: '/autonomous-trading',
     description:
-      'Riset dan simulasi trading saham BEI dengan screening deterministik, validasi OOS, hard Risk Gate, persetujuan manusia, paper reconciliation, dan audit. Live trading tetap nonaktif.',
-    primaryResponsibility: 'Stock-only research, OOS-qualified paper signals, human approval and reconciled paper ledger',
+      'Command center riset terintegrasi saham BEI: review deterministik, Physics Surge, forecast LSTM multi-horizon, validasi OOS, hard Risk Gate, paper approval, dan audit. Live trading tetap nonaktif.',
+    primaryResponsibility: 'Standalone stock-intelligence review, OOS-qualified paper proposals, hard risk veto, human approval and reconciled paper ledger',
+    offlineCapabilities: ['Review kuantitatif memakai OHLCV lokal jika Python dan data memadai tersedia', 'Screening, backtest dan ledger paper memakai data tersimpan; persetujuan tetap manual'],
+    onlineOnlyActions: ['Pembaruan data pasar dan provider AI opsional', 'Live broker execution tidak tersedia dan tetap dinonaktifkan'],
     legacyRoutes: ['/algo-trading', '/algo-trading/:tab', '/quant-studio/algo', '/quant-studio/algo/:tab'],
     subTabs: [
+      { id: 'intelligence-command', label: 'Intelligence Command', description: 'Review manual satu saham yang menggabungkan sinyal, Physics Surge, forecast LSTM dan Risk Gate; bukti yang belum tersedia tetap ditandai' },
       { id: 'market-screening', label: 'Market & Screening', description: 'Screening BEI dan siklus paper yang hanya mengantrekan proposal lolos validasi' },
       { id: 'signal-detail', label: 'Analisis & Sinyal', description: 'Analisis sinyal saham deterministik dengan hasil Risk Gate' },
       { id: 'strategy-backtest', label: 'Strategy & Backtest', description: 'Backtest saham dengan pemisahan in-sample, out-of-sample dan embargo' },

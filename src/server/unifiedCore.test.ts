@@ -28,6 +28,9 @@ test('GET /api/v1/core/architecture returns 8 unified modules and 12 shared core
     assert.equal(data.modules.length, 8);
     assert.equal(data.modules[7].id, 'MOD_08_AUTONOMOUS_TRADING');
     assert.equal(data.modules[7].basePath, '/autonomous-trading');
+    assert.equal(data.modules[2].basePath, '/quant-studio');
+    assert.notEqual(data.modules[2].basePath, data.modules[7].basePath);
+    assert.ok(data.modules[7].subTabs.some((tab: { id: string }) => tab.id === 'intelligence-command'));
     assert.equal(data.sharedCoreServices.length, 12);
   } finally {
     server.closeAllConnections?.();

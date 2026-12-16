@@ -5,6 +5,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { shutdownPythonQuantWorkers, warmPythonQuantWorker } from './src/server/services/pythonQuantRunner.ts';
+import { marketAutoRefreshScheduler } from './src/services/marketData/autoRefreshScheduler.ts';
+import { flushMockDbSnapshotNow } from './src/db/mockDb.ts';
 
 const COMPRESSIBLE_CT_RE = /^(text\/|application\/(json|javascript|xml|xhtml\+xml)|image\/svg\+xml)/i;
 
@@ -259,6 +261,13 @@ async function startServer() {
     ]);
 
     await resolveDatabaseBackend();
+    try {
+      await marketAutoRefreshScheduler.initialize();
+    } catch (err) {
+      logStructured('WARN', 'market_sync_schedule_load_failed', {
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
     const [dbStat, pyStat] = await Promise.all([getDatabaseRuntimeStatus(), checkPythonQuantHealth()]);
     logStructured('INFO', 'backend_initialized', {
       env: process.env.NODE_ENV || 'development',
@@ -492,8 +501,11 @@ async function startServer() {
     // Keep workers alive until in-flight requests finish, then stop them so no orphan Python
     // processes remain (the `exit` hook is a final safety net).
     httpServer.close(() => {
-      shutdownPythonQuantWorkers();
-      process.exit(0);
+      void flushMockDbSnapshotNow().finally(() => {
+        marketAutoRefreshScheduler.dispose();
+        shutdownPythonQuantWorkers();
+        process.exit(0);
+      });
     });
     setTimeout(() => {
       shutdownPythonQuantWorkers();

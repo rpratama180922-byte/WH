@@ -1334,7 +1334,7 @@ marketRouter.post('/auto-refresh/trigger', async (req, res) => {
 
 const autoRefreshConfigSchema = z.object({
   enabled: z.boolean().optional(),
-  intervalMinutes: z.number().int().min(5).max(240).optional(),
+  intervalMinutes: z.number().int().min(5).max(1440).optional(),
   symbols: z.array(z.string().min(2).max(10)).max(50).optional(),
 }).superRefine((config, ctx) => {
   if (config.enabled === true && !config.symbols?.length) {

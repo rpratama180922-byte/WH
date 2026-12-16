@@ -358,13 +358,24 @@ export async function saveLocalAppState(
     ...bundle,
     ...(clientState ? { clientState } : {}),
   };
-  const flushedMockSnapshot = flushMockDbSnapshotNow();
+  const flushedMockSnapshot = await flushMockDbSnapshotNow();
 
   const backupDir = getBackupDir();
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const fileName = `WealthRio_LocalSave_${stamp}.json`;
   const targetPath = path.join(backupDir, fileName);
-  fs.writeFileSync(targetPath, JSON.stringify(fullDocument, null, 2), 'utf8');
+  const tempPath = `${targetPath}.tmp`;
+  try {
+    await fs.promises.writeFile(tempPath, JSON.stringify(fullDocument, null, 2), 'utf8');
+    await fs.promises.rename(tempPath, targetPath);
+  } catch (err) {
+    try {
+      await fs.promises.unlink(tempPath);
+    } catch (cleanupErr) {
+      if ((cleanupErr as NodeJS.ErrnoException).code !== 'ENOENT') throw cleanupErr;
+    }
+    throw err;
+  }
 
   try {
     await db.insert(auditLogs).values({
@@ -1791,7 +1802,7 @@ export async function restoreFullAppBackup(user: FullAppUserInfo, rawPayload: Re
     });
   });
 
-  flushMockDbSnapshotNow();
+  await flushMockDbSnapshotNow();
 
   return {
     ok: true,

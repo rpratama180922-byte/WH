@@ -10,6 +10,10 @@ export interface EngineRuntimeHealth {
   pythonExecutable: string;
   pythonVersion: string | null;
   pythonLatencyMs?: number;
+  pythonStartupLatencyMs?: number | null;
+  pythonProbeMode?: 'WARM_WORKER' | 'SUBPROCESS' | 'CACHED_BUSY';
+  pythonProbeDeferred?: boolean;
+  pythonCheckRequestMs?: number;
   pythonError?: string | null;
   quantEngineModulesAvailable: boolean;
   physicsEngineReady?: boolean;
@@ -108,7 +112,7 @@ export function useEngineStatus(pollIntervalMs = 45_000): UseEngineStatusResult 
     status === 'checking'
       ? 'Python Engine: Memeriksa konektivitas runtime...'
       : status === 'connected'
-        ? `Python Engine Connected (${configuredBin}${health?.pythonVersion ? ` · ${health.pythonVersion}` : ''}${frontendBackendLatencyMs !== null ? ` · ${frontendBackendLatencyMs}ms round trip` : ''})`
+        ? `Python Engine Connected (${configuredBin}${health?.pythonVersion ? ` · ${health.pythonVersion}` : ''}${health?.pythonStartupLatencyMs != null ? ` · cold import ${health.pythonStartupLatencyMs}ms` : ''}${health?.pythonCheckRequestMs !== undefined ? ` · probe request ${health.pythonCheckRequestMs}ms` : ''}${health?.latencyMs !== undefined ? ` · server ${health.latencyMs}ms` : ''}${frontendBackendLatencyMs !== null ? ` · round trip ${frontendBackendLatencyMs}ms` : ''})`
         : status === 'degraded'
           ? `Python Engine Degraded (${configuredBin} aktif, modul hilang: ${health?.quantMissingModules?.join(', ') || 'unknown'})`
           : `Python Engine Disconnected (${probeError || health?.pythonError || 'Backend Python tidak merespons'})`;

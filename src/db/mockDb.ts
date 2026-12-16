@@ -1,9 +1,13 @@
 import crypto from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { getTableColumns, getTableName, is, SQL, Table } from 'drizzle-orm';
 
 type Row = Record<string, unknown>;
+
+const transactionStorage = new AsyncLocalStorage<Map<string, Row[]>>();
 
 const MOCK_DB_SNAPSHOT_PATH = process.env.WEALTHRIO_DATA_DIR
   ? path.resolve(process.env.WEALTHRIO_DATA_DIR, 'wealthterminal-mockdb.json')
@@ -165,44 +169,82 @@ function deserializeSnapshotValue(val: unknown): unknown {
 }
 
 let persistTimer: NodeJS.Timeout | null = null;
+let snapshotWriteQueue: Promise<void> = Promise.resolve();
+let snapshotWriteSequence = 0;
 
-function writeMockDbSnapshotSync(): boolean {
-  if (IS_TEST_RUNTIME) return false;
-  try {
-    const store = global._mockSqlTables;
-    if (!store) return false;
-    const payload: Record<string, unknown[]> = {};
-    for (const tbl of PERSISTED_TABLES) {
-      const rows = store.get(tbl);
-      if (rows && rows.length > 0) {
-        payload[tbl] = rows.map((r) => serializeSnapshotValue(r));
-      }
+function buildMockDbSnapshot(): Record<string, unknown[]> | null {
+  const store = global._mockSqlTables;
+  if (!store) return null;
+  const payload: Record<string, unknown[]> = {};
+  for (const tbl of PERSISTED_TABLES) {
+    const rows = store.get(tbl);
+    if (rows && rows.length > 0) {
+      payload[tbl] = rows.map((r) => serializeSnapshotValue(r));
     }
-    fs.mkdirSync(path.dirname(MOCK_DB_SNAPSHOT_PATH), { recursive: true });
-    const tmp = `${MOCK_DB_SNAPSHOT_PATH}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(payload), 'utf8');
-    fs.renameSync(tmp, MOCK_DB_SNAPSHOT_PATH);
-    return true;
+  }
+  return payload;
+}
+
+export async function writeMockDbSnapshotAtomically(
+  filePath: string,
+  payload: Record<string, unknown[]>
+): Promise<void> {
+  await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
+  const tmp = `${filePath}.${process.pid}.${++snapshotWriteSequence}.tmp`;
+  try {
+    await fs.promises.writeFile(tmp, JSON.stringify(payload), 'utf8');
+    await fs.promises.rename(tmp, filePath);
   } catch (err) {
-    console.warn('mockDb snapshot save warning:', err instanceof Error ? err.message : err);
-    return false;
+    try {
+      await fs.promises.unlink(tmp);
+    } catch (cleanupErr) {
+      if ((cleanupErr as NodeJS.ErrnoException).code !== 'ENOENT') throw cleanupErr;
+    }
+    throw err;
   }
 }
 
-export function flushMockDbSnapshotNow(): boolean {
+function writeMockDbSnapshotAsync(): Promise<boolean> {
+  if (IS_TEST_RUNTIME) return Promise.resolve(false);
+  const write = snapshotWriteQueue.then(
+    async () => {
+      const payload = buildMockDbSnapshot();
+      if (!payload) return false;
+      await writeMockDbSnapshotAtomically(MOCK_DB_SNAPSHOT_PATH, payload);
+      return true;
+    },
+    async () => {
+      const payload = buildMockDbSnapshot();
+      if (!payload) return false;
+      await writeMockDbSnapshotAtomically(MOCK_DB_SNAPSHOT_PATH, payload);
+      return true;
+    }
+  );
+  snapshotWriteQueue = write.then(
+    () => undefined,
+    () => undefined
+  );
+  return write.catch((err) => {
+    console.warn('mockDb snapshot save warning:', err instanceof Error ? err.message : err);
+    return false;
+  });
+}
+
+export function flushMockDbSnapshotNow(): Promise<boolean> {
   if (persistTimer) {
     clearTimeout(persistTimer);
     persistTimer = null;
   }
-  return writeMockDbSnapshotSync();
+  return writeMockDbSnapshotAsync();
 }
 
 function scheduleSnapshotSave(tableName: string): void {
+  if (transactionStorage.getStore()) return;
   if (IS_TEST_RUNTIME || !PERSISTED_TABLES.has(tableName)) return;
   if (persistTimer) clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
     persistTimer = null;
-    writeMockDbSnapshotSync();
+    void writeMockDbSnapshotAsync();
   }, 500);
 }
 
@@ -339,6 +381,9 @@ declare global {
 }
 
 function getStore(): Map<string, Row[]> {
+  const transactionStore = transactionStorage.getStore();
+  if (transactionStore) return transactionStore;
+
   if (!global._mockSqlTables) {
     global._mockSqlTables = new Map<string, Row[]>();
   }
@@ -392,6 +437,92 @@ function getTableRows(tableName: string): Row[] {
     store.set(tableName, rows);
   }
   return rows;
+}
+
+function copyStore(store: Map<string, Row[]>): Map<string, Row[]> {
+  const copy = new Map<string, Row[]>();
+  for (const [tableName, rows] of store) {
+    copy.set(tableName, rows.map((row) => cloneValue(row)));
+  }
+  return copy;
+}
+
+function rowIdMap(rows: Row[], tableName: string): Map<string, Row> {
+  const byId = new Map<string, Row>();
+  for (const row of rows) {
+    if (row.id === null || row.id === undefined) {
+      throw new Error(`Mock database transaction cannot merge rows without an id in ${tableName}.`);
+    }
+    const id = `${typeof row.id}:${String(row.id)}`;
+    if (byId.has(id)) throw new Error(`Mock database transaction found duplicate row id in ${tableName}.`);
+    byId.set(id, row);
+  }
+  return byId;
+}
+
+function commitMockTransaction(base: Map<string, Row[]>, working: Map<string, Row[]>): string[] {
+  const live = global._mockSqlTables ?? new Map<string, Row[]>();
+  global._mockSqlTables = live;
+  const changedTables = new Map<string, Row[]>();
+  const tableNames = new Set([...base.keys(), ...working.keys()]);
+
+  for (const tableName of tableNames) {
+    const baseRows = base.get(tableName) ?? [];
+    const workingRows = working.get(tableName) ?? [];
+    if (isDeepStrictEqual(baseRows, workingRows)) continue;
+
+    const liveRows = live.get(tableName) ?? [];
+    const baseById = rowIdMap(baseRows, tableName);
+    const workingById = rowIdMap(workingRows, tableName);
+    const liveById = rowIdMap(liveRows, tableName);
+    const nextRows = liveRows.map((row) => cloneValue(row));
+
+    for (const [id, before] of baseById) {
+      const after = workingById.get(id);
+      if (after && isDeepStrictEqual(before, after)) continue;
+
+      const current = liveById.get(id);
+      if (!current || !isDeepStrictEqual(current, before)) {
+        throw new Error(`Mock database transaction conflict in ${tableName}; concurrent data was preserved.`);
+      }
+
+      const index = nextRows.findIndex((row) => `${typeof row.id}:${String(row.id)}` === id);
+      if (after) nextRows[index] = cloneValue(after);
+      else nextRows.splice(index, 1);
+    }
+
+    for (const [id, after] of workingById) {
+      if (baseById.has(id)) continue;
+      const current = liveById.get(id);
+      if (current) {
+        if (!isDeepStrictEqual(current, after)) {
+          throw new Error(`Mock database transaction conflict in ${tableName}; concurrent data was preserved.`);
+        }
+        continue;
+      }
+      nextRows.push(cloneValue(after));
+    }
+
+    for (const group of UNIQUE_KEY_GROUPS[tableName] ?? [['id']]) {
+      const uniqueKeys = new Set<string>();
+      for (const row of nextRows) {
+        const values = group.map((key) => row[key]);
+        if (values.some((value) => value === null || value === undefined)) continue;
+        const key = values.map((value) => (value instanceof Date ? String(value.getTime()) : String(value))).join('\u0000');
+        if (uniqueKeys.has(key)) {
+          throw new Error(`Mock database transaction unique-key conflict in ${tableName}; concurrent data was preserved.`);
+        }
+        uniqueKeys.add(key);
+      }
+    }
+
+    changedTables.set(tableName, nextRows);
+  }
+
+  for (const [tableName, rows] of changedTables) {
+    live.set(tableName, rows);
+  }
+  return [...changedTables.keys()];
 }
 
 function cloneValue<T>(val: T): T {
@@ -1191,6 +1322,13 @@ const mockDbCore = {
 export const mockDb = {
   ...mockDbCore,
   async transaction<T>(fn: (tx: typeof mockDbCore) => Promise<T>): Promise<T> {
-    return fn(mockDbCore);
+    if (transactionStorage.getStore()) return fn(mockDbCore);
+
+    const base = copyStore(getStore());
+    const working = copyStore(base);
+    const result = await transactionStorage.run(working, () => fn(mockDbCore));
+    const changedTables = commitMockTransaction(base, working);
+    for (const tableName of changedTables) scheduleSnapshotSave(tableName);
+    return result;
   },
 };
