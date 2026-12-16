@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Activity,
   CheckCircle2,
   XCircle,
   Lock,
@@ -45,6 +46,7 @@ export function PaperTradingApprovalView({
   onCreateProposal,
   onDecideProposal,
   onResetPaper,
+  onReconcilePaper,
 }: {
   overview: AlgoOverviewResponse;
   ticker: string;
@@ -53,6 +55,7 @@ export function PaperTradingApprovalView({
   onCreateProposal: (ticker: string, strategyId: string, side: 'BUY' | 'SELL') => Promise<void>;
   onDecideProposal: (proposalId: string, decision: 'APPROVE' | 'REJECT', note?: string) => Promise<void>;
   onResetPaper: () => Promise<void>;
+  onReconcilePaper: () => Promise<void>;
 }) {
   const pt = overview.paperTrading;
   const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
@@ -319,6 +322,14 @@ export function PaperTradingApprovalView({
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset Akun Paper</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void onReconcilePaper()}
+              className="wt-btn-secondary whitespace-nowrap shrink-0"
+            >
+              <Activity className="w-3.5 h-3.5" />
+              <span>Rekonsiliasi Harian</span>
             </button>
           </div>
         </div>

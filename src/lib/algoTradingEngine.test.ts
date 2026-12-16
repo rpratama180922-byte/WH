@@ -156,6 +156,58 @@ test('evaluateStockSignal enforces Kill Switch and outputs Section 9.2 JSON stru
   assert.equal(blocked.signal.risk.risk_gate, 'RISK_BLOCKED');
 });
 
+test('evaluateStockSignal applies hard drawdown and exposure vetoes', () => {
+  const bars = buildSyntheticBars(180, 7500, 0.0018);
+  const last = bars[bars.length - 1];
+  const stock: AlgoStockInput = {
+    ticker: 'BBCA',
+    name: 'Bank Central Asia Tbk',
+    exchange: 'IDX (BEI)',
+    sector: 'Keuangan',
+    assetType: 'STOCK',
+    listingStatus: 'ACTIVE',
+    close: last.close,
+    prevClose: bars[bars.length - 2].close,
+    changePct: 1.1,
+    volume: last.volume,
+    tradingValue: last.close * last.volume,
+    marketCap: 1_000_000_000_000_000,
+    priceDate: last.date,
+    sourceProvider: 'IDX_TEST_FEED',
+    bars,
+  };
+
+  const drawdownBlocked = evaluateStockSignal({
+    stock,
+    bars,
+    strategy: DEFAULT_ALGO_STRATEGIES[0],
+    mandate: DEFAULT_RISK_MANDATE,
+    moduleConfig: { ...DEFAULT_ALGO_CONFIG, killSwitchActive: false },
+    currentPortfolioExposurePct: 10,
+    currentSectorExposurePct: 5,
+    currentDrawdownPct: -20,
+  });
+  assert.equal(
+    drawdownBlocked.signal.risk.gate_steps.some((step) => step.name.includes('Drawdown') && step.severity === 'BLOCK'),
+    true
+  );
+
+  const exposureBlocked = evaluateStockSignal({
+    stock,
+    bars,
+    strategy: DEFAULT_ALGO_STRATEGIES[0],
+    mandate: DEFAULT_RISK_MANDATE,
+    moduleConfig: { ...DEFAULT_ALGO_CONFIG, killSwitchActive: false },
+    currentPortfolioExposurePct: 61,
+    currentSectorExposurePct: 31,
+    currentDrawdownPct: -1,
+  });
+  assert.equal(
+    exposureBlocked.signal.risk.gate_steps.some((step) => step.name.includes('Exposure') && step.severity === 'BLOCK'),
+    true
+  );
+});
+
 test('screenStockUniverse classifies stocks into the 6 blueprint buckets', () => {
   const barsGood = buildSyntheticBars(120, 6000, 0.0025);
   const barsIlliquid = buildSyntheticBars(120, 60, -0.001).map((b) => ({ ...b, volume: 1000 }));
