@@ -7,12 +7,14 @@ export function ModuleWorkspaceShell({
   module,
   activeTab,
   onSelectTab,
+  tabBadges,
   rightToolbar,
   children,
 }: {
   module: UnifiedModuleSpec;
   activeTab: string;
   onSelectTab: (tabId: string) => void;
+  tabBadges?: Record<string, string | number>;
   rightToolbar?: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -68,6 +70,11 @@ export function ModuleWorkspaceShell({
                   }`}
                 >
                   {t.label}
+                  {tabBadges?.[t.id] !== undefined && (
+                    <span className="ml-1 font-mono text-[10px] font-bold text-[var(--wt-warning)]">
+                      ({tabBadges[t.id]})
+                    </span>
+                  )}
                 </button>
               );
             })}

@@ -34,11 +34,12 @@ interface CommandItem {
 const ROUTE_ITEMS: Array<{ to: string; label: string; subtitle: string; keywords: string }> = [
   { to: '/market-opportunity', label: '01 · Market Opportunity Intelligence', subtitle: 'Pusat peluang pasar BEI, heatmap, screener, sektor, dividen & watchlist', keywords: 'modul 01 market opportunity pasar screener watchlist' },
   { to: '/equity-research', label: '02 · Equity Research & Valuation Workbench', subtitle: 'Company Research Workspace per ticker, 20 submodul & 7 model valuasi', keywords: 'modul 02 equity research valuation dcf moat' },
-  { to: '/quant-studio', label: '03 · Quantitative Strategy & Trading Lab', subtitle: 'Technical, Ekonometrika, Backtesting Core, Qlib BEI, Physics & Econophysics', keywords: 'modul 03 quant studio strategy qlib econophysics algo' },
+  { to: '/quant-studio', label: '03 · Quantitative Strategy & Trading Lab', subtitle: 'Technical, Ekonometrika, Backtesting Core, Qlib BEI, Physics & Econophysics', keywords: 'modul 03 quant studio strategy qlib econophysics backtest' },
   { to: '/smart-money-lab', label: '04 · Smart Money & Market Microstructure', subtitle: 'Bandarmology proxy, RVOL, L2 parser, order book & integritas 5-tier', keywords: 'modul 04 smart money microstructure' },
   { to: '/portfolio-office', label: '05 · Portfolio & Risk Office', subtitle: 'Dasbor eksekutif, Portfolio Suitability Evaluator, Canonical Ledger & VaR', keywords: 'modul 05 portfolio office risk suitability ledger' },
   { to: '/decision-command', label: '06 · Investment Decision & AI Command Center', subtitle: 'Decision Ledger, Digital Twin, Knowledge Graph, Surveillance & Laporan', keywords: 'modul 06 decision command ai digital twin' },
   { to: '/governance-center', label: '07 · Data & Model Governance Center', subtitle: 'Eligibility Gate, Data 17-Submodule, Model Registry, Audit & Pusat Pengetahuan', keywords: 'modul 07 governance data quality model atlas audit' },
+  { to: '/autonomous-trading', label: '08 · Autonomous Trading Intelligence', subtitle: 'Riset saham BEI, screening OOS, hard Risk Gate, persetujuan manusia & ledger paper; live trading nonaktif', keywords: 'modul 08 autonomous trading algo paper oos risk gate approval reconciliation' },
   { to: '/dashboard', label: 'Dasbor Utama', subtitle: 'Ringkasan ekuitas, widget & intelijen', keywords: 'dashboard home ringkasan' },
   { to: '/portfolio', label: 'Portofolio', subtitle: 'Manajemen portofolio, kas RDN & rebalancing', keywords: 'portfolio kelola' },
   {

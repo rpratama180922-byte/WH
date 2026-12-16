@@ -1,6 +1,6 @@
 /**
  * Lightweight route-chunk prefetcher for WealthRio.
- * Maps the 7 Unified Modules and legacy routes to lazy module imports.
+ * Maps the 8 Unified Modules and legacy routes to lazy module imports.
  */
 
 const prefetched = new Set<string>();
@@ -12,6 +12,7 @@ const MODULE_04 = () => import('../pages/unified/SmartMoneyModulePage.tsx');
 const MODULE_05 = () => import('../pages/unified/PortfolioRiskModulePage.tsx');
 const MODULE_06 = () => import('../pages/unified/DecisionCommandModulePage.tsx');
 const MODULE_07 = () => import('../pages/unified/GovernanceCenterModulePage.tsx');
+const MODULE_08 = () => import('../pages/unified/AutonomousTradingModulePage.tsx');
 
 const ROUTE_IMPORTERS: Record<string, () => Promise<unknown>> = {
   '/market-opportunity': MODULE_01,
@@ -31,9 +32,12 @@ const ROUTE_IMPORTERS: Record<string, () => Promise<unknown>> = {
   '/technical': MODULE_03,
   '/quant-lab': MODULE_03,
   '/backtest': MODULE_03,
-  '/algo-trading': MODULE_03,
   '/econophysics': MODULE_03,
   '/derivatives-bonds': MODULE_03,
+
+  '/autonomous-trading': MODULE_08,
+  '/algo-trading': MODULE_08,
+  '/quant-studio/algo': MODULE_08,
 
   '/smart-money-lab': MODULE_04,
 
@@ -73,7 +77,9 @@ const ROUTE_IMPORTERS: Record<string, () => Promise<unknown>> = {
 
 export function prefetchRouteChunk(to: string): void {
   const clean = to.split('?')[0].replace(/\/+$/, '') || '/portfolio-office';
-  const base = '/' + (clean.split('/')[1] || '');
+  const base = clean.startsWith('/quant-studio/algo')
+    ? '/quant-studio/algo'
+    : '/' + (clean.split('/')[1] || '');
   const key = ROUTE_IMPORTERS[clean] ? clean : ROUTE_IMPORTERS[base] ? base : clean;
   if (prefetched.has(key)) return;
   const loader = ROUTE_IMPORTERS[key];

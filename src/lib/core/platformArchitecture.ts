@@ -1,6 +1,6 @@
 /**
  * WealthRio Platform Architecture Registry
- * Defines the 7 Unified Investment Intelligence Modules, 12 Shared Core Services,
+ * Defines the 8 Unified Investment Intelligence Modules, 12 Shared Core Services,
  * and backward-compatible route consolidation mappings.
  */
 
@@ -11,13 +11,15 @@ export type UnifiedModuleId =
   | 'MOD_04_SMART_MONEY'
   | 'MOD_05_PORTFOLIO_RISK'
   | 'MOD_06_DECISION_AI'
-  | 'MOD_07_GOVERNANCE';
+  | 'MOD_07_GOVERNANCE'
+  | 'MOD_08_AUTONOMOUS_TRADING';
 
 export interface UnifiedModuleSpec {
   id: UnifiedModuleId;
   code: string;
   title: string;
   shortTitle: string;
+  navigationLabel: string;
   basePath: string;
   description: string;
   primaryResponsibility: string;
@@ -39,6 +41,7 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
     code: '01',
     title: 'Market Opportunity Intelligence',
     shortTitle: 'Peluang Pasar',
+    navigationLabel: 'Market Opportunity',
     basePath: '/market-opportunity',
     description:
       'Pusat penemuan peluang pasar BEI: pulse IHSG, heatmap sektor, emiten Tbk, screener multi-faktor, dividen, watchlist, dan peringkat kandidat saham.',
@@ -59,6 +62,7 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
     code: '02',
     title: 'Equity Research & Valuation Workbench',
     shortTitle: 'Riset & Valuasi',
+    navigationLabel: 'Equity Research',
     basePath: '/equity-research',
     description:
       'Satu Company Research Workspace aktif per ticker: profil bisnis, kualitas laba, moat, proyeksi 3-statement, valuasi multi-model (DCF/DDM/APV/RI/Graham), tesis, debat Bull/Bear & bukti.',
@@ -78,16 +82,10 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
     shortTitle: 'Lab Kuantitatif',
     basePath: '/quant-studio',
     description:
-      'Quant Research Workspace terpadu yang menjaga perbedaan metodologi Technical, Econometrics, Stochastic, Qlib BEI, Physics Surge, Econophysics, Algo Trading & Backtesting via Quant Execution Core.',
+      'Quant Research Workspace terpadu untuk metodologi Technical, Econometrics, Stochastic, Qlib BEI, Physics Surge, Econophysics & Backtesting via Quant Execution Core.',
     primaryResponsibility: 'Scientific alpha research, backtest standardization & deployment risk gate',
-    legacyRoutes: [
-      '/technical',
-      '/quant-lab',
-      '/backtest',
-      '/algo-trading',
-      '/econophysics',
-      '/derivatives-bonds',
-    ],
+    navigationLabel: 'Quant & Trading Lab',
+    legacyRoutes: ['/technical', '/quant-lab', '/backtest', '/econophysics', '/derivatives-bonds'],
     subTabs: [
       { id: 'overview', label: 'Quant Command', description: 'Peta metodologi kuantitatif, Execution Core & Deployment Risk Gate' },
       { id: 'technical', label: 'Teknikal', description: 'Grafik candlestick, multi-timeframe & indikator teknikal' },
@@ -97,7 +95,6 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
       { id: 'qlib', label: 'Qlib AI BEI', description: 'Factor Mining Alpha158/360 & LightGBM Top-K BEI' },
       { id: 'physics', label: 'Physics Surge', description: 'Termodinamika pasar, criticality, entropy & Hurst' },
       { id: 'econophysics', label: 'Econophysics', description: 'Stylized facts, MF-DFA, RMT network, herding & simulasi ABM' },
-      { id: 'algo', label: 'Algo Desk', description: 'Screening algo, kill-switch, paper trading & audit eksekusi' },
       { id: 'fixed-income', label: 'Obligasi & Derivatif', description: 'YTM SBN, durasi modifikasi, konveksitas & opsi Black-Scholes' },
     ],
   },
@@ -106,6 +103,7 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
     code: '04',
     title: 'Smart Money & Market Microstructure',
     shortTitle: 'Smart Money',
+    navigationLabel: 'Smart Money & Flow',
     basePath: '/smart-money-lab',
     description:
       'Analisis partisipasi institusional & mikrostruktur BEI dengan pemisahan ketat: VERIFIED DATA, PROXY, POTENTIAL, HYPOTHESIS, dan DATA NOT AVAILABLE.',
@@ -120,6 +118,7 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
     code: '05',
     title: 'Portfolio & Risk Office',
     shortTitle: 'Portofolio & Risiko',
+    navigationLabel: 'Portfolio & Risk Office',
     basePath: '/portfolio-office',
     description:
       'Satu buku besar transaksi kanonik, dasbor eksekutif portofolio, analitik VaR/CVaR & stress test, simulasi multi-industri, serta Portfolio Suitability Evaluator.',
@@ -139,6 +138,7 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
     code: '06',
     title: 'Investment Decision & AI Command Center',
     shortTitle: 'Keputusan & AI',
+    navigationLabel: 'Decision & AI Command',
     basePath: '/decision-command',
     description:
       'Pusat tata kelola keputusan investasi 12-bidang, Komite 12-Peran, Digital Twin, Knowledge Graph, Predictive Risk Surveillance, Jurnal & Laporan Institusional.',
@@ -169,6 +169,7 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
     code: '07',
     title: 'Data & Model Governance Center',
     shortTitle: 'Data & Tata Kelola',
+    navigationLabel: 'Data & Governance',
     basePath: '/governance-center',
     description:
       'Pusat tata kelola data, kelayakan data rekomendasi (Eligibility Gate), Model Registry, System Audit (UWSAE), System Atlas, Knowledge Center & Pengaturan.',
@@ -196,7 +197,35 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
       { id: 'settings', label: 'Pengaturan', description: 'Tema, kepadatan UI, backup Drive, keamanan & AI provider' },
     ],
   },
+  {
+    id: 'MOD_08_AUTONOMOUS_TRADING',
+    code: '08',
+    title: 'Autonomous Trading Intelligence',
+    shortTitle: 'Autonomous Trading',
+    navigationLabel: 'Autonomous Trading Intelligence',
+    basePath: '/autonomous-trading',
+    description:
+      'Riset dan simulasi trading saham BEI dengan screening deterministik, validasi OOS, hard Risk Gate, persetujuan manusia, paper reconciliation, dan audit. Live trading tetap nonaktif.',
+    primaryResponsibility: 'Stock-only research, OOS-qualified paper signals, human approval and reconciled paper ledger',
+    legacyRoutes: ['/algo-trading', '/algo-trading/:tab', '/quant-studio/algo', '/quant-studio/algo/:tab'],
+    subTabs: [
+      { id: 'market-screening', label: 'Market & Screening', description: 'Screening BEI dan siklus paper yang hanya mengantrekan proposal lolos validasi' },
+      { id: 'signal-detail', label: 'Analisis & Sinyal', description: 'Analisis sinyal saham deterministik dengan hasil Risk Gate' },
+      { id: 'strategy-backtest', label: 'Strategy & Backtest', description: 'Backtest saham dengan pemisahan in-sample, out-of-sample dan embargo' },
+      { id: 'risk-governance', label: 'Risk & Governance', description: 'Mandat, hard veto risiko, kill switch dan batas eksekusi' },
+      { id: 'paper-approval', label: 'Paper & Approval', description: 'Proposal simulasi yang memerlukan persetujuan eksplisit manusia' },
+      { id: 'ai-analyst', label: 'AI Quant Analyst', description: 'Riset berbantuan provider opsional; bukan otorisasi trading' },
+      { id: 'architecture-kpi', label: 'Arsitektur & KPI', description: 'Konfigurasi, status implementasi dan batasan sistem' },
+      { id: 'audit-log', label: 'Audit Log', description: 'Riwayat aktivitas dan rekonsiliasi paper' },
+    ],
+  },
 ];
+
+export const UNIFIED_MODULE_NAV_ITEMS = UNIFIED_MODULES.map((module) => ({
+  moduleId: module.id,
+  to: module.basePath,
+  label: `${module.code} · ${module.navigationLabel}`,
+}));
 
 export const SHARED_CORE_SERVICES: SharedCoreServiceSpec[] = [
   {
@@ -204,7 +233,7 @@ export const SHARED_CORE_SERVICES: SharedCoreServiceSpec[] = [
     name: 'Unified Market Data Service',
     responsibility: 'Ingesti harga harian/intraday BEI, indeks acuan (^JKSE/LQ45), FX & kalender ekonomi.',
     canonicalFiles: ['src/services/marketData/syncService.ts', 'src/server/routes/market.ts'],
-    consumers: ['MOD_01_MARKET_OPPORTUNITY', 'MOD_02_EQUITY_RESEARCH', 'MOD_03_QUANT_STRATEGY', 'MOD_04_SMART_MONEY', 'MOD_05_PORTFOLIO_RISK', 'MOD_07_GOVERNANCE'],
+    consumers: ['MOD_01_MARKET_OPPORTUNITY', 'MOD_02_EQUITY_RESEARCH', 'MOD_03_QUANT_STRATEGY', 'MOD_04_SMART_MONEY', 'MOD_05_PORTFOLIO_RISK', 'MOD_07_GOVERNANCE', 'MOD_08_AUTONOMOUS_TRADING'],
   },
   {
     id: 'CORE_02_FINANCIAL_REPO',
@@ -218,7 +247,7 @@ export const SHARED_CORE_SERVICES: SharedCoreServiceSpec[] = [
     name: 'Unified Stock Identity & Instrument Registry',
     responsibility: 'Identitas emiten kanonik (symbol, yahooSymbol, sektor IDX-IC, syariah, corporate actions).',
     canonicalFiles: ['src/services/marketData/idxUniverse.ts', 'src/db/schema.ts'],
-    consumers: ['MOD_01_MARKET_OPPORTUNITY', 'MOD_02_EQUITY_RESEARCH', 'MOD_03_QUANT_STRATEGY', 'MOD_04_SMART_MONEY', 'MOD_05_PORTFOLIO_RISK', 'MOD_06_DECISION_AI', 'MOD_07_GOVERNANCE'],
+    consumers: ['MOD_01_MARKET_OPPORTUNITY', 'MOD_02_EQUITY_RESEARCH', 'MOD_03_QUANT_STRATEGY', 'MOD_04_SMART_MONEY', 'MOD_05_PORTFOLIO_RISK', 'MOD_06_DECISION_AI', 'MOD_07_GOVERNANCE', 'MOD_08_AUTONOMOUS_TRADING'],
   },
   {
     id: 'CORE_04_RECOMMENDATION_INTELLIGENCE',
@@ -260,7 +289,7 @@ export const SHARED_CORE_SERVICES: SharedCoreServiceSpec[] = [
     name: 'AI Orchestration Service (Strict Advisory Guardrail)',
     responsibility: 'Orkestrator narasi & sintesis riset multi-provider; dilarang mengubah asumsi model, mengeksekusi order, atau menyetujui keputusan otomatis.',
     canonicalFiles: ['src/server/services/aiProviderService.ts', 'src/server/services/geminiModel.ts'],
-    consumers: ['MOD_01_MARKET_OPPORTUNITY', 'MOD_02_EQUITY_RESEARCH', 'MOD_03_QUANT_STRATEGY', 'MOD_04_SMART_MONEY', 'MOD_06_DECISION_AI'],
+    consumers: ['MOD_01_MARKET_OPPORTUNITY', 'MOD_02_EQUITY_RESEARCH', 'MOD_03_QUANT_STRATEGY', 'MOD_04_SMART_MONEY', 'MOD_06_DECISION_AI', 'MOD_08_AUTONOMOUS_TRADING'],
   },
   {
     id: 'CORE_10_EVENTS_NOTIFICATIONS',
@@ -274,7 +303,7 @@ export const SHARED_CORE_SERVICES: SharedCoreServiceSpec[] = [
     name: 'Workspace & Identity Service',
     responsibility: 'Isolasi multi-workspace user, autentikasi Firebase/PIN lock & preferensi terminal.',
     canonicalFiles: ['src/middleware/auth.ts', 'src/context/SecurityContext.tsx', 'src/lib/workspaceUsers.ts'],
-    consumers: ['MOD_01_MARKET_OPPORTUNITY', 'MOD_02_EQUITY_RESEARCH', 'MOD_03_QUANT_STRATEGY', 'MOD_04_SMART_MONEY', 'MOD_05_PORTFOLIO_RISK', 'MOD_06_DECISION_AI', 'MOD_07_GOVERNANCE'],
+    consumers: ['MOD_01_MARKET_OPPORTUNITY', 'MOD_02_EQUITY_RESEARCH', 'MOD_03_QUANT_STRATEGY', 'MOD_04_SMART_MONEY', 'MOD_05_PORTFOLIO_RISK', 'MOD_06_DECISION_AI', 'MOD_07_GOVERNANCE', 'MOD_08_AUTONOMOUS_TRADING'],
   },
   {
     id: 'CORE_12_AUDIT_REPORTING',
@@ -308,11 +337,17 @@ export function resolveUnifiedModuleFromPath(pathname: string): UnifiedModuleSpe
     return UNIFIED_MODULES[1];
   }
   if (
+    clean.startsWith('/autonomous-trading') ||
+    clean.startsWith('/algo-trading') ||
+    clean.startsWith('/quant-studio/algo')
+  ) {
+    return UNIFIED_MODULES[7];
+  }
+  if (
     clean.startsWith('/quant-studio') ||
     clean.startsWith('/quant-lab') ||
     clean.startsWith('/technical') ||
     clean.startsWith('/backtest') ||
-    clean.startsWith('/algo-trading') ||
     clean.startsWith('/econophysics') ||
     clean.startsWith('/derivatives-bonds')
   ) {
