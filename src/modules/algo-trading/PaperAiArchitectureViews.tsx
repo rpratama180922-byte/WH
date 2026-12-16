@@ -26,6 +26,7 @@ import type {
   AlgoAuditLogEntry,
   AlgoPaperPosition,
   AlgoPaperProposal,
+  AlgoPaperReconciliationSnapshot,
 } from '../../lib/algoTradingTypes.ts';
 import {
   ALGO_MERMAID_DIAGRAMS,
@@ -415,6 +416,75 @@ export function PaperTradingApprovalView({
           exportFileName="AlgoTrading_Paper_Positions"
           emptyTitle="Belum ada posisi Paper Trading aktif"
           emptyDescription="Setujui sebuah Trade Proposal BUY pada Human Approval Gate di atas untuk memulai simulasi posisi."
+        />
+      </Panel>
+
+      {/* Persisted Reconciliation Ledger */}
+      <Panel>
+        <SectionHeader
+          title="Ledger Rekonsiliasi Harian (SIMULASI)"
+          subtitle="Snapshot mark-to-market yang tersimpan dari setiap rekonsiliasi manual, bukan eksekusi broker."
+          meta={[`${pt.reconciliationHistory.length} snapshot tercatat`]}
+        />
+        <FinancialTable
+          rows={pt.reconciliationHistory}
+          columns={[
+            {
+              key: 'asOf',
+              label: 'Waktu',
+              sortValue: (r) => r.asOf,
+              exportValue: (r) => r.asOf,
+              render: (r) => (
+                <span className="font-mono text-[10.5px] text-[var(--wt-muted)]">
+                  {new Date(r.asOf).toLocaleString('id-ID')}
+                </span>
+              ),
+            },
+            {
+              key: 'totalEquityIdr',
+              label: 'Ekuitas',
+              align: 'right',
+              sortValue: (r) => r.totalEquityIdr,
+              exportValue: (r) => r.totalEquityIdr,
+              render: (r) => <span className="font-mono tabular-nums">{formatIDR(r.totalEquityIdr)}</span>,
+            },
+            {
+              key: 'positionsValueIdr',
+              label: 'Nilai Posisi',
+              align: 'right',
+              sortValue: (r) => r.positionsValueIdr,
+              exportValue: (r) => r.positionsValueIdr,
+              render: (r) => <span className="font-mono tabular-nums">{formatCompactIDR(r.positionsValueIdr)}</span>,
+            },
+            {
+              key: 'drawdownPct',
+              label: 'Drawdown',
+              align: 'right',
+              sortValue: (r) => r.drawdownPct,
+              exportValue: (r) => r.drawdownPct,
+              render: (r) => <span className="font-mono tabular-nums">{formatPct(r.drawdownPct)}</span>,
+            },
+            {
+              key: 'totalExposurePct',
+              label: 'Exposure',
+              align: 'right',
+              sortValue: (r) => r.totalExposurePct,
+              exportValue: (r) => r.totalExposurePct,
+              render: (r) => <span className="font-mono tabular-nums">{r.totalExposurePct.toFixed(2)}%</span>,
+            },
+            {
+              key: 'positionCount',
+              label: 'Posisi',
+              align: 'right',
+              sortValue: (r) => r.positionCount,
+              exportValue: (r) => r.positionCount,
+              render: (r) => <span className="font-mono tabular-nums">{r.positionCount}</span>,
+            },
+          ] satisfies FinancialColumn<AlgoPaperReconciliationSnapshot>[]}
+          rowKey={(r) => r.asOf}
+          exportFileName="AlgoTrading_Paper_Reconciliation"
+          emptyTitle="Belum ada snapshot rekonsiliasi"
+          emptyDescription="Gunakan Rekonsiliasi Harian untuk menyimpan snapshot mark-to-market."
         />
       </Panel>
 

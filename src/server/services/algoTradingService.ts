@@ -37,6 +37,7 @@ import type {
   AlgoOhlcvBar,
   AlgoPaperPosition,
   AlgoPaperProposal,
+  AlgoPaperReconciliationSnapshot,
   AlgoRiskMandate,
   AlgoScreeningConfig,
   AlgoSignalOutput,
@@ -100,6 +101,7 @@ interface AlgoPersistedState {
   paperCashIdr: number;
   paperPeakEquityIdr: number;
   realizedPnlIdr: number;
+  reconciliations: AlgoPaperReconciliationSnapshot[];
   auditLog: AlgoAuditLogEntry[];
 }
 
@@ -126,6 +128,7 @@ function createInitialState(): AlgoPersistedState {
     paperCashIdr: DEFAULT_RISK_MANDATE.capitalIdr,
     paperPeakEquityIdr: DEFAULT_RISK_MANDATE.capitalIdr,
     realizedPnlIdr: 0,
+    reconciliations: [],
     auditLog: [
       createAuditEntry(
         'SYSTEM',
@@ -175,6 +178,10 @@ function loadState(): AlgoPersistedState {
           typeof parsed.realizedPnlIdr === 'number' && Number.isFinite(parsed.realizedPnlIdr)
             ? parsed.realizedPnlIdr
             : 0,
+        reconciliations:
+          Array.isArray(parsed.reconciliations)
+            ? parsed.reconciliations.slice(0, 100)
+            : [],
         auditLog:
           Array.isArray(parsed.auditLog) && parsed.auditLog.length > 0
             ? parsed.auditLog.slice(0, 500)
@@ -554,6 +561,7 @@ export async function getAlgoOverviewService() {
       ...paper,
       pendingProposalsCount: state.proposals.filter((p) => p.status === 'PENDING_APPROVAL').length,
       proposals: state.proposals.slice(0, 40),
+      reconciliationHistory: state.reconciliations.slice(0, 30),
     },
     kpi: {
       dataQuality: {
@@ -1325,6 +1333,7 @@ export function resetPaperAccountService(actor: string) {
   state.paperCashIdr = state.mandate.capitalIdr;
   state.paperPeakEquityIdr = state.mandate.capitalIdr;
   state.realizedPnlIdr = 0;
+  state.reconciliations = [];
   appendAudit(
     state,
     actor,
@@ -1341,6 +1350,19 @@ export async function reconcilePaperAccountService(actor: string) {
   const valuation = await computePaperPortfolioValuation(state);
   state.positions = valuation.positions;
   state.paperPeakEquityIdr = valuation.peakEquityIdr;
+  const snapshot: AlgoPaperReconciliationSnapshot = {
+    asOf: new Date().toISOString(),
+    paperCashIdr: valuation.paperCashIdr,
+    positionsValueIdr: valuation.positionsValueIdr,
+    totalEquityIdr: valuation.totalEquityIdr,
+    peakEquityIdr: valuation.peakEquityIdr,
+    drawdownPct: valuation.drawdownPct,
+    totalExposurePct: valuation.totalExposurePct,
+    realizedPnlIdr: valuation.realizedPnlIdr,
+    positionCount: valuation.positions.length,
+    sectorExposurePct: valuation.sectorExposurePct,
+  };
+  state.reconciliations = [snapshot, ...state.reconciliations].slice(0, 100);
   appendAudit(
     state,
     actor,

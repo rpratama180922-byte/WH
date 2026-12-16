@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { Server } from 'node:http';
 import express from 'express';
 import { algoTradingRouter } from './routes/algoTrading.ts';
+import { reconcilePaperAccountService, resetPaperAccountService } from './services/algoTradingService.ts';
 
 function closeTestServer(server: Server): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -29,6 +30,7 @@ test('Algorithmic Trading overview preserves research-only and disabled-broker d
     assert.equal(body.config.executionMode, 'RESEARCH_ONLY');
     assert.equal(body.config.brokerIntegration, 'DISABLED');
     assert.equal(body.config.liveTradingEnabled, false);
+    assert.ok(Array.isArray(body.paperTrading.reconciliationHistory));
   } finally {
     await closeTestServer(server);
   }
@@ -60,4 +62,14 @@ test('Paper proposal, decision, reset, and reconciliation routes require authent
   } finally {
     await closeTestServer(server);
   }
+});
+
+test('Paper reconciliation persists a truthful mark-to-market snapshot', async () => {
+  resetPaperAccountService('TEST_RECONCILIATION');
+  const snapshot = await reconcilePaperAccountService('TEST_RECONCILIATION');
+  assert.equal(snapshot.positions.length, 0);
+  assert.equal(snapshot.totalEquityIdr, 100_000_000);
+  assert.equal(snapshot.positionsValueIdr, 0);
+  assert.equal(snapshot.totalExposurePct, 0);
+  assert.equal(typeof snapshot.sectorExposurePct, 'object');
 });

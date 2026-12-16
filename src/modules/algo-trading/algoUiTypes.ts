@@ -7,6 +7,7 @@ import type {
   AlgoOhlcvBar,
   AlgoPaperPosition,
   AlgoPaperProposal,
+  AlgoPaperReconciliationSnapshot,
   AlgoRiskMandate,
   AlgoScreeningConfig,
   AlgoScreeningItem,
@@ -81,6 +82,7 @@ export interface AlgoOverviewResponse {
     sectorExposurePct: Record<string, number>;
     pendingProposalsCount: number;
     proposals: AlgoPaperProposal[];
+    reconciliationHistory: AlgoPaperReconciliationSnapshot[];
   };
   kpi: {
     dataQuality: {

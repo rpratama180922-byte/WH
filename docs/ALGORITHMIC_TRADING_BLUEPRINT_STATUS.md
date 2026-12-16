@@ -11,6 +11,7 @@
 | Risk engine | Position sizing, exposure, drawdown, spread, slippage and kill-switch gate | Implemented |
 | Paper approval | Idempotent proposals, owner decision, simulated fills and audit ledger | Implemented |
 | Paper reconciliation | Daily market-value mark-to-market, exposure, peak equity and reconciliation audit | Added |
+| Reconciliation ledger | Persisted daily paper valuation snapshots exposed in the Paper Trading tab | Added |
 | Deterministic research | No paid AI dependency is required; verified structured reports are available offline | Implemented |
 | Live safety | Broker integration remains disabled and live trading remains false | Implemented |
 
@@ -27,6 +28,7 @@ The Paper Trading tab now exposes a reconciliation action that persists mark-to-
 - Historical data availability, delistings and corporate actions depend on the configured market-data feed and database.
 - AI prose depends on an optional paid/provider API; deterministic screening, signals, backtests and reports remain available without it.
 - Real-time tick feed, institutional flow, official auction data and full smart-money feeds are not claimed as available.
+- Reconciliation is user-triggered and persisted locally; no autonomous scheduler or broker-side settlement reconciliation is claimed.
 - Strategy PASS statuses are research governance states, not guarantees of future return.
 
 ## Safety Contract

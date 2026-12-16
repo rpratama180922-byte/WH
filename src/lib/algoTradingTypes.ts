@@ -458,6 +458,19 @@ export interface AlgoPaperPosition {
   openedAt: string;
 }
 
+export interface AlgoPaperReconciliationSnapshot {
+  asOf: string;
+  paperCashIdr: number;
+  positionsValueIdr: number;
+  totalEquityIdr: number;
+  peakEquityIdr: number;
+  drawdownPct: number;
+  totalExposurePct: number;
+  realizedPnlIdr: number;
+  positionCount: number;
+  sectorExposurePct: Record<string, number>;
+}
+
 export interface AlgoAuditLogEntry {
   id: string;
   timestamp: string;
