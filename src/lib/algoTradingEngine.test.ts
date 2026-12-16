@@ -9,12 +9,14 @@ import {
   DEFAULT_SCREENING_CONFIG,
   evaluateStockSignal,
   getIdxTickSize,
+  isPaperBuySignalEligible,
   isTradableEquityTicker,
   roundToIdxTick,
   runAlgoBacktest,
+  selectPaperCycleCandidates,
   screenStockUniverse,
 } from './algoTradingEngine.ts';
-import type { AlgoOhlcvBar, AlgoStockInput } from './algoTradingTypes.ts';
+import type { AlgoOhlcvBar, AlgoScreeningItem, AlgoStockInput } from './algoTradingTypes.ts';
 
 function buildSyntheticBars(days = 260, startPrice = 5000, drift = 0.0012): AlgoOhlcvBar[] {
   const bars: AlgoOhlcvBar[] = [];
@@ -251,6 +253,94 @@ test('screenStockUniverse classifies stocks into the 6 blueprint buckets', () =>
     stocks,
     benchmarkBars: buildSyntheticBars(120, 7000, 0.0005),
     config: DEFAULT_SCREENING_CONFIG,
+  });
+
+  test('paper signal cycle selects only eligible, OOS-validated candidates and respects its cap', () => {
+    const screeningItem = (
+      ticker: string,
+      listType: AlgoScreeningItem['listType'],
+      recommendedStrategyId: string | null
+    ): AlgoScreeningItem => ({
+      ticker,
+      name: ticker,
+      exchange: 'IDX (BEI)',
+      sector: 'Keuangan',
+      bucket: 'Strong Trend',
+      listType,
+      timeframe: '1D',
+      close: 1000,
+      changePct: 0,
+      avgDailyValueIdr: 5_000_000_000,
+      avgVolume: 1_000_000,
+      annualizedVolPct: 25,
+      rsi14: 55,
+      adx14: 25,
+      ma20: 1000,
+      ma50: 900,
+      ret20dPct: 5,
+      relativeStrengthPct: 3,
+      zScore20: 1,
+      atrPct: 2,
+      dataStatus: 'DELAYED',
+      priceDate: '2026-12-15',
+      sourceProvider: 'IDX_TEST',
+      passedReasons: [],
+      riskNotes: [],
+      exclusionReasons: [],
+      recommendedStrategyId,
+    });
+
+    const result = selectPaperCycleCandidates({
+      items: [
+        screeningItem('BBCA', 'ELIGIBLE', 'STRAT_TREND_01'),
+        screeningItem('BMRI', 'ELIGIBLE', 'STRAT_TREND_01'),
+        screeningItem('WATCH', 'WATCHLIST', 'STRAT_TREND_01'),
+      ],
+      validatedExperiments: [
+        { ticker: 'BBCA', strategyId: 'STRAT_TREND_01', verdict: 'PASS FOR PAPER TRADING', oosTrades: 8 },
+        { ticker: 'BMRI', strategyId: 'STRAT_TREND_01', verdict: 'NEEDS MORE VALIDATION', oosTrades: 12 },
+      ],
+      limit: 1,
+    });
+
+    assert.deepEqual(result.candidates, [{ ticker: 'BBCA', strategyId: 'STRAT_TREND_01' }]);
+    assert.equal(result.skipped.length, 1);
+    assert.equal(result.skipped[0].ticker, 'BMRI');
+  });
+
+  test('paper BUY proposals require BUY, complete data, and an approved Risk Gate', () => {
+    assert.equal(
+      isPaperBuySignalEligible({
+        signal: 'BUY',
+        risk: { risk_gate: 'APPROVED_FOR_PROPOSAL' },
+        data_status: 'DELAYED',
+      }),
+      true
+    );
+    assert.equal(
+      isPaperBuySignalEligible({
+        signal: 'HOLD',
+        risk: { risk_gate: 'APPROVED_FOR_PROPOSAL' },
+        data_status: 'VALID',
+      }),
+      false
+    );
+    assert.equal(
+      isPaperBuySignalEligible({
+        signal: 'BUY',
+        risk: { risk_gate: 'NOT_APPROVED' },
+        data_status: 'VALID',
+      }),
+      false
+    );
+    assert.equal(
+      isPaperBuySignalEligible({
+        signal: 'BUY',
+        risk: { risk_gate: 'APPROVED_FOR_PROPOSAL' },
+        data_status: 'INCOMPLETE',
+      }),
+      false
+    );
   });
   assert.equal(res.summary.totalScanned, 2);
   const illqRow = res.items.find((x) => x.ticker === 'ILLQ');

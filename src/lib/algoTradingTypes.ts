@@ -471,6 +471,28 @@ export interface AlgoPaperReconciliationSnapshot {
   sectorExposurePct: Record<string, number>;
 }
 
+export interface AlgoPaperSignalCycle {
+  cycleId: string;
+  startedAt: string;
+  completedAt: string | null;
+  status: 'RUNNING' | 'COMPLETED' | 'FAILED';
+  scannedCount: number;
+  eligibleCount: number;
+  evaluatedCount: number;
+  proposalIds: string[];
+  skipped: Array<{
+    ticker: string;
+    strategyId: string | null;
+    reason: string;
+  }>;
+  failureReason?: string;
+}
+
+export interface AlgoPaperCycleCandidate {
+  ticker: string;
+  strategyId: string;
+}
+
 export interface AlgoAuditLogEntry {
   id: string;
   timestamp: string;

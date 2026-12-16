@@ -8,6 +8,7 @@ import type {
   AlgoPaperPosition,
   AlgoPaperProposal,
   AlgoPaperReconciliationSnapshot,
+  AlgoPaperSignalCycle,
   AlgoRiskMandate,
   AlgoScreeningConfig,
   AlgoScreeningItem,
@@ -83,6 +84,7 @@ export interface AlgoOverviewResponse {
     pendingProposalsCount: number;
     proposals: AlgoPaperProposal[];
     reconciliationHistory: AlgoPaperReconciliationSnapshot[];
+    paperSignalCycles: AlgoPaperSignalCycle[];
   };
   kpi: {
     dataQuality: {
