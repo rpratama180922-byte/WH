@@ -21,6 +21,7 @@ import { formatCompactIDR, formatIDR, formatPct } from '../../lib/finance.ts';
 import type { AlgoStrategyDefinition } from '../../lib/algoTradingTypes.ts';
 import {
   dataStatusTone,
+  getDataQualityLabel,
   signalTone,
   type AlgoStockSignalResponse,
 } from './algoUiTypes.ts';
@@ -192,6 +193,16 @@ export function StockSignalDetailView({
                   <StatusTextBadge
                     label={`DATA: ${signalData.audit.dataStatus}`}
                     tone={dataStatusTone(signalData.audit.dataStatus)}
+                  />
+                  <StatusTextBadge
+                    label={`KUALITAS DATA: ${signalData.audit.qualityScore}% · ${getDataQualityLabel(signalData.audit.qualityScore)}`}
+                    tone={
+                      signalData.audit.qualityScore >= 80
+                        ? 'positive'
+                        : signalData.audit.qualityScore >= 60
+                          ? 'warning'
+                          : 'negative'
+                    }
                   />
                   <StatusTextBadge
                     label={`RISK GATE: ${signalData.signal.risk.risk_gate}`}
@@ -384,8 +395,11 @@ export function StockSignalDetailView({
             <Panel>
               <SectionHeader
                 title="Validasi Kualitas Data, Biaya & Skenario"
-                subtitle="Transparansi keterbatasan data, corporate actions, estimasi biaya eksekusi, dan skenario probabilistik."
-                meta={[`Skor Data: ${signalData.audit.qualityScore}/100`, `${signalData.audit.totalBars} bar OHLCV`]}
+                subtitle="Skor 0-100% menilai kelengkapan, validitas, dan kesegaran OHLCV (bagus >=80%, cukup 60-79%, lemah <60%); bukan probabilitas profit atau confidence model."
+                meta={[
+                  `Kualitas data: ${signalData.audit.qualityScore}% · ${getDataQualityLabel(signalData.audit.qualityScore)}`,
+                  `${signalData.audit.totalBars} bar OHLCV`,
+                ]}
               />
               <div className="p-4 space-y-4 text-xs">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono tabular-nums text-[11px]">

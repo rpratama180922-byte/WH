@@ -24,6 +24,10 @@ const PERSISTED_TABLES = new Set([
   'asset_identifiers',
   'asset_metadata',
   'market_indices',
+  'index_prices',
+  'market_prices',
+  'market_statistics',
+  'fx_rates',
   'benchmark_definitions',
   'provider_mappings',
   'company_profiles',
@@ -134,6 +138,10 @@ const PERSISTED_TABLES = new Set([
   'research_versions',
   'analyst_report_versions',
 ]);
+
+export function isSnapshotPersistedTable(tableName: string): boolean {
+  return PERSISTED_TABLES.has(tableName);
+}
 
 function serializeSnapshotValue(val: unknown): unknown {
   if (val instanceof Date) return { __wtDate: val.toISOString() };

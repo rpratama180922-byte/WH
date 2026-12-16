@@ -10,7 +10,7 @@ The platform explicitly distinguishes live external feeds from reference benchma
 
 | Source Tag in Codebase | Origin | Scope | Freshness / TTL |
 |---|---|---|---|
-| `YAHOO_FINANCE_IDX` | Yahoo Finance v8 Chart & Fundamentals Timeseries v1 + QuoteSummary v10 | IDX stock OHLCV (`.JK`), indices (`^JKSE`, `LQ45`, `IDX30`), `USDIDR=X` FX, annual financial statements & shareholding breakdown | Auto-synced when latest DB bar `> 4` hours old; manual trigger via `POST /api/market/sync` or `POST /api/market/stocks/:symbol/financials/sync` |
+| `YAHOO_FINANCE_IDX` | Yahoo Finance v8 Chart & Fundamentals Timeseries v1 + QuoteSummary v10 | IDX stock OHLCV (`.JK`), indices (`^JKSE`, `LQ45`, `IDX30`), `USDIDR=X` FX, annual financial statements & shareholding breakdown | Manual refresh by default; optional schedules run only when explicitly enabled; cached data remains available offline |
 | `YAHOO_FINANCE_GLOBAL` | Yahoo Finance v8 delayed quote stream | Global macro indicators (`^GSPC`, `^TNX`, `BZ=F`, `GC=F`, `MTF=F`, `DX-Y.NYB`, `USDIDR=X`) | Live on-demand fetch in `GET /api/market/global-macro` |
 | `IDX_REFERENCE_BASELINE` | Curated baseline catalog (`src/services/marketData/seedCatalog.ts`) | Seeded 50+ IDX tickers, 11 IDX-IC sectors, baseline multi-year financial ratios & fallback OHLCV | Bootstrapped by `ensureMarketMasterSeeded()` if Yahoo offline or cold boot |
 | `REFERENCE_BENCHMARK` | Curated reference parameters | SBN & UST yield curve tenors, BI Rate benchmark, Taylor Rule policy inputs, Economic Calendar (`dayOffset` relative to `latestDate`) | User-editable in UI; Calendar enriched with live DB sector returns |
@@ -24,9 +24,9 @@ The platform explicitly distinguishes live external feeds from reference benchma
 1. **Cold Boot Seeding (`ensureMarketMasterSeeded`)**:
    - Guarded by an in-memory promise lock to prevent duplicate parallel seeding.
    - Ensures `IDX` exchange (`lot_size = 100`, `currency = IDR`, `timezone = Asia/Jakarta`), `11` IDX-IC sectors, industries, assets (`BBCA`, `BBRI`, `BMRI`, `TLKM`, `ASII`, `ADRO`, etc.), `market_indices`, baseline `market_prices`, `index_prices`, `financial_periods`, `financial_statements`, `financial_ratios`, `dividends`, and `data_providers` (`YAHOO_IDX`, `IDX_SEED`) exist.
-2. **Staleness Detection (`ensureLivePricesFresh`)**:
-   - Inspects max `fetchedAt` and latest `priceDate` in `market_prices`.
-   - When stale (`> 4` hours or missing latest Jakarta trading day), `DataSynchronizationService.syncAllMarketData()` runs incrementally, logging a row in `data_sync_jobs` (`RUNNING` -> `COMPLETED`/`PARTIAL`/`FAILED`) and step-by-step entries in `data_sync_logs`.
+2. **Local-first Reads & Manual Synchronization (`ensureLivePricesFresh`)**:
+   - Reads and initializes the local cache without starting a network request. This keeps desktop workflows available when disconnected and avoids background refreshes during ordinary page/API reads. The optional market-data scheduler remains off unless a user enables it.
+   - The explicit manual sync action uses the local Python multi-source collector when available and the TypeScript provider as fallback. It records source, status, and timestamp in `data_sync_jobs` / `data_sync_logs`; a failed provider run leaves last-good OHLCV rows untouched.
 3. **Live Annual Financial Statement Sync (`ensureAssetFinancialsLive`)**:
    - Calls `YahooFinanceIDXProvider.fetchAnnualFinancials(yahooSymbol)` hitting `/ws/fundamentals-timeseries/v1/finance/timeseries/{symbol}` across **Income Statement** (`TotalRevenue`, `GrossProfit`, `OperatingIncome`, `NetIncome`, `EBIT`, `EBITDA`, `BasicEPS`, `DilutedEPS`), **Balance Sheet** (`TotalAssets`, `TotalLiabilitiesNetMinorityInterest`, `StockholdersEquity`, `CurrentAssets`, `CurrentLiabilities`, `TotalDebt`, `CashAndCashEquivalents`, `OrdinarySharesNumber`), and **Cash Flow** (`OperatingCashFlow`, `CapitalExpenditure`, `FreeCashFlow`, `CashDividendsPaid`).
    - **Currency Normalization**: Reads reporting currency metadata; if reported in `USD` (common among IDX coal/commodity/energy issuers such as `ADRO`, `ITMG`, `MDKA`, `PGAS`), multiplies monetary values by the matching fiscal-year `USDIDR=X` rate before persisting in `IDR`.
@@ -55,4 +55,6 @@ The platform explicitly distinguishes live external feeds from reference benchma
 ## 5. Resilient Database Failover (`src/db/mockDb.ts`)
 
 - When PostgreSQL cannot be reached (for example offline/local preview without Cloud SQL env vars), `src/db/index.ts` routes Drizzle operations through `mockDb.ts`, persisting JSON state in `.data/wealthterminal-mockdb.json`.
-- On startup, `ensureMarketMasterSeeded()` populates the `mockDb` store identically so every page—Screener, Charts, Ledger, Quant Lab, Backtester, Alerts—remains functional while maintaining identical TypeScript shapes.
+- Desktop startup stores that snapshot under Electron `userData/data`; it includes `market_prices`, `index_prices`, `market_statistics`, and `fx_rates` alongside portfolio and reference data, so market history survives an application restart without PostgreSQL.
+- On startup, `ensureMarketMasterSeeded()` fills only missing local reference data. Deterministic TypeScript/Python quantitative calculations use the local cache and do not require a paid AI API; provider-backed news, AI, and fresh market data remain explicitly connection-dependent.
+- Signal quality is reported as a 0-100% data-quality score based on OHLCV validity, coverage, and freshness (`BAGUS` >=80%, `CUKUP` 60-79%, `LEMAH` <60%). A cached series older than seven days is labeled stale and abstains as `DATA INSUFFICIENT`; this percentage is not model confidence or probability of profit.

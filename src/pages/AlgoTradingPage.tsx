@@ -9,10 +9,13 @@ import {
   RefreshCw,
   ShieldAlert,
   Target,
+  Wifi,
+  WifiOff,
   Workflow,
 } from 'lucide-react';
 import { PageHeader, Panel, TableSkeleton } from '../components/ui/TerminalPrimitives.tsx';
 import { useTerminal } from '../context/TerminalContext.tsx';
+import { readSelectedIssuerSymbols } from '../lib/selectedIssuers.ts';
 import type {
   AlgoBacktestResult,
   AlgoRiskMandate,
@@ -64,6 +67,19 @@ const ALGO_TABS: Array<{
 
 const POPULAR_IDX_TICKERS = ['BBCA', 'BBRI', 'BMRI', 'TLKM', 'ASII', 'ICBP'];
 
+interface ManualSyncStatus {
+  lastSuccessfulSyncAt: string | null;
+}
+
+interface ManualSyncRun {
+  status: 'SUCCESS' | 'PARTIAL' | 'FAILED';
+  message: string;
+  engine: 'PYTHON_MULTI_SOURCE' | 'TS_PROVIDER_FALLBACK';
+  updatedSymbols: number;
+  requestedSymbols: number;
+  sources: string[];
+}
+
 export function AlgoTradingPage({
   basePath = '/algo-trading',
   activeTabOverride,
@@ -95,6 +111,13 @@ export function AlgoTradingPage({
   const [overview, setOverview] = useState<AlgoOverviewResponse | null>(null);
   const [overviewLoading, setOverviewLoading] = useState(true);
   const [overviewError, setOverviewError] = useState<string | null>(null);
+  const [manualSyncStatus, setManualSyncStatus] = useState<ManualSyncStatus | null>(null);
+  const [manualSyncRun, setManualSyncRun] = useState<ManualSyncRun | null>(null);
+  const [manualSyncError, setManualSyncError] = useState<string | null>(null);
+  const [manualSyncing, setManualSyncing] = useState(false);
+  const [connectionOnline, setConnectionOnline] = useState(
+    () => typeof navigator === 'undefined' || navigator.onLine
+  );
 
   const [screening, setScreening] = useState<AlgoScreeningResponse | null>(null);
   const [screeningLoading, setScreeningLoading] = useState(false);
@@ -131,6 +154,17 @@ export function AlgoTradingPage({
       setOverviewError(err instanceof Error ? err.message : 'Gagal memuat modul Algorithmic Trading.');
     } finally {
       setOverviewLoading(false);
+    }
+  }, [apiFetch]);
+
+  const loadManualSyncStatus = useCallback(async () => {
+    try {
+      const status = await apiFetch<ManualSyncStatus>('/api/market/auto-refresh/status');
+      setManualSyncStatus(status);
+    } catch (err) {
+      setManualSyncError(
+        err instanceof Error ? `Status sinkronisasi tidak tersedia: ${err.message}` : 'Status sinkronisasi tidak tersedia.'
+      );
     }
   }, [apiFetch]);
 
@@ -199,6 +233,65 @@ export function AlgoTradingPage({
     },
     [apiFetch, loadOverview]
   );
+
+  const handleManualMarketSync = useCallback(async () => {
+    if (!connectionOnline) {
+      setManualSyncError('Perangkat sedang offline. Data lokal tetap dapat dibaca; sambungkan internet untuk sinkronisasi.');
+      return;
+    }
+
+    const savedSymbols = readSelectedIssuerSymbols();
+    const symbols = savedSymbols.length > 0 ? savedSymbols : [selectedTicker];
+    setManualSyncing(true);
+    setManualSyncError(null);
+    try {
+      const response = await apiFetch<{ run: ManualSyncRun }>('/api/market/auto-refresh/trigger', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ symbols, range: '1y' }),
+      });
+      setManualSyncRun(response.run);
+
+      if (response.run.status === 'FAILED') {
+        const message = 'Sinkronisasi gagal; cache lokal terakhir dipertahankan. Periksa koneksi dan sumber data.';
+        setManualSyncError(message);
+        notify('error', message);
+      } else if (response.run.status === 'PARTIAL') {
+        const message = `Sinkronisasi parsial (${response.run.updatedSymbols}/${response.run.requestedSymbols} emiten); data lokal lainnya tetap tersedia.`;
+        setManualSyncError(message);
+        notify('error', message);
+      } else {
+        notify(
+          'success',
+          `Sinkronisasi selesai: ${response.run.updatedSymbols} emiten diperbarui melalui ${response.run.engine}.`
+        );
+      }
+
+      await Promise.all([loadManualSyncStatus(), loadOverview()]);
+      if (activeTab === 'signal-detail') {
+        await handleEvaluateSignal(selectedTicker, selectedStrategyId);
+      }
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? `Sinkronisasi gagal; cache lokal terakhir dipertahankan. ${err.message}`
+          : 'Sinkronisasi gagal; cache lokal terakhir dipertahankan.';
+      setManualSyncError(message);
+      notify('error', message);
+    } finally {
+      setManualSyncing(false);
+    }
+  }, [
+    activeTab,
+    apiFetch,
+    connectionOnline,
+    handleEvaluateSignal,
+    loadManualSyncStatus,
+    loadOverview,
+    notify,
+    selectedStrategyId,
+    selectedTicker,
+  ]);
 
   const handleRunBacktest = useCallback(
     async (params: {
@@ -405,6 +498,18 @@ export function AlgoTradingPage({
   }, [loadOverview]);
 
   useEffect(() => {
+    void loadManualSyncStatus();
+    const updateConnection = () => setConnectionOnline(navigator.onLine);
+    window.addEventListener('online', updateConnection);
+    window.addEventListener('offline', updateConnection);
+    updateConnection();
+    return () => {
+      window.removeEventListener('online', updateConnection);
+      window.removeEventListener('offline', updateConnection);
+    };
+  }, [loadManualSyncStatus]);
+
+  useEffect(() => {
     if (overview) {
       onPendingProposalsCountChange?.(overview.paperTrading.pendingProposalsCount);
     }
@@ -470,6 +575,52 @@ export function AlgoTradingPage({
           </button>
         }
       />
+
+      <Panel className="p-3.5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <span className={`inline-flex items-center gap-1.5 font-semibold ${connectionOnline ? 'text-[var(--wt-positive)]' : 'text-[var(--wt-warning)]'}`}>
+                {connectionOnline ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
+                {connectionOnline ? 'Koneksi perangkat tersedia' : 'Offline'}
+              </span>
+              <span className="text-[var(--wt-muted)]">
+                Sinkronisasi sukses terakhir:{' '}
+                <strong className="text-[var(--wt-text)]">
+                  {manualSyncStatus?.lastSuccessfulSyncAt
+                    ? new Date(manualSyncStatus.lastSuccessfulSyncAt).toLocaleString('id-ID')
+                    : 'belum tercatat'}
+                </strong>
+              </span>
+            </div>
+            <p className="text-[11px] text-[var(--wt-muted)]">
+              Analisis membaca data lokal tersimpan. Pembacaan tidak memicu sinkronisasi; gunakan tombol ini untuk memperbarui manual. Jadwal terpisah hanya berjalan jika diaktifkan pengguna.
+            </p>
+            {manualSyncRun && (
+              <p className="text-[10px] text-[var(--wt-muted)]">
+                Percobaan terakhir: {manualSyncRun.engine} · {manualSyncRun.sources.join(', ') || 'sumber belum tersedia'}
+              </p>
+            )}
+            {manualSyncError && (
+              <p role="status" className="text-[11px] text-[var(--wt-warning)]">
+                {manualSyncError}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleManualMarketSync()}
+            disabled={manualSyncing || !connectionOnline}
+            title={!connectionOnline ? 'Sambungkan internet untuk sinkronisasi manual.' : 'Perbarui data cache lokal sekarang.'}
+            className="wt-btn-secondary inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 disabled:opacity-45"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${manualSyncing ? 'animate-spin' : ''}`} />
+            {manualSyncing
+              ? 'Menyinkronkan...'
+              : `Sinkronkan sekarang (${readSelectedIssuerSymbols().length || 1} emiten)`}
+          </button>
+        </div>
+      </Panel>
 
       {showTabNavigation && (
         <div

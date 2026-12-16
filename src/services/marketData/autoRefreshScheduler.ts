@@ -14,6 +14,7 @@ import {
   DataSynchronizationService,
   ensureMarketMasterSeeded,
 } from './syncService.ts';
+import { DataValidationService } from './validation.ts';
 import { domainEventBus } from '../../server/services/domainEventBus.ts';
 
 export interface AutoRefreshRunRecord {
@@ -37,6 +38,7 @@ export interface AutoRefreshStatus {
   running: boolean;
   selectedSymbolsCount: number;
   lastRunAt: string | null;
+  lastSuccessfulSyncAt: string | null;
   nextRunAt: string | null;
   lastDurationMs: number | null;
   lastEngine: 'PYTHON_MULTI_SOURCE' | 'TS_PROVIDER_FALLBACK' | null;
@@ -47,7 +49,7 @@ export interface AutoRefreshStatus {
   recentRuns: AutoRefreshRunRecord[];
 }
 
-interface PythonCollectorPayload {
+export interface PythonCollectorPayload {
   collectedAt?: string;
   durationMs?: number;
   sources?: string[];
@@ -97,7 +99,14 @@ function normalizeRequestedSymbols(symbols: unknown): string[] {
   )].slice(0, 51);
 }
 
-class MarketAutoRefreshScheduler {
+export class MarketAutoRefreshScheduler {
+  constructor(
+    private readonly pythonCollector?: (
+      symbols: string[],
+      range: string
+    ) => Promise<PythonCollectorPayload>
+  ) {}
+
   private enabled = false;
   private intervalMinutes = 15;
   private selectedSymbols: string[] = [];
@@ -108,14 +117,15 @@ class MarketAutoRefreshScheduler {
   private lastDurationMs: number | null = null;
   private lastEngine: 'PYTHON_MULTI_SOURCE' | 'TS_PROVIDER_FALLBACK' | null = null;
   private lastUpdatedSymbols = 0;
+  private lastSuccessfulSyncAt: string | null = null;
   private totalCatalogSymbols = 0;
   private latestFxRates: Record<string, number> = {};
   private activeSources: Array<{ name: string; status: 'ACTIVE' | 'STANDBY' | 'DEGRADED' }> = [
     { name: 'Emiten pilihan (maksimal 50)', status: 'STANDBY' },
-    { name: 'Yahoo Finance IDX (.JK)', status: 'ACTIVE' },
-    { name: 'Yahoo Finance Fundamentals', status: 'ACTIVE' },
-    { name: 'Frankfurter ECB FX', status: 'ACTIVE' },
-    { name: 'Open ExchangeRate API', status: 'ACTIVE' },
+    { name: 'Yahoo Finance IDX (.JK)', status: 'STANDBY' },
+    { name: 'Yahoo Finance Fundamentals', status: 'STANDBY' },
+    { name: 'Frankfurter ECB FX', status: 'STANDBY' },
+    { name: 'Open ExchangeRate API', status: 'STANDBY' },
   ];
   private recentRuns: AutoRefreshRunRecord[] = [];
 
@@ -180,6 +190,14 @@ class MarketAutoRefreshScheduler {
   }
 
   async getStatus(): Promise<AutoRefreshStatus> {
+    const [lastSuccessfulJob] = await db
+      .select({ finishedAt: dataSyncJobs.finishedAt })
+      .from(dataSyncJobs)
+      .where(eq(dataSyncJobs.status, 'SUCCESS'))
+      .orderBy(sql`${dataSyncJobs.finishedAt} DESC`)
+      .limit(1);
+    this.lastSuccessfulSyncAt = lastSuccessfulJob?.finishedAt?.toISOString() ?? null;
+
     if (this.totalCatalogSymbols === 0) {
       try {
         await ensureMarketMasterSeeded();
@@ -194,6 +212,7 @@ class MarketAutoRefreshScheduler {
       intervalMinutes: this.intervalMinutes,
       running: this.running,
       lastRunAt: this.lastRunAt,
+      lastSuccessfulSyncAt: this.lastSuccessfulSyncAt,
       nextRunAt: this.enabled ? this.nextRunAt : null,
       lastDurationMs: this.lastDurationMs,
       lastEngine: this.lastEngine,
@@ -207,6 +226,10 @@ class MarketAutoRefreshScheduler {
   }
 
   private runPythonCollector(symbols: string[], range = '1mo'): Promise<PythonCollectorPayload> {
+    if (this.pythonCollector) {
+      return this.pythonCollector(symbols, range);
+    }
+
     return new Promise((resolve, reject) => {
       if (symbols.length === 0 || symbols.length > 50) {
         reject(new Error('Kolektor multi-sumber hanya menerima 1–50 emiten pilihan.'));
@@ -389,37 +412,66 @@ class MarketAutoRefreshScheduler {
           const asset = assetBySymbol.get(sym);
           if (!asset) continue;
 
-          const bars = q.bars ?? [];
-          if (bars.length > 0) {
-            for (const b of bars.slice(-30)) {
-              batchedPriceRows.push({
-                assetId: asset.id,
-                priceDate: b.date,
-                open: b.open.toFixed(4),
-                high: b.high.toFixed(4),
-                low: b.low.toFixed(4),
-                close: b.close.toFixed(4),
-                adjClose: b.adjClose.toFixed(4),
-                volume: String(Math.round(b.volume)),
-                tradingValue: (b.close * b.volume).toFixed(2),
-                sourceProvider: 'YAHOO_IDX',
-              });
-            }
-          }
+          const validation = DataValidationService.validateBars(
+            (q.bars ?? []).map((bar) => ({
+              symbol: sym,
+              priceDate: bar.date,
+              open: bar.open,
+              high: bar.high,
+              low: bar.low,
+              close: bar.close,
+              adjClose: bar.adjClose,
+              volume: bar.volume,
+              tradingValue: bar.close * bar.volume,
+              sourceProvider: 'YAHOO_IDX',
+            }))
+          );
+          if (validation.validBars.length === 0) continue;
 
-          if (q.price && q.price > 0) {
-            const shares = Number(asset.sharesOutstanding ?? 0);
-            const statDate = q.latestDate ?? new Date().toISOString().slice(0, 10);
-            batchedStatRows.push({
+          const validBars = validation.validBars.slice(-30);
+          for (const bar of validBars) {
+            batchedPriceRows.push({
               assetId: asset.id,
-              statDate,
-              marketCap: shares > 0 ? (q.price * shares).toFixed(2) : null,
-              avgVolume30d: String(Math.round(q.avgVolume30d ?? q.latestVolume ?? 0)),
-              high52w: q.high52w ? q.high52w.toFixed(4) : null,
-              low52w: q.low52w ? q.low52w.toFixed(4) : null,
+              priceDate: bar.priceDate,
+              open: bar.open.toFixed(4),
+              high: bar.high.toFixed(4),
+              low: bar.low.toFixed(4),
+              close: bar.close.toFixed(4),
+              adjClose: bar.adjClose.toFixed(4),
+              volume: String(Math.round(bar.volume)),
+              tradingValue: bar.tradingValue.toFixed(2),
               sourceProvider: 'YAHOO_IDX',
             });
           }
+
+          const latestBar = validBars[validBars.length - 1];
+          const currentPrice =
+            typeof q.price === 'number' && Number.isFinite(q.price) && q.price > 0
+              ? q.price
+              : latestBar.close;
+          const shares = Number(asset.sharesOutstanding ?? 0);
+          const recent30 = validation.validBars.slice(-30);
+          const high52w = Math.max(...validation.validBars.slice(-252).map((bar) => bar.high));
+          const low52w = Math.min(...validation.validBars.slice(-252).map((bar) => bar.low));
+          const averageVolume =
+            typeof q.avgVolume30d === 'number' && Number.isFinite(q.avgVolume30d) && q.avgVolume30d >= 0
+              ? q.avgVolume30d
+              : recent30.reduce((sum, bar) => sum + bar.volume, 0) / recent30.length;
+          batchedStatRows.push({
+            assetId: asset.id,
+            statDate: latestBar.priceDate,
+            marketCap: shares > 0 ? (currentPrice * shares).toFixed(2) : null,
+            avgVolume30d: String(Math.round(averageVolume)),
+            high52w:
+              typeof q.high52w === 'number' && Number.isFinite(q.high52w) && q.high52w > 0
+                ? q.high52w.toFixed(4)
+                : high52w.toFixed(4),
+            low52w:
+              typeof q.low52w === 'number' && Number.isFinite(q.low52w) && q.low52w > 0
+                ? q.low52w.toFixed(4)
+                : low52w.toFixed(4),
+            sourceProvider: 'YAHOO_IDX',
+          });
 
           updatedCount++;
         }
@@ -509,6 +561,9 @@ class MarketAutoRefreshScheduler {
       };
 
       this.lastRunAt = finishedAt;
+      if (status === 'SUCCESS') {
+        this.lastSuccessfulSyncAt = finishedAt;
+      }
       this.lastDurationMs = durationMs;
       this.lastEngine = engine;
       this.lastUpdatedSymbols = updatedCount;

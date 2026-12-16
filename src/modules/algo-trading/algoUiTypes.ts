@@ -220,6 +220,12 @@ export function signalTone(signal: AlgoSignalCategory): 'positive' | 'negative' 
   }
 }
 
+export function getDataQualityLabel(score: number): 'BAGUS' | 'CUKUP' | 'LEMAH' {
+  if (score >= 80) return 'BAGUS';
+  if (score >= 60) return 'CUKUP';
+  return 'LEMAH';
+}
+
 export function verdictTone(verdict: AlgoValidationVerdict): 'positive' | 'negative' | 'warning' | 'info' | 'neutral' {
   switch (verdict) {
     case 'PASS FOR PAPER TRADING':

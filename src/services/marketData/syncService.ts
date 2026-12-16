@@ -821,75 +821,9 @@ const INDEX_YAHOO_MAP: Record<string, string> = {
   IDX80: 'IDX80.JK',
 };
 
-let liveSyncPromise: Promise<void> | null = null;
-let lastLiveSyncMs = 0;
-let liveDataVerifiedInDb = false;
-const LIVE_SYNC_TTL_MS = 5 * 60 * 1000;
-
-export async function ensureLivePricesFresh(force = false): Promise<void> {
+export async function ensureLivePricesFresh(): Promise<void> {
+  // Reads initialize the local cache only; network refreshes use explicit manual-sync endpoints.
   await ensureMarketMasterSeeded();
-
-  if (force) {
-    if (liveSyncPromise) return liveSyncPromise;
-  } else {
-    const now = Date.now();
-    // Serve local DB immediately (Stale-While-Revalidate) so UI never stalls 15s on cold start or slow networks
-    if (liveSyncPromise) {
-      return;
-    }
-    if (lastLiveSyncMs > 0 && now - lastLiveSyncMs < LIVE_SYNC_TTL_MS) {
-      return;
-    }
-
-    try {
-      const idxCheck = await db.execute(sql`
-        SELECT mi.symbol, ip.source_provider, ip.fetched_at, ip.price_date::text AS price_date
-        FROM market_indices mi
-        LEFT JOIN LATERAL (
-          SELECT source_provider, fetched_at, price_date
-          FROM index_prices
-          WHERE index_id = mi.id
-          ORDER BY price_date DESC
-          LIMIT 1
-        ) ip ON true
-      `);
-      const rows = (idxCheck?.rows ?? []) as Array<{
-        symbol: string;
-        source_provider: string | null;
-        fetched_at: string | null;
-      }>;
-      const ihsgRow = rows.find((r) => r.symbol === '^JKSE');
-      const ihsgFetchedMs = ihsgRow?.fetched_at ? new Date(ihsgRow.fetched_at).getTime() : 0;
-      const isLiveRow = Boolean(ihsgRow?.source_provider && ihsgRow.source_provider !== 'IDX_REFERENCE_BASELINE');
-      if (isLiveRow && ihsgFetchedMs && now - ihsgFetchedMs < LIVE_SYNC_TTL_MS) {
-        liveDataVerifiedInDb = true;
-        lastLiveSyncMs = ihsgFetchedMs;
-        return;
-      }
-    } catch {
-      // Proceed to non-blocking background refresh
-    }
-  }
-
-  const run = (async () => {
-    try {
-      const svc = new DataSynchronizationService();
-      await svc.syncLivePrices();
-      liveDataVerifiedInDb = true;
-    } catch (err) {
-      console.warn('Background live market sync warning:', err instanceof Error ? err.message : err);
-    } finally {
-      lastLiveSyncMs = Date.now();
-      liveSyncPromise = null;
-    }
-  })();
-
-  liveSyncPromise = run;
-  if (force) {
-    return run;
-  }
-  // Non-blocking SWR: return immediately with seeded/cached data while live sync refreshes in background
-  return;
 }
 
 export class DataSynchronizationService {

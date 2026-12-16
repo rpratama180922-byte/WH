@@ -17,11 +17,14 @@ import {
   screenStockUniverse,
 } from './algoTradingEngine.ts';
 import type { AlgoOhlcvBar, AlgoScreeningItem, AlgoStockInput } from './algoTradingTypes.ts';
+import { getDataQualityLabel, signalTone } from '../modules/algo-trading/algoUiTypes.ts';
 
 function buildSyntheticBars(days = 260, startPrice = 5000, drift = 0.0012): AlgoOhlcvBar[] {
   const bars: AlgoOhlcvBar[] = [];
   let price = startPrice;
-  const baseDate = new Date('2025-01-02T00:00:00Z');
+  const baseDate = new Date();
+  baseDate.setUTCHours(0, 0, 0, 0);
+  baseDate.setUTCDate(baseDate.getUTCDate() - days + 1);
   for (let i = 0; i < days; i++) {
     const dt = new Date(baseDate.getTime() + i * 86400000);
     const wave = Math.sin(i / 9) * 0.008 + Math.cos(i / 21) * 0.005;
@@ -74,6 +77,16 @@ test('auditMarketData blocks empty/invalid OHLCV and never mislabels EOD as LIVE
   const validAudit = auditMarketData({ ticker: 'BBCA', bars, sourceName: 'IDX_TEST_FEED' });
   assert.equal(validAudit.isValidForAnalysis, true);
   assert.notEqual(validAudit.dataStatus, 'LIVE');
+});
+
+test('data quality labels use explicit completeness thresholds', () => {
+  assert.equal(getDataQualityLabel(85), 'BAGUS');
+  assert.equal(getDataQualityLabel(60), 'CUKUP');
+  assert.equal(getDataQualityLabel(59), 'LEMAH');
+  assert.equal(signalTone('BUY'), 'positive');
+  assert.equal(signalTone('HOLD'), 'info');
+  assert.equal(signalTone('RISK BLOCKED'), 'negative');
+  assert.equal(signalTone('DATA INSUFFICIENT'), 'warning');
 });
 
 test('calculatePositionSizing applies Section 7.4 formula and 100-share IDX lot rounding', () => {
@@ -189,6 +202,7 @@ test('evaluateStockSignal applies hard drawdown and exposure vetoes', () => {
     currentSectorExposurePct: 5,
     currentDrawdownPct: -20,
   });
+
   assert.equal(
     drawdownBlocked.signal.risk.gate_steps.some((step) => step.name.includes('Drawdown') && step.severity === 'BLOCK'),
     true
@@ -208,6 +222,98 @@ test('evaluateStockSignal applies hard drawdown and exposure vetoes', () => {
     exposureBlocked.signal.risk.gate_steps.some((step) => step.name.includes('Exposure') && step.severity === 'BLOCK'),
     true
   );
+});
+
+test('evaluateStockSignal abstains when cached market data is stale', () => {
+  const freshBars = buildSyntheticBars(180, 7500, 0.0018);
+  const staleBars = freshBars.map((bar) => ({
+    ...bar,
+    date: new Date(Date.parse(bar.date) - 30 * 86_400_000).toISOString().slice(0, 10),
+  }));
+  const last = staleBars[staleBars.length - 1];
+  const stock: AlgoStockInput = {
+    ticker: 'BBCA',
+    name: 'Bank Central Asia Tbk',
+    exchange: 'IDX (BEI)',
+    sector: 'Keuangan',
+    assetType: 'STOCK',
+    listingStatus: 'ACTIVE',
+    close: last.close,
+    prevClose: staleBars[staleBars.length - 2].close,
+    changePct: 1.1,
+    volume: last.volume,
+    tradingValue: last.close * last.volume,
+    marketCap: 1_000_000_000_000_000,
+    priceDate: last.date,
+    sourceProvider: 'IDX_TEST_FEED',
+    bars: staleBars,
+  };
+
+  const result = evaluateStockSignal({
+    stock,
+    bars: staleBars,
+    strategy: DEFAULT_ALGO_STRATEGIES[0],
+    mandate: DEFAULT_RISK_MANDATE,
+    moduleConfig: { ...DEFAULT_ALGO_CONFIG, killSwitchActive: false },
+  });
+
+  assert.equal(result.audit.dataStatus, 'HISTORICAL');
+  assert.equal(result.audit.qualityScore, 90);
+  assert.equal(result.signal.signal, 'DATA INSUFFICIENT');
+  assert.equal(result.signal.risk.risk_gate, 'DATA_BLOCKED');
+  assert.equal(result.signal.decision, 'FIX_DATA_FIRST');
+
+  const incompleteBars = freshBars.slice(-20);
+  const incompleteStock = { ...stock, bars: incompleteBars, priceDate: incompleteBars.at(-1)?.date ?? null };
+  const incompleteResult = evaluateStockSignal({
+    stock: incompleteStock,
+    bars: incompleteBars,
+    strategy: DEFAULT_ALGO_STRATEGIES[0],
+    mandate: DEFAULT_RISK_MANDATE,
+    moduleConfig: { ...DEFAULT_ALGO_CONFIG, killSwitchActive: false },
+  });
+  assert.equal(incompleteResult.audit.dataStatus, 'INCOMPLETE');
+  assert.equal(incompleteResult.audit.qualityScore, 40);
+  assert.equal(incompleteResult.signal.signal, 'DATA INSUFFICIENT');
+  assert.equal(incompleteResult.signal.risk.risk_gate, 'DATA_BLOCKED');
+});
+
+test('evaluateStockSignal does not treat reference baseline bars as actual market data', () => {
+  const bars = buildSyntheticBars(180, 7500, 0.0018).map((bar) => ({
+    ...bar,
+    sourceProvider: 'IDX_REFERENCE_BASELINE',
+  }));
+  const last = bars[bars.length - 1];
+  const stock: AlgoStockInput = {
+    ticker: 'BBCA',
+    name: 'Bank Central Asia Tbk',
+    exchange: 'IDX (BEI)',
+    sector: 'Keuangan',
+    assetType: 'STOCK',
+    listingStatus: 'ACTIVE',
+    close: last.close,
+    prevClose: bars[bars.length - 2].close,
+    changePct: 1.1,
+    volume: last.volume,
+    tradingValue: last.close * last.volume,
+    marketCap: 1_000_000_000_000_000,
+    priceDate: last.date,
+    sourceProvider: 'IDX_REFERENCE_BASELINE',
+    bars,
+  };
+  const result = evaluateStockSignal({
+    stock,
+    bars,
+    strategy: DEFAULT_ALGO_STRATEGIES[0],
+    mandate: DEFAULT_RISK_MANDATE,
+    moduleConfig: { ...DEFAULT_ALGO_CONFIG, killSwitchActive: false },
+  });
+
+  assert.equal(result.audit.dataStatus, 'INCOMPLETE');
+  assert.equal(result.audit.qualityScore, 40);
+  assert.equal(getDataQualityLabel(result.audit.qualityScore), 'LEMAH');
+  assert.equal(result.signal.signal, 'DATA INSUFFICIENT');
+  assert.equal(result.signal.risk.risk_gate, 'DATA_BLOCKED');
 });
 
 test('screenStockUniverse classifies stocks into the 6 blueprint buckets', () => {

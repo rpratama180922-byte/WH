@@ -619,11 +619,22 @@ export function auditMarketData(params: {
   }
 
   const latestBar = sorted[sorted.length - 1] ?? null;
+  const sourceName = params.sourceName || latestBar?.sourceProvider || 'IDX_HISTORICAL_REPOSITORY';
+  const isReferenceOnlySource =
+    /(?:^|[_\s-])(BASELINE|SEED|SIMULATED|MOCK)(?:$|[_\s-])/i.test(sourceName);
+  if (isReferenceOnlySource) {
+    issues.push(`Sumber ${sourceName} adalah data referensi, bukan observasi pasar aktual; sinkronkan data sebelum membuat sinyal.`);
+  }
   const marketTimestamp = latestBar ? `${latestBar.date}T16:00:00+07:00` : null;
   const daysOld = latestBar ? Math.max(0, Math.floor((now.getTime() - Date.parse(latestBar.date)) / 86_400_000)) : 999;
 
   let dataStatus: AlgoDataStatus = 'DELAYED';
-  if (!latestBar || sorted.length < 30 || invalidPriceBarsCount > Math.max(2, sorted.length * 0.05)) {
+  if (
+    !latestBar ||
+    sorted.length < 30 ||
+    invalidPriceBarsCount > Math.max(2, sorted.length * 0.05) ||
+    isReferenceOnlySource
+  ) {
     dataStatus = 'INCOMPLETE';
   } else if (daysOld > 7) {
     dataStatus = 'HISTORICAL';
@@ -642,19 +653,23 @@ export function auditMarketData(params: {
   if (!eqCheck.valid || params.listingStatus === 'SUSPENDED' || params.listingStatus === 'DELISTED') {
     qualityScore = 0;
   }
+  if (isReferenceOnlySource) {
+    qualityScore = Math.min(qualityScore, 40);
+  }
   qualityScore = Math.max(0, Math.min(100, qualityScore));
 
   const isValidForAnalysis =
     eqCheck.valid &&
     params.listingStatus !== 'SUSPENDED' &&
     params.listingStatus !== 'DELISTED' &&
+    !isReferenceOnlySource &&
     dataStatus !== 'INCOMPLETE' &&
     sorted.length >= 30;
 
   return {
     ticker: params.ticker.toUpperCase().replace(/\.JK$/i, ''),
     exchange,
-    sourceName: params.sourceName || latestBar?.sourceProvider || 'IDX_HISTORICAL_REPOSITORY',
+    sourceName,
     retrievedAt: now.toISOString(),
     marketTimestamp,
     timezone: 'Asia/Jakarta (WIB / UTC+7)',
@@ -1133,14 +1148,18 @@ export function evaluateStockSignal(params: {
   };
 
   // Step 1 of Risk Gate: Data & Equity Validity
-  if (!audit.isValidForAnalysis || !lastBar || atr14 === null) {
+  const isStale = audit.dataStatus === 'HISTORICAL';
+  if (!audit.isValidForAnalysis || !lastBar || atr14 === null || isStale) {
+    const dataBlockReason = isStale
+      ? `Data terakhir ${audit.marketTimestamp ?? 'tidak diketahui'} berusia lebih dari 7 hari; sinkronkan data secara manual sebelum membuat sinyal.`
+      : audit.issues.join(' ') || 'Data OHLCV/indikator tidak cukup untuk evaluasi objektif.';
     const gateSteps: AlgoRiskGateStep[] = [
       {
         step: 1,
-        name: 'Validasi Data & Cakupan Saham',
+        name: 'Kesegaran Data & Cakupan Saham',
         passed: false,
         severity: 'BLOCK',
-        detail: audit.issues.join(' ') || 'Data OHLCV/indikator tidak cukup untuk evaluasi objektif.',
+        detail: `${dataBlockReason} Kualitas data: ${audit.qualityScore}%.`,
       },
     ];
     return {
@@ -1151,7 +1170,7 @@ export function evaluateStockSignal(params: {
         ticker: audit.ticker,
         exchange: audit.exchange,
         as_of: audit.retrievedAt,
-        data_status: 'INCOMPLETE',
+        data_status: isStale ? 'DELAYED' : 'INCOMPLETE',
         data_source: audit.sourceName,
         strategy: {
           id: params.strategy.strategyId,
@@ -1160,13 +1179,18 @@ export function evaluateStockSignal(params: {
           timeframe: params.strategy.timeframe,
         },
         signal: 'DATA INSUFFICIENT',
-        thesis:
-          'Analisis diblokir karena data pasar tidak memenuhi syarat kelengkapan, validitas harga, atau instrumen di luar cakupan saham.',
+        thesis: isStale
+          ? 'Sinyal ditahan karena data historis terlalu lama. Perbarui data secara manual untuk melanjutkan evaluasi.'
+          : 'Analisis diblokir karena data pasar tidak memenuhi syarat kelengkapan, validitas harga, atau instrumen di luar cakupan saham.',
         trigger_conditions: [],
         entry_zone: null,
         stop_loss: null,
         targets: [],
-        invalidation: ['Lengkapi data historis OHLCV minimal 30 bar valid sebelum menguji sinyal.'],
+        invalidation: [
+          isStale
+            ? 'Jalankan sinkronisasi manual dan evaluasi ulang setelah data terbaru tersedia.'
+            : 'Lengkapi data historis OHLCV minimal 30 bar valid sebelum menguji sinyal.',
+        ],
         holding_horizon: params.strategy.horizon,
         estimated_costs: {
           fees: null,
@@ -1190,7 +1214,7 @@ export function evaluateStockSignal(params: {
           score: null,
           method: 'Tidak dihitung — data tidak memadai (prinsip No Fabricated Confidence).',
           sample_size: 0,
-          limitations: [...audit.issues, ...audit.unavailableData],
+          limitations: [dataBlockReason, ...audit.unavailableData],
         },
         scenarios: {
           bullish: 'Tidak dapat disusun sebelum data historis valid tersedia.',
