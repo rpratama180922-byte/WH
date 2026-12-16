@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { StockSummary } from '../../context/TerminalContext.tsx';
 import {
   UNIFIED_MODULES,
+  UNIFIED_MODULE_NAV_ITEMS,
   SHARED_CORE_SERVICES,
   resolveUnifiedModuleFromPath,
   buildStockOpportunityCandidates,
@@ -77,8 +78,8 @@ function makeStock(overrides: Partial<StockSummary> = {}): StockSummary {
   };
 }
 
-test('Platform registry defines exactly 7 unified modules and 12 shared core services', () => {
-  assert.equal(UNIFIED_MODULES.length, 7);
+test('Platform registry defines exactly 8 unified modules and 12 shared core services', () => {
+  assert.equal(UNIFIED_MODULES.length, 8);
   assert.equal(SHARED_CORE_SERVICES.length, 12);
 
   assert.equal(resolveUnifiedModuleFromPath('/market-opportunity').id, 'MOD_01_MARKET_OPPORTUNITY');
@@ -90,6 +91,22 @@ test('Platform registry defines exactly 7 unified modules and 12 shared core ser
   assert.equal(resolveUnifiedModuleFromPath('/transactions').id, 'MOD_05_PORTFOLIO_RISK');
   assert.equal(resolveUnifiedModuleFromPath('/decision-hub').id, 'MOD_06_DECISION_AI');
   assert.equal(resolveUnifiedModuleFromPath('/system-audit').id, 'MOD_07_GOVERNANCE');
+  assert.equal(resolveUnifiedModuleFromPath('/autonomous-trading').id, 'MOD_08_AUTONOMOUS_TRADING');
+  assert.equal(resolveUnifiedModuleFromPath('/autonomous-trading/paper-approval').id, 'MOD_08_AUTONOMOUS_TRADING');
+  assert.equal(resolveUnifiedModuleFromPath('/algo-trading/risk-governance').id, 'MOD_08_AUTONOMOUS_TRADING');
+  assert.equal(resolveUnifiedModuleFromPath('/quant-studio/algo').id, 'MOD_08_AUTONOMOUS_TRADING');
+  assert.equal(resolveUnifiedModuleFromPath('/quant-studio/algo/paper-approval').id, 'MOD_08_AUTONOMOUS_TRADING');
+  assert.equal(resolveUnifiedModuleFromPath('/quant-studio').id, 'MOD_03_QUANT_STRATEGY');
+  assert.equal(resolveUnifiedModuleFromPath('/quant-studio/econometrics').id, 'MOD_03_QUANT_STRATEGY');
+
+  assert.deepEqual(
+    UNIFIED_MODULE_NAV_ITEMS.find((item) => item.moduleId === 'MOD_08_AUTONOMOUS_TRADING'),
+    {
+      moduleId: 'MOD_08_AUTONOMOUS_TRADING',
+      to: '/autonomous-trading',
+      label: '08 · Autonomous Trading Intelligence',
+    }
+  );
 });
 
 test('Data Eligibility Gate blocks broken stocks and enforces provenance tags', () => {

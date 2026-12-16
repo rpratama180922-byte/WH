@@ -29,7 +29,6 @@ import { QlibBeiLabPage } from '../quant/QlibBeiLabPage.tsx';
 import { PhysicsSurgeEnginePage } from '../quant/PhysicsSurgeEnginePage.tsx';
 import { StockForecastPage } from '../quant/StockForecastPage.tsx';
 import EconophysicsPage from '../EconophysicsPage.tsx';
-import { AlgoTradingPage } from '../AlgoTradingPage.tsx';
 import { FixedIncomeDerivativesPage } from '../FixedIncomeDerivativesPage.tsx';
 
 const MODULE_03 = UNIFIED_MODULES[2];
@@ -367,7 +366,6 @@ export function QuantStrategyModulePage({
       {activeTab === 'qlib' && <QlibBeiLabPage />}
       {activeTab === 'physics' && <PhysicsSurgeEnginePage />}
       {activeTab === 'econophysics' && <EconophysicsPage />}
-      {activeTab === 'algo' && <AlgoTradingPage />}
       {activeTab === 'fixed-income' && <FixedIncomeDerivativesPage />}
     </ModuleWorkspaceShell>
   );

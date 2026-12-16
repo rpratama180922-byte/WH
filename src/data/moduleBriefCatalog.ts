@@ -1597,7 +1597,7 @@ const ROUTE_BRIEFS: Record<string, ModuleBriefDefinition> = {
   },
   '/algo-trading': {
     id: 'algo-trading',
-    title: 'Algorithmic Trading Intelligence — Modul Khusus Saham (BEI)',
+    title: 'Autonomous Trading Intelligence — Riset Saham BEI',
     fungsiSingkat: 'Menjalankan screening kuantitatif 6 bucket, audit kualitas data OHLCV, evaluasi sinyal saham berstandar JSON dengan Risk Gate 8 langkah, backtesting Out-of-Sample & Walk-Forward, sandbox paper trading dengan Human Approval Gate, serta AI Quant Stock Analyst.',
     cocokUntuk: 'Riset algoritmik disiplin, pengujian strategi saham bebas look-ahead bias, manajemen risiko berbasis lot & fraksi harga BEI, dan audit keputusan trading.',
     langkahCepat: [
@@ -1614,7 +1614,7 @@ const ROUTE_BRIEFS: Record<string, ModuleBriefDefinition> = {
         'NO TRADE, DATA INSUFFICIENT, dan RISK BLOCKED adalah keputusan sah ketika validasi data atau batas risiko tidak terpenuhi.',
         'Setiap proposal Paper Trading wajib melewati Risk Gate 8 langkah dan persetujuan eksplisit manusia (Human Approval Gate).',
       ],
-      actionLink: { label: 'Buka Risk Gate & Kill Switch', to: '/algo-trading/risk-governance' },
+      actionLink: { label: 'Buka Risk Gate & Kill Switch', to: '/autonomous-trading/risk-governance' },
     }),
   },
   '/econophysics': {
@@ -1645,6 +1645,13 @@ export function resolveModuleBrief(pathname: string): ModuleBriefDefinition {
   const clean = (pathname || '/portfolio-office').replace(/\/+$/, '') || '/portfolio-office';
 
   if (ROUTE_BRIEFS[clean]) return ROUTE_BRIEFS[clean];
+  if (
+    clean.startsWith('/autonomous-trading') ||
+    clean.startsWith('/algo-trading') ||
+    clean.startsWith('/quant-studio/algo')
+  ) {
+    return ROUTE_BRIEFS['/algo-trading'];
+  }
   if (clean.startsWith('/market-opportunity')) {
     const tab = clean.split('/')[2] || 'markets';
     if (tab === 'stocks') return ROUTE_BRIEFS['/stocks'] ?? ROUTE_BRIEFS['/markets'];
@@ -1697,7 +1704,6 @@ export function resolveModuleBrief(pathname: string): ModuleBriefDefinition {
   if (clean.startsWith('/portfolio/')) return ROUTE_BRIEFS['/portfolio'];
   if (clean.startsWith('/backtest/')) return ROUTE_BRIEFS['/backtest'];
   if (clean.startsWith('/smart-money-lab/')) return ROUTE_BRIEFS['/smart-money-lab'];
-  if (clean.startsWith('/algo-trading')) return ROUTE_BRIEFS['/algo-trading'];
   if (clean.startsWith('/econophysics')) return ROUTE_BRIEFS['/econophysics'];
   if (clean.startsWith('/system-atlas/')) return ROUTE_BRIEFS['/system-atlas'];
 

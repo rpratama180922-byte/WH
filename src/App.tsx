@@ -40,7 +40,7 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
   });
 }
 
-// 7 Unified Investment Intelligence Modules
+// 8 Unified Investment Intelligence Modules
 const MarketOpportunityModulePage = lazyWithRetry(() =>
   import('./pages/unified/MarketOpportunityModulePage.tsx').then((m) => ({ default: m.MarketOpportunityModulePage }))
 );
@@ -61,6 +61,9 @@ const DecisionCommandModulePage = lazyWithRetry(() =>
 );
 const GovernanceCenterModulePage = lazyWithRetry(() =>
   import('./pages/unified/GovernanceCenterModulePage.tsx').then((m) => ({ default: m.GovernanceCenterModulePage }))
+);
+const AutonomousTradingModulePage = lazyWithRetry(() =>
+  import('./pages/unified/AutonomousTradingModulePage.tsx').then((m) => ({ default: m.AutonomousTradingModulePage }))
 );
 
 interface ErrorBoundaryState {
@@ -132,7 +135,7 @@ export default function App() {
                         <Routes>
                           <Route path="/" element={<Navigate to="/portfolio-office" replace />} />
 
-                          {/* 7 Unified Module Routes */}
+                          {/* 8 Unified Module Routes */}
                           <Route path="/market-opportunity" element={<MarketOpportunityModulePage />} />
                           <Route path="/market-opportunity/:tab" element={<MarketOpportunityModulePage />} />
 
@@ -141,6 +144,11 @@ export default function App() {
 
                           <Route path="/quant-studio" element={<QuantStrategyModulePage />} />
                           <Route path="/quant-studio/:tab" element={<QuantStrategyModulePage />} />
+                          <Route path="/quant-studio/algo" element={<AutonomousTradingModulePage basePath="/quant-studio/algo" />} />
+                          <Route path="/quant-studio/algo/:tab" element={<AutonomousTradingModulePage basePath="/quant-studio/algo" />} />
+
+                          <Route path="/autonomous-trading" element={<AutonomousTradingModulePage />} />
+                          <Route path="/autonomous-trading/:tab" element={<AutonomousTradingModulePage />} />
 
                           <Route path="/smart-money-lab" element={<SmartMoneyModulePage />} />
                           <Route path="/smart-money-lab/:symbol" element={<SmartMoneyModulePage />} />
@@ -195,9 +203,11 @@ export default function App() {
                           <Route path="/quant-lab/physics-surge" element={<QuantStrategyModulePage initialTab="physics" />} />
                           <Route path="/econophysics" element={<QuantStrategyModulePage initialTab="econophysics" />} />
                           <Route path="/econophysics/:tab" element={<QuantStrategyModulePage initialTab="econophysics" />} />
-                          <Route path="/algo-trading" element={<QuantStrategyModulePage initialTab="algo" />} />
-                          <Route path="/algo-trading/:tab" element={<QuantStrategyModulePage initialTab="algo" />} />
                           <Route path="/derivatives-bonds" element={<QuantStrategyModulePage initialTab="fixed-income" />} />
+
+                          {/* Module 08: Autonomous Trading Intelligence (legacy routes retained) */}
+                          <Route path="/algo-trading" element={<AutonomousTradingModulePage basePath="/algo-trading" />} />
+                          <Route path="/algo-trading/:tab" element={<AutonomousTradingModulePage basePath="/algo-trading" />} />
 
                           {/* Module 05: Portfolio & Risk Office */}
                           <Route path="/dashboard" element={<PortfolioRiskModulePage initialTab="overview" />} />

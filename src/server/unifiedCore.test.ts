@@ -15,17 +15,19 @@ function startUnifiedCoreTestServer() {
   });
 }
 
-test('GET /api/v1/core/architecture returns 7 unified modules and 12 shared core services', async () => {
+test('GET /api/v1/core/architecture returns 8 unified modules and 12 shared core services', async () => {
   const { server, baseUrl } = await startUnifiedCoreTestServer();
   try {
     const res = await fetch(`${baseUrl}/api/v1/core/architecture`);
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.success, true);
-    assert.equal(data.moduleCount, 7);
+    assert.equal(data.moduleCount, 8);
     assert.equal(data.sharedCoreServiceCount, 12);
     assert.equal(data.quantEngineCount, 6);
-    assert.equal(data.modules.length, 7);
+    assert.equal(data.modules.length, 8);
+    assert.equal(data.modules[7].id, 'MOD_08_AUTONOMOUS_TRADING');
+    assert.equal(data.modules[7].basePath, '/autonomous-trading');
     assert.equal(data.sharedCoreServices.length, 12);
   } finally {
     server.closeAllConnections?.();

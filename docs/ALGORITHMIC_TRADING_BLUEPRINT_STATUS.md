@@ -24,6 +24,12 @@ The Paper Trading tab now exposes a reconciliation action that persists mark-to-
 
 The Market & Screening tab can run a bounded paper signal cycle (15 candidates by default; API limit 30). It uses the existing BEI screener and deterministic signal engine, requires a matching `PASS FOR PAPER TRADING` experiment with at least five OOS trades, persists cycle progress/outcomes, and queues idempotent proposals for the Human Approval Gate. Proposal creation revalidates the BUY signal, complete data and Risk Gate; it does not approve or fill proposals automatically.
 
+## Standalone Module #08
+
+Autonomous Trading Intelligence is registered as its own top-level module at `/autonomous-trading`, separate from Quant & Trading Lab (#03). It reuses the existing Algorithmic Trading screens and authenticated APIs for screening, signals, backtests, Risk Gate, paper approval, reconciliation and audit; no duplicate trading engine or simulated agent output was added. Existing `/algo-trading/*` links and `/quant-studio/algo/*` bookmarks remain supported as aliases. The module registry, primary navigation, command palette, module brief, route prefetching, System Atlas route catalog and API architecture response now include module #08.
+
+The blueprint's ten proposed AI agents are not represented as implemented agents. The current module exposes the real deterministic and paper workflows above; optional AI research remains advisory and provider-dependent. Broker integration and live execution remain unavailable and disabled.
+
 ## Limitations
 
 - Broker API integration is not implemented and live orders must remain disabled.

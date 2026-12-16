@@ -35,7 +35,7 @@ export function KnowledgeDrawerModal({
               <span>Knowledge &amp; Methodology Center</span>
             </div>
             <h2 className="font-heading text-base sm:text-lg font-semibold text-[var(--wt-text)] truncate">
-              Arsitektur 7 Modul, 12 Layanan Inti &amp; Standar Provenance Data
+              Arsitektur {UNIFIED_MODULES.length} Modul, 12 Layanan Inti &amp; Standar Provenance Data
             </h2>
           </div>
           <button
@@ -50,7 +50,7 @@ export function KnowledgeDrawerModal({
 
         <div className="flex items-center gap-2 px-4 sm:px-6 py-2.5 border-b border-[var(--wt-border)] bg-[var(--wt-elevated)]/50 overflow-x-auto no-scrollbar">
           {[
-            { id: 'architecture' as const, label: '7 Modul & 12 Core Services', icon: Layers },
+            { id: 'architecture' as const, label: `${UNIFIED_MODULES.length} Modul & 12 Core Services`, icon: Layers },
             { id: 'provenance' as const, label: 'Legenda Provenance & Simbol', icon: ShieldCheck },
             { id: 'learning' as const, label: 'Buku Ajar & Lab Akademik', icon: FlaskConical },
           ].map((item) => {

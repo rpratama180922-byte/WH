@@ -64,21 +64,32 @@ const ALGO_TABS: Array<{
 
 const POPULAR_IDX_TICKERS = ['BBCA', 'BBRI', 'BMRI', 'TLKM', 'ASII', 'ICBP'];
 
-export function AlgoTradingPage() {
+export function AlgoTradingPage({
+  basePath = '/algo-trading',
+  activeTabOverride,
+  showTabNavigation = true,
+  onPendingProposalsCountChange,
+}: {
+  basePath?: string;
+  activeTabOverride?: string;
+  showTabNavigation?: boolean;
+  onPendingProposalsCountChange?: (count: number) => void;
+} = {}) {
   const { tab } = useParams<{ tab?: string }>();
   const navigate = useNavigate();
   const { apiFetch, notify } = useTerminal();
+  const routeBase = basePath.replace(/\/+$/, '');
 
   const activeTab: AlgoTabId = useMemo(() => {
-    const valid = ALGO_TABS.find((t) => t.id === tab);
+    const valid = ALGO_TABS.find((t) => t.id === (activeTabOverride ?? tab));
     return valid ? valid.id : 'market-screening';
-  }, [tab]);
+  }, [activeTabOverride, tab]);
 
   const setActiveTab = useCallback(
     (next: AlgoTabId) => {
-      navigate(`/algo-trading/${next}`);
+      navigate(`${routeBase}/${next}`);
     },
-    [navigate]
+    [navigate, routeBase]
   );
 
   const [overview, setOverview] = useState<AlgoOverviewResponse | null>(null);
@@ -394,6 +405,12 @@ export function AlgoTradingPage() {
   }, [loadOverview]);
 
   useEffect(() => {
+    if (overview) {
+      onPendingProposalsCountChange?.(overview.paperTrading.pendingProposalsCount);
+    }
+  }, [overview, onPendingProposalsCountChange]);
+
+  useEffect(() => {
     if (activeTab === 'market-screening' && !screening && !screeningLoading) {
       void handleRunScreening({ limit: 60 });
     }
@@ -434,7 +451,7 @@ export function AlgoTradingPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Algorithmic Trading Intelligence (Saham BEI)"
+        title="Autonomous Trading Intelligence (Saham BEI)"
         subtitle="Riset kuantitatif, screening 6 kategori, validasi Out-of-Sample & Walk-Forward, 8-tahap Risk Gate, Paper Trading dengan Human Approval, dan Audit Log — khusus instrumen saham."
         meta={[
           `Mode: ${overview.config.executionMode.replace(/_/g, ' ')}`,
@@ -454,41 +471,42 @@ export function AlgoTradingPage() {
         }
       />
 
-      {/* Sub-module Navigation Bar */}
-      <div
-        role="tablist"
-        aria-label="Submodul Algorithmic Trading Intelligence"
-        className="flex items-center gap-1 overflow-x-auto pb-1 border-b border-[var(--wt-border)]"
-      >
-        {ALGO_TABS.map((t) => {
-          const Icon = t.icon;
-          const active = activeTab === t.id;
-          const pendingCount =
-            t.id === 'paper-approval' ? overview.paperTrading.pendingProposalsCount : 0;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setActiveTab(t.id)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-t-lg text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-                active
-                  ? 'border-[var(--wt-blue-fill)] text-[var(--wt-blue)] bg-[var(--wt-blue-soft)]/50 font-semibold'
-                  : 'border-transparent text-[var(--wt-muted)] hover:text-[var(--wt-text)] hover:bg-[var(--wt-elevated)]/60'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>{t.label}</span>
-              {pendingCount > 0 && (
-                <span className="font-mono text-[10px] font-bold text-[var(--wt-warning)]">
-                  ({pendingCount})
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+      {showTabNavigation && (
+        <div
+          role="tablist"
+          aria-label="Submodul Algorithmic Trading Intelligence"
+          className="flex items-center gap-1 overflow-x-auto pb-1 border-b border-[var(--wt-border)]"
+        >
+          {ALGO_TABS.map((t) => {
+            const Icon = t.icon;
+            const active = activeTab === t.id;
+            const pendingCount =
+              t.id === 'paper-approval' ? overview.paperTrading.pendingProposalsCount : 0;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(t.id)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-t-lg text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'border-[var(--wt-blue-fill)] text-[var(--wt-blue)] bg-[var(--wt-blue-soft)]/50 font-semibold'
+                    : 'border-transparent text-[var(--wt-muted)] hover:text-[var(--wt-text)] hover:bg-[var(--wt-elevated)]/60'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{t.label}</span>
+                {pendingCount > 0 && (
+                  <span className="font-mono text-[10px] font-bold text-[var(--wt-warning)]">
+                    ({pendingCount})
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Tab Content */}
       {activeTab === 'market-screening' && (

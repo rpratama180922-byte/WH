@@ -36,6 +36,7 @@ import {
   Microscope,
   Sigma,
   Radar,
+  Bot,
 } from 'lucide-react';
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import { useSecurity } from '../../context/SecurityContext.tsx';
@@ -56,7 +57,12 @@ import { DesktopBridge } from '../desktop/DesktopBridge.tsx';
 import { SaveBackupModal } from '../settings/SaveBackupModal.tsx';
 import { ModuleBriefAndInsightBar } from './ModuleBriefAndInsightBar.tsx';
 import { prefetchRouteChunk } from '../../lib/routePrefetch.ts';
-import { resolveUnifiedModuleFromPath, type UnifiedModuleId } from '../../lib/core/platformArchitecture.ts';
+import {
+  resolveUnifiedModuleFromPath,
+  UNIFIED_MODULES,
+  UNIFIED_MODULE_NAV_ITEMS,
+  type UnifiedModuleId,
+} from '../../lib/core/platformArchitecture.ts';
 
 interface NavGroup {
   label: string;
@@ -69,18 +75,26 @@ interface NavGroup {
   }>;
 }
 
+const MODULE_NAV_ICONS: Record<UnifiedModuleId, React.ComponentType<{ className?: string }>> = {
+  MOD_01_MARKET_OPPORTUNITY: Globe,
+  MOD_02_EQUITY_RESEARCH: Microscope,
+  MOD_03_QUANT_STRATEGY: Sigma,
+  MOD_04_SMART_MONEY: Radar,
+  MOD_05_PORTFOLIO_RISK: Briefcase,
+  MOD_06_DECISION_AI: Network,
+  MOD_07_GOVERNANCE: Database,
+  MOD_08_AUTONOMOUS_TRADING: Bot,
+};
+
+const MODULE_NAV_GROUP_LABEL = `${UNIFIED_MODULES.length} Modul Utama WealthRio`;
+
 const NAV_GROUPS: NavGroup[] = [
   {
-    label: '7 Modul Utama WealthRio',
-    items: [
-      { to: '/market-opportunity', label: '01 · Market Opportunity', icon: Globe, moduleId: 'MOD_01_MARKET_OPPORTUNITY' },
-      { to: '/equity-research', label: '02 · Equity Research', icon: Microscope, moduleId: 'MOD_02_EQUITY_RESEARCH' },
-      { to: '/quant-studio', label: '03 · Quant & Trading Lab', icon: Sigma, moduleId: 'MOD_03_QUANT_STRATEGY' },
-      { to: '/smart-money-lab', label: '04 · Smart Money & Flow', icon: Radar, moduleId: 'MOD_04_SMART_MONEY' },
-      { to: '/portfolio-office', label: '05 · Portfolio & Risk Office', icon: Briefcase, moduleId: 'MOD_05_PORTFOLIO_RISK' },
-      { to: '/decision-command', label: '06 · Decision & AI Command', icon: Network, moduleId: 'MOD_06_DECISION_AI' },
-      { to: '/governance-center', label: '07 · Data & Governance', icon: Database, moduleId: 'MOD_07_GOVERNANCE' },
-    ],
+    label: MODULE_NAV_GROUP_LABEL,
+    items: UNIFIED_MODULE_NAV_ITEMS.map((item) => ({
+      ...item,
+      icon: MODULE_NAV_ICONS[item.moduleId],
+    })),
   },
   {
     label: 'Akses Cepat & Pengetahuan',
@@ -163,7 +177,7 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
   const [backupModalOpen, setBackupModalOpen] = useState(false);
   const [navFilter, setNavFilter] = useState('');
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(
-    () => new Set(['7 Modul Utama WealthRio', 'Akses Cepat & Pengetahuan'])
+    () => new Set([MODULE_NAV_GROUP_LABEL, 'Akses Cepat & Pengetahuan'])
   );
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearch = useDebouncedValue(searchQuery, 140);
