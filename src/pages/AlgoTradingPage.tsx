@@ -16,6 +16,7 @@ import { useTerminal } from '../context/TerminalContext.tsx';
 import type {
   AlgoBacktestResult,
   AlgoRiskMandate,
+  AlgoPaperSignalCycle,
   AlgoScreeningConfig,
   AlgoStrategyFamily,
 } from '../lib/algoTradingTypes.ts';
@@ -86,6 +87,9 @@ export function AlgoTradingPage() {
 
   const [screening, setScreening] = useState<AlgoScreeningResponse | null>(null);
   const [screeningLoading, setScreeningLoading] = useState(false);
+  const [paperCycleLoading, setPaperCycleLoading] = useState(false);
+  const [paperCycleError, setPaperCycleError] = useState<string | null>(null);
+  const [paperCycleResult, setPaperCycleResult] = useState<AlgoPaperSignalCycle | null>(null);
 
   const [selectedTicker, setSelectedTicker] = useState('BBCA');
   const [selectedStrategyId, setSelectedStrategyId] = useState('STRAT_TREND_01');
@@ -138,6 +142,31 @@ export function AlgoTradingPage() {
     },
     [apiFetch, loadOverview, notify]
   );
+
+  const handleRunPaperCycle = useCallback(async () => {
+    setPaperCycleLoading(true);
+    setPaperCycleError(null);
+    try {
+      const cycle = await apiFetch<AlgoPaperSignalCycle>('/api/algo-trading/paper/cycle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ maxCandidates: 15 }),
+      });
+      setPaperCycleResult(cycle);
+      notify(
+        'success',
+        `Siklus paper selesai: ${cycle.proposalIds.length} proposal menunggu persetujuan; tidak ada order live.`
+      );
+      await loadOverview();
+      if (cycle.proposalIds.length > 0) setActiveTab('paper-approval');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Gagal menjalankan siklus Paper Trading.';
+      setPaperCycleError(message);
+      notify('error', message);
+    } finally {
+      setPaperCycleLoading(false);
+    }
+  }, [apiFetch, loadOverview, notify, setActiveTab]);
 
   const handleEvaluateSignal = useCallback(
     async (ticker: string, stratId: string) => {
@@ -467,7 +496,11 @@ export function AlgoTradingPage() {
           overview={overview}
           screening={screening}
           screeningLoading={screeningLoading}
+          paperCycleLoading={paperCycleLoading}
+          paperCycleError={paperCycleError}
+          paperCycleResult={paperCycleResult}
           onRunScreening={(cfg) => void handleRunScreening(cfg)}
+          onRunPaperCycle={() => void handleRunPaperCycle()}
           onSelectStockForSignal={(t, stratId) => {
             const nextStrat = stratId || selectedStrategyId;
             setSelectedTicker(t);

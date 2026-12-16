@@ -8,11 +8,12 @@ import type {
   AlgoDataStatus,
   AlgoModuleConfig,
   AlgoOhlcvBar,
+  AlgoPaperCycleCandidate,
+  AlgoScreeningItem,
   AlgoPerformanceMetrics,
   AlgoRiskGateStep,
   AlgoRiskMandate,
   AlgoScreeningConfig,
-  AlgoScreeningItem,
   AlgoSensitivityPoint,
   AlgoSignalCategory,
   AlgoSignalOutput,
@@ -24,6 +25,70 @@ import type {
   AlgoWalkForwardWindow,
   ScreeningBucket,
 } from './algoTradingTypes.ts';
+
+export function selectPaperCycleCandidates(params: {
+  items: AlgoScreeningItem[];
+  validatedExperiments: Array<{
+    ticker: string;
+    strategyId: string;
+    verdict: AlgoValidationVerdict;
+    oosTrades: number;
+  }>;
+  limit: number;
+}): {
+  candidates: AlgoPaperCycleCandidate[];
+  skipped: Array<{ ticker: string; strategyId: string | null; reason: string }>;
+} {
+  const maxCandidates = Math.max(1, Math.min(30, Math.floor(params.limit)));
+  const candidates: AlgoPaperCycleCandidate[] = [];
+  const skipped: Array<{ ticker: string; strategyId: string | null; reason: string }> = [];
+  const eligibleItems = params.items.filter((item) => item.listType === 'ELIGIBLE');
+
+  for (const item of eligibleItems) {
+    const strategyId = item.recommendedStrategyId;
+    if (!strategyId) {
+      skipped.push({ ticker: item.ticker, strategyId: null, reason: 'Screening tidak memilih strategi yang didukung.' });
+      continue;
+    }
+
+    const validated = params.validatedExperiments.some(
+      (experiment) =>
+        experiment.ticker === item.ticker &&
+        experiment.strategyId === strategyId &&
+        experiment.verdict === 'PASS FOR PAPER TRADING' &&
+        experiment.oosTrades >= 5
+    );
+    if (!validated) {
+      skipped.push({
+        ticker: item.ticker,
+        strategyId,
+        reason: 'Belum ada eksperimen Out-of-Sample berstatus PASS FOR PAPER TRADING dengan minimal 5 trade.',
+      });
+      continue;
+    }
+
+    if (candidates.length >= maxCandidates) {
+      skipped.push({ ticker: item.ticker, strategyId, reason: `Batas siklus ${maxCandidates} kandidat tercapai.` });
+      continue;
+    }
+
+    candidates.push({ ticker: item.ticker, strategyId });
+  }
+
+  return { candidates, skipped };
+}
+
+export function isPaperBuySignalEligible(signal: {
+  signal: AlgoSignalOutput['signal'];
+  risk: Pick<AlgoSignalOutput['risk'], 'risk_gate'>;
+  data_status: AlgoSignalOutput['data_status'];
+}): boolean {
+  return (
+    signal.signal === 'BUY' &&
+    signal.risk.risk_gate === 'APPROVED_FOR_PROPOSAL' &&
+    signal.data_status !== 'INCOMPLETE'
+  );
+}
 
 const NON_EQUITY_PATTERNS = [
   /^(BTC|ETH|SOL|USDT|USDC|BNB|XRP|DOGE|ADA|AVAX|DOT|MATIC)(USD|USDT|IDR)?$/i,

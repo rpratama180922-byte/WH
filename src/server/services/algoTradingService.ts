@@ -24,9 +24,11 @@ import {
   DEFAULT_RISK_MANDATE,
   DEFAULT_SCREENING_CONFIG,
   evaluateStockSignal,
+  isPaperBuySignalEligible,
   isTradableEquityTicker,
   roundToIdxTick,
   runAlgoBacktest,
+  selectPaperCycleCandidates,
   screenStockUniverse,
 } from '../../lib/algoTradingEngine.ts';
 import type {
@@ -38,6 +40,7 @@ import type {
   AlgoPaperPosition,
   AlgoPaperProposal,
   AlgoPaperReconciliationSnapshot,
+  AlgoPaperSignalCycle,
   AlgoRiskMandate,
   AlgoScreeningConfig,
   AlgoSignalOutput,
@@ -102,6 +105,7 @@ interface AlgoPersistedState {
   paperPeakEquityIdr: number;
   realizedPnlIdr: number;
   reconciliations: AlgoPaperReconciliationSnapshot[];
+  paperSignalCycles: AlgoPaperSignalCycle[];
   auditLog: AlgoAuditLogEntry[];
 }
 
@@ -129,6 +133,7 @@ function createInitialState(): AlgoPersistedState {
     paperPeakEquityIdr: DEFAULT_RISK_MANDATE.capitalIdr,
     realizedPnlIdr: 0,
     reconciliations: [],
+    paperSignalCycles: [],
     auditLog: [
       createAuditEntry(
         'SYSTEM',
@@ -181,6 +186,10 @@ function loadState(): AlgoPersistedState {
         reconciliations:
           Array.isArray(parsed.reconciliations)
             ? parsed.reconciliations.slice(0, 100)
+            : [],
+        paperSignalCycles:
+          Array.isArray(parsed.paperSignalCycles)
+            ? parsed.paperSignalCycles.slice(0, 50)
             : [],
         auditLog:
           Array.isArray(parsed.auditLog) && parsed.auditLog.length > 0
@@ -562,6 +571,7 @@ export async function getAlgoOverviewService() {
       pendingProposalsCount: state.proposals.filter((p) => p.status === 'PENDING_APPROVAL').length,
       proposals: state.proposals.slice(0, 40),
       reconciliationHistory: state.reconciliations.slice(0, 30),
+      paperSignalCycles: state.paperSignalCycles.slice(0, 20),
     },
     kpi: {
       dataQuality: {
@@ -688,6 +698,159 @@ export async function runScreeningService(rawConfig?: Partial<AlgoScreeningConfi
   saveState(state);
 
   return result;
+}
+
+let paperSignalCycleInProgress = false;
+
+export async function runPaperSignalCycleService(params: { maxCandidates: number; actor: string }) {
+  const state = loadState();
+  if (state.config.killSwitchActive) {
+    throw new Error('Kill Switch sedang AKTIF. Siklus Paper Trading tidak dapat dimulai.');
+  }
+  if (!state.config.paperTradingEnabled || state.config.executionMode !== 'PAPER_TRADING') {
+    throw new Error('Aktifkan mode PAPER_TRADING dan Paper Trading sebelum menjalankan siklus sinyal.');
+  }
+  if (paperSignalCycleInProgress) {
+    throw new Error('Siklus Paper Trading lain sedang berjalan.');
+  }
+
+  paperSignalCycleInProgress = true;
+  const cycle: AlgoPaperSignalCycle = {
+    cycleId: `PAPER-CYCLE-${Date.now().toString(36).toUpperCase()}`,
+    startedAt: new Date().toISOString(),
+    completedAt: null,
+    status: 'RUNNING',
+    scannedCount: 0,
+    eligibleCount: 0,
+    evaluatedCount: 0,
+    proposalIds: [],
+    skipped: [],
+  };
+  state.paperSignalCycles = [cycle, ...state.paperSignalCycles].slice(0, 50);
+  saveState(state);
+
+  try {
+    const screening = await runScreeningService(undefined, 60, params.actor);
+    cycle.scannedCount = screening.summary.totalScanned;
+    cycle.eligibleCount = screening.summary.eligibleCount;
+    const candidates = selectPaperCycleCandidates({
+      items: screening.items,
+      validatedExperiments: state.experiments.map((experiment) => ({
+        ticker: experiment.ticker,
+        strategyId: experiment.strategyId,
+        verdict: experiment.verdict,
+        oosTrades: experiment.outOfSampleMetrics.totalTrades,
+      })),
+      limit: params.maxCandidates,
+    });
+    cycle.skipped = candidates.skipped;
+    saveState(state);
+
+    for (const candidate of candidates.candidates) {
+      if (state.config.killSwitchActive) {
+        cycle.skipped.push({
+          ticker: candidate.ticker,
+          strategyId: candidate.strategyId,
+          reason: 'Siklus dihentikan karena Kill Switch aktif.',
+        });
+        break;
+      }
+
+      const idempotencyKey = `PAPER-CYCLE-${candidate.ticker}-${candidate.strategyId}-${new Date()
+        .toISOString()
+        .slice(0, 10)}`;
+      const duplicate = state.proposals.find(
+        (proposal) => proposal.idempotencyKey === idempotencyKey && proposal.status !== 'REJECTED'
+      );
+      if (duplicate) {
+        cycle.skipped.push({
+          ticker: candidate.ticker,
+          strategyId: candidate.strategyId,
+          reason: `Proposal harian sudah tercatat (${duplicate.proposalId}).`,
+        });
+        continue;
+      }
+      if (
+        state.proposals.filter((proposal) => proposal.status === 'PENDING_APPROVAL').length >=
+        state.mandate.maxOpenOrders
+      ) {
+        cycle.skipped.push({
+          ticker: candidate.ticker,
+          strategyId: candidate.strategyId,
+          reason: `Batas proposal terbuka (${state.mandate.maxOpenOrders}) tercapai.`,
+        });
+        continue;
+      }
+
+      cycle.evaluatedCount++;
+      const analysis = await analyzeStockSignalService({
+        ticker: candidate.ticker,
+        strategyId: candidate.strategyId,
+        actor: params.actor,
+      });
+      if (!analysis.found || !analysis.signal) {
+        cycle.skipped.push({
+          ticker: candidate.ticker,
+          strategyId: candidate.strategyId,
+          reason: analysis.error || 'Data sinyal tidak ditemukan.',
+        });
+        saveState(state);
+        continue;
+      }
+      if (!isPaperBuySignalEligible(analysis.signal)) {
+        const blockers = analysis.signal.risk.gate_steps
+          .filter((step) => step.severity === 'BLOCK')
+          .map((step) => step.name);
+        cycle.skipped.push({
+          ticker: candidate.ticker,
+          strategyId: candidate.strategyId,
+          reason:
+            blockers.length > 0
+              ? `Risk Gate memblokir: ${blockers.join(', ')}.`
+              : `Sinyal ${analysis.signal.signal} (${analysis.signal.risk.risk_gate}); tidak memenuhi syarat proposal BUY.`,
+        });
+        saveState(state);
+        continue;
+      }
+
+      const proposal = await createPaperProposalService({
+        ticker: candidate.ticker,
+        strategyId: candidate.strategyId,
+        side: 'BUY',
+        idempotencyKey,
+        actor: params.actor,
+      });
+      cycle.proposalIds.push(proposal.proposalId);
+      saveState(state);
+    }
+
+    cycle.status = 'COMPLETED';
+    cycle.completedAt = new Date().toISOString();
+    appendAudit(
+      state,
+      params.actor,
+      'PAPER_EXECUTION',
+      'PAPER_SIGNAL_CYCLE_COMPLETED',
+      `Siklus ${cycle.cycleId} selesai: ${cycle.scannedCount} dipindai, ${cycle.eligibleCount} eligible, ${cycle.evaluatedCount} dievaluasi, ${cycle.proposalIds.length} proposal menunggu persetujuan manusia.`
+    );
+    saveState(state);
+    return cycle;
+  } catch (error) {
+    cycle.status = 'FAILED';
+    cycle.completedAt = new Date().toISOString();
+    cycle.failureReason = error instanceof Error ? error.message : 'Kesalahan tak dikenal saat menjalankan siklus.';
+    appendAudit(
+      state,
+      params.actor,
+      'PAPER_EXECUTION',
+      'PAPER_SIGNAL_CYCLE_FAILED',
+      `Siklus ${cycle.cycleId} gagal setelah ${cycle.proposalIds.length} proposal: ${cycle.failureReason}.`
+    );
+    saveState(state);
+    throw error;
+  } finally {
+    paperSignalCycleInProgress = false;
+  }
 }
 
 export async function analyzeStockSignalService(params: {
@@ -1072,8 +1235,11 @@ export async function createPaperProposalService(params: {
   if (sig.signal === 'DATA INSUFFICIENT') {
     throw new Error('Proposal ditolak: DATA INSUFFICIENT (validasi data gagal).');
   }
-  if (params.side === 'BUY' && sig.risk.risk_gate === 'RISK_BLOCKED') {
-    throw new Error('Proposal ditolak oleh Risk Engine (RISK BLOCKED). Periksa limit risiko terlebih dahulu.');
+  if (
+    params.side === 'BUY' &&
+    !isPaperBuySignalEligible(sig)
+  ) {
+    throw new Error('Proposal BUY ditolak: sinyal atau Risk Gate tidak lagi memenuhi syarat persetujuan.');
   }
 
   let shares = sig.risk.position_size ?? 0;

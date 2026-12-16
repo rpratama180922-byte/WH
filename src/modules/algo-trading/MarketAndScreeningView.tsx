@@ -11,7 +11,12 @@ import {
   type FinancialColumn,
 } from '../../components/ui/TerminalPrimitives.tsx';
 import { formatCompactIDR, formatIDR, formatPct } from '../../lib/finance.ts';
-import type { AlgoScreeningConfig, AlgoScreeningItem, ScreeningBucket } from '../../lib/algoTradingTypes.ts';
+import type {
+  AlgoPaperSignalCycle,
+  AlgoScreeningConfig,
+  AlgoScreeningItem,
+  ScreeningBucket,
+} from '../../lib/algoTradingTypes.ts';
 import {
   dataStatusTone,
   type AlgoOverviewResponse,
@@ -31,13 +36,21 @@ export function MarketAndScreeningView({
   overview,
   screening,
   screeningLoading,
+  paperCycleLoading,
+  paperCycleError,
+  paperCycleResult,
   onRunScreening,
+  onRunPaperCycle,
   onSelectStockForSignal,
 }: {
   overview: AlgoOverviewResponse;
   screening: AlgoScreeningResponse | null;
   screeningLoading: boolean;
+  paperCycleLoading: boolean;
+  paperCycleError: string | null;
+  paperCycleResult: AlgoPaperSignalCycle | null;
   onRunScreening: (cfg: Partial<AlgoScreeningConfig> & { limit?: number }) => void;
+  onRunPaperCycle: () => void;
   onSelectStockForSignal: (ticker: string, strategyId?: string | null) => void;
 }) {
   const mkt = overview.marketOverview;
@@ -317,6 +330,87 @@ export function MarketAndScreeningView({
             exportFilename="AlgoTrading_Sector_Strength"
             fullscreenTitle="Kekuatan Relatif Sektor BEI"
           />
+        </div>
+      </Panel>
+
+      <Panel emphasis="blue">
+        <SectionHeader
+          title="Paper Signal Cycle — Proposal, Bukan Eksekusi"
+          subtitle="Memindai saham BEI memakai data tersimpan, mengevaluasi sinyal deterministik, dan hanya mengantrekan BUY yang lolos Risk Gate serta validasi OOS."
+          meta={[
+            overview.config.killSwitchActive
+              ? 'Kill Switch aktif'
+              : overview.config.executionMode.replace(/_/g, ' '),
+            `${overview.paperTrading.paperSignalCycles.length} siklus tercatat`,
+          ]}
+          actions={
+            <button
+              type="button"
+              disabled={
+                paperCycleLoading ||
+                overview.config.killSwitchActive ||
+                !overview.config.paperTradingEnabled ||
+                overview.config.executionMode !== 'PAPER_TRADING'
+              }
+              onClick={onRunPaperCycle}
+              className="wt-btn-primary whitespace-nowrap shrink-0"
+              title="Memerlukan mode Paper Trading aktif; proposal tetap menunggu persetujuan manusia."
+            >
+              {paperCycleLoading ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Play className="w-3.5 h-3.5" />
+              )}
+              <span>{paperCycleLoading ? 'Menjalankan Siklus...' : 'Jalankan Siklus Paper'}</span>
+            </button>
+          }
+        />
+        <div className="p-3 sm:p-4 space-y-3">
+          <div className="text-[11px] text-[var(--wt-muted)]">
+            Siklus hanya mempertimbangkan kandidat eligible dengan eksperimen Out-of-Sample berstatus
+            <strong className="text-[var(--wt-text)]"> PASS FOR PAPER TRADING</strong> dan minimal 5 trade.
+            Semua proposal memerlukan keputusan manusia; broker dan live trading tetap nonaktif.
+          </div>
+          {overview.config.executionMode !== 'PAPER_TRADING' && (
+            <div className="text-[11px] text-[var(--wt-warning)]" role="status">
+              Ganti Execution Mode ke PAPER TRADING pada Risk & Governance untuk mengaktifkan siklus.
+            </div>
+          )}
+          {paperCycleError && (
+            <div className="text-[11px] text-[var(--wt-negative)]" role="alert">
+              {paperCycleError}
+            </div>
+          )}
+          {(() => {
+            const cycle = paperCycleResult ?? overview.paperTrading.paperSignalCycles[0];
+            if (!cycle) {
+              return (
+                <div className="text-[11px] text-[var(--wt-muted)]">
+                  Belum ada siklus sinyal Paper Trading tersimpan.
+                </div>
+              );
+            }
+            return (
+              <div className="rounded-md border border-[var(--wt-border)] bg-[var(--wt-elevated)]/50 p-3 space-y-1">
+                <div className="flex flex-wrap justify-between gap-2 text-[11px]">
+                  <span className="font-mono font-semibold text-[var(--wt-text)]">
+                    {cycle.cycleId} · {cycle.status}
+                  </span>
+                  <span className="font-mono text-[var(--wt-muted)]">
+                    {new Date(cycle.startedAt).toLocaleString('id-ID')}
+                  </span>
+                </div>
+                <div className="text-[11px] text-[var(--wt-muted)]">
+                  {cycle.scannedCount} dipindai · {cycle.eligibleCount} eligible · {cycle.evaluatedCount} dievaluasi ·{' '}
+                  <strong className="text-[var(--wt-text)]">{cycle.proposalIds.length} proposal</strong> menunggu review ·{' '}
+                  {cycle.skipped.length} dilewati
+                </div>
+                {cycle.failureReason && (
+                  <div className="text-[11px] text-[var(--wt-negative)]">{cycle.failureReason}</div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </Panel>
 

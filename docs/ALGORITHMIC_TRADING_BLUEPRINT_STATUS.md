@@ -12,6 +12,7 @@
 | Paper approval | Idempotent proposals, owner decision, simulated fills and audit ledger | Implemented |
 | Paper reconciliation | Daily market-value mark-to-market, exposure, peak equity and reconciliation audit | Added |
 | Reconciliation ledger | Persisted daily paper valuation snapshots exposed in the Paper Trading tab | Added |
+| Paper signal cycle | User-triggered scan of eligible IDX stocks; only candidates with passing OOS validation are evaluated and only Risk-Gate-approved BUY signals queue proposals | Added |
 | Deterministic research | No paid AI dependency is required; verified structured reports are available offline | Implemented |
 | Live safety | Broker integration remains disabled and live trading remains false | Implemented |
 
@@ -21,6 +22,8 @@ Each approval now re-runs the stock signal and hard veto checks. A BUY approval 
 
 The Paper Trading tab now exposes a reconciliation action that persists mark-to-market positions, peak equity and the resulting audit entry.
 
+The Market & Screening tab can run a bounded paper signal cycle (15 candidates by default; API limit 30). It uses the existing BEI screener and deterministic signal engine, requires a matching `PASS FOR PAPER TRADING` experiment with at least five OOS trades, persists cycle progress/outcomes, and queues idempotent proposals for the Human Approval Gate. Proposal creation revalidates the BUY signal, complete data and Risk Gate; it does not approve or fill proposals automatically.
+
 ## Limitations
 
 - Broker API integration is not implemented and live orders must remain disabled.
@@ -29,6 +32,7 @@ The Paper Trading tab now exposes a reconciliation action that persists mark-to-
 - AI prose depends on an optional paid/provider API; deterministic screening, signals, backtests and reports remain available without it.
 - Real-time tick feed, institutional flow, official auction data and full smart-money feeds are not claimed as available.
 - Reconciliation is user-triggered and persisted locally; no autonomous scheduler or broker-side settlement reconciliation is claimed.
+- Paper signal cycles are currently user-triggered, not scheduled; automatic feed-driven operation and portfolio-wide order reservation remain unimplemented.
 - Strategy PASS statuses are research governance states, not guarantees of future return.
 
 ## Safety Contract

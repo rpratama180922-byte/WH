@@ -51,6 +51,7 @@ test('Paper proposal, decision, reset, and reconciliation routes require authent
       ['/api/algo-trading/paper/proposals/PROP-TEST/decide', 'POST', { decision: 'APPROVE' }],
       ['/api/algo-trading/paper/reset', 'POST', {}],
       ['/api/algo-trading/paper/reconcile', 'POST', {}],
+      ['/api/algo-trading/paper/cycle', 'POST', { maxCandidates: 15 }],
     ] as const) {
       const res: Response = await fetch(`http://127.0.0.1:${address.port}${path}`, {
         method,

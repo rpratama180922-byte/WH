@@ -11,6 +11,7 @@ import {
   resetPaperAccountService,
   runAlgoAiResearchService,
   runBacktestService,
+  runPaperSignalCycleService,
   runScreeningService,
   toggleKillSwitchService,
   updateModuleConfigService,
@@ -97,6 +98,10 @@ const createProposalSchema = z.object({
   strategyId: z.string().trim().min(1).max(64),
   side: z.enum(['BUY', 'SELL']),
   idempotencyKey: z.string().trim().max(120).optional(),
+});
+
+const paperCycleSchema = z.object({
+  maxCandidates: z.coerce.number().int().min(1).max(30).default(15),
 });
 
 const decideProposalSchema = z.object({
@@ -278,6 +283,29 @@ algoTradingRouter.post('/paper/reconcile', requireAuth, async (req: AuthRequest,
     return res.status(500).json({
       error: 'PAPER_RECONCILIATION_ERROR',
       message: err instanceof Error ? err.message : 'Gagal merekonsiliasi akun Paper Trading.',
+    });
+  }
+});
+
+algoTradingRouter.post('/paper/cycle', requireAuth, async (req: AuthRequest, res) => {
+  const parsed = paperCycleSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: 'VALIDATION_ERROR',
+      message: 'Batas kandidat siklus Paper Trading tidak valid.',
+      details: parsed.error.flatten(),
+    });
+  }
+  try {
+    const cycle = await runPaperSignalCycleService({
+      maxCandidates: parsed.data.maxCandidates,
+      actor: getActorName(req),
+    });
+    return res.json(cycle);
+  } catch (err) {
+    return res.status(400).json({
+      error: 'PAPER_CYCLE_ERROR',
+      message: err instanceof Error ? err.message : 'Gagal menjalankan siklus sinyal Paper Trading.',
     });
   }
 });
