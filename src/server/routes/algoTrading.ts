@@ -7,6 +7,7 @@ import {
   decidePaperProposalService,
   getAlgoOverviewService,
   registerStrategyVersionService,
+  reconcilePaperAccountService,
   resetPaperAccountService,
   runAlgoAiResearchService,
   runBacktestService,
@@ -267,6 +268,18 @@ algoTradingRouter.post('/paper/proposals/:proposalId/decide', requireAuth, async
 algoTradingRouter.post('/paper/reset', requireAuth, (req: AuthRequest, res) => {
   const result = resetPaperAccountService(getActorName(req));
   return res.json(result);
+});
+
+algoTradingRouter.post('/paper/reconcile', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const result = await reconcilePaperAccountService(getActorName(req));
+    return res.json(result);
+  } catch (err) {
+    return res.status(500).json({
+      error: 'PAPER_RECONCILIATION_ERROR',
+      message: err instanceof Error ? err.message : 'Gagal merekonsiliasi akun Paper Trading.',
+    });
+  }
 });
 
 algoTradingRouter.post('/ai-research', optionalAuth, async (req: AuthRequest, res) => {

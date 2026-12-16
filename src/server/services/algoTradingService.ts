@@ -1164,6 +1164,24 @@ export async function decidePaperProposalService(params: {
     throw new Error('Kill Switch sedang AKTIF — persetujuan eksekusi diblokir.');
   }
 
+  const approvalAnalysis = await analyzeStockSignalService({
+    ticker: prop.ticker,
+    strategyId: prop.strategyId,
+    actor: params.actor,
+  });
+  if (!approvalAnalysis.found || !approvalAnalysis.signal) {
+    throw new Error(approvalAnalysis.error || 'Persetujuan diblokir karena data sinyal tidak tersedia.');
+  }
+  if (
+    approvalAnalysis.signal.data_status === 'INCOMPLETE' ||
+    approvalAnalysis.signal.signal === 'DATA INSUFFICIENT'
+  ) {
+    throw new Error('Persetujuan diblokir: data pasar berubah menjadi INSUFFICIENT sebelum eksekusi paper.');
+  }
+  if (prop.side === 'BUY' && approvalAnalysis.signal.risk.risk_gate === 'RISK_BLOCKED') {
+    throw new Error('Persetujuan diblokir ulang oleh Risk Engine (RISK BLOCKED).');
+  }
+
   const { stock } = await fetchStockBundle(prop.ticker);
   const marketPrice = stock?.close && stock.close > 0 ? stock.close : prop.limitPrice;
   const strategy = state.strategies.find((s) => s.strategyId === prop.strategyId);
@@ -1187,6 +1205,47 @@ export async function decidePaperProposalService(params: {
   const feesIdr = Math.round((notional * feePct) / 100);
 
   if (prop.side === 'BUY') {
+    const paperBeforeFill = await computePaperPortfolioValuation(state);
+    const projectedEquityIdr = paperBeforeFill.totalEquityIdr - feesIdr;
+    const projectedTotalExposurePct =
+      projectedEquityIdr > 0
+        ? Number((((paperBeforeFill.positionsValueIdr + notional) / projectedEquityIdr) * 100).toFixed(2))
+        : 100;
+    if (projectedTotalExposurePct > state.mandate.maxTotalExposurePct) {
+      throw new Error(
+        `Persetujuan diblokir: exposure portofolio paper yang diproyeksikan ${projectedTotalExposurePct}% melampaui mandat ${state.mandate.maxTotalExposurePct}%.`
+      );
+    }
+
+    const sectorName = stock?.sector || 'Lainnya';
+    const sectorValueBeforeIdr =
+      paperBeforeFill.totalEquityIdr > 0
+        ? (paperBeforeFill.sectorExposurePct[sectorName] ?? 0) * paperBeforeFill.totalEquityIdr / 100
+        : 0;
+    const projectedSectorExposurePct =
+      projectedEquityIdr > 0
+        ? Number((((sectorValueBeforeIdr + notional) / projectedEquityIdr) * 100).toFixed(2))
+        : 100;
+    if (projectedSectorExposurePct > state.mandate.maxSectorExposurePct) {
+      throw new Error(
+        `Persetujuan diblokir: exposure sektor ${sectorName} yang diproyeksikan ${projectedSectorExposurePct}% melampaui mandat ${state.mandate.maxSectorExposurePct}%.`
+      );
+    }
+
+    const projectedSingleStockValue =
+      (state.positions.find((p) => p.ticker === prop.ticker)?.shares
+        ? state.positions.find((p) => p.ticker === prop.ticker)!.shares * fillPrice
+        : 0) + notional;
+    const projectedSingleStockExposurePct =
+      projectedEquityIdr > 0
+        ? Number(((projectedSingleStockValue / projectedEquityIdr) * 100).toFixed(2))
+        : 100;
+    if (projectedSingleStockExposurePct > state.mandate.maxSingleStockExposurePct) {
+      throw new Error(
+        `Persetujuan diblokir: exposure saham ${prop.ticker} yang diproyeksikan ${projectedSingleStockExposurePct}% melampaui mandat ${state.mandate.maxSingleStockExposurePct}%.`
+      );
+    }
+
     if (notional + feesIdr > state.paperCashIdr) {
       throw new Error(
         `Saldo kas Paper Trading (Rp ${Math.round(state.paperCashIdr).toLocaleString('id-ID')}) tidak mencukupi untuk Rp ${Math.round(notional + feesIdr).toLocaleString('id-ID')}.`
@@ -1275,6 +1334,22 @@ export function resetPaperAccountService(actor: string) {
   );
   saveState(state);
   return { paperCashIdr: state.paperCashIdr };
+}
+
+export async function reconcilePaperAccountService(actor: string) {
+  const state = loadState();
+  const valuation = await computePaperPortfolioValuation(state);
+  state.positions = valuation.positions;
+  state.paperPeakEquityIdr = valuation.peakEquityIdr;
+  appendAudit(
+    state,
+    actor,
+    'PAPER_EXECUTION',
+    'PAPER_DAILY_RECONCILIATION',
+    `Rekonsiliasi Paper Trading selesai: total ekuitas Rp ${valuation.totalEquityIdr.toLocaleString('id-ID')}, posisi terbuka ${valuation.positions.length}, exposure ${valuation.totalExposurePct}%, drawdown ${valuation.drawdownPct}%.`
+  );
+  saveState(state);
+  return valuation;
 }
 
 // ============================================================================

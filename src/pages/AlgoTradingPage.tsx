@@ -321,6 +321,18 @@ export function AlgoTradingPage() {
     }
   }, [apiFetch, loadOverview, notify]);
 
+  const handleReconcilePaper = useCallback(async () => {
+    try {
+      await apiFetch('/api/algo-trading/paper/reconcile', {
+        method: 'POST',
+      });
+      notify('success', 'Posisi Paper Trading berhasil direkonsiliasi terhadap harga pasar terbaru.');
+      await loadOverview();
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Gagal merekonsiliasi akun paper trading.');
+    }
+  }, [apiFetch, loadOverview, notify]);
+
   const handleRunAiResearch = useCallback(
     async (params: {
       mode: 'STOCK_SCREENING' | 'BACKTESTING_AUDIT' | 'SINGLE_STOCK_ANALYSIS' | 'STRATEGY_EVALUATION';
@@ -527,6 +539,7 @@ export function AlgoTradingPage() {
           onCreateProposal={handleCreateProposal}
           onDecideProposal={handleDecideProposal}
           onResetPaper={handleResetPaper}
+          onReconcilePaper={handleReconcilePaper}
         />
       )}
 
