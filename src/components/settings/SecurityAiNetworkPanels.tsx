@@ -651,7 +651,22 @@ export function SecurityAiNetworkPanels() {
           <div className="p-3 rounded-xl border border-[var(--wt-border)] bg-[var(--wt-elevated)]/50 space-y-1">
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-[var(--wt-text)]">Mesin AI WealthRio</span>
-              <StatusTextBadge label="Aktif" tone="positive" />
+              <StatusTextBadge
+                label={
+                  !netDiag
+                    ? 'Memeriksa'
+                    : netDiag.checks.aiEngine.healthy
+                      ? 'Tersedia'
+                      : 'Tidak tersedia'
+                }
+                tone={
+                  !netDiag
+                    ? 'neutral'
+                    : netDiag.checks.aiEngine.healthy
+                      ? 'positive'
+                      : 'warning'
+                }
+              />
             </div>
             <p className="text-[11px] text-[var(--wt-muted)]">
               {netDiag?.checks.aiEngine.message ?? 'WealthRio Quant AI siap menganalisis portofolio Anda.'}

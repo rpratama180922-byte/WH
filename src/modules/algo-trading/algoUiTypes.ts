@@ -3,6 +3,7 @@ import type {
   AlgoBacktestResult,
   AlgoCorporateAction,
   AlgoDataAuditReport,
+  AlgoIntelligenceReview,
   AlgoModuleConfig,
   AlgoOhlcvBar,
   AlgoPaperPosition,
@@ -53,6 +54,7 @@ export interface AlgoOverviewResponse {
     }>;
   };
   strategies: AlgoStrategyDefinition[];
+  recentIntelligenceReviews: AlgoIntelligenceReview[];
   experimentsCount: number;
   recentExperiments: Array<{
     experimentId: string;

@@ -825,6 +825,14 @@ let liveSyncPromise: Promise<void> | null = null;
 let lastLiveSyncMs = 0;
 let liveDataVerifiedInDb = false;
 const LIVE_SYNC_TTL_MS = 5 * 60 * 1000;
+type StockFinancialSyncResult = {
+  ok: boolean;
+  symbol: string;
+  periodsUpdated: number;
+  sourceProvider: string;
+  error?: string;
+};
+const stockFinancialSyncs = new Map<string, Promise<StockFinancialSyncResult>>();
 
 export async function ensureLivePricesFresh(force = false): Promise<void> {
   await ensureMarketMasterSeeded();
@@ -896,7 +904,7 @@ export class DataSynchronizationService {
   private yahoo = new YahooFinanceIDXProvider();
   private fxProvider = new EconomicDataProvider();
 
-  async syncLivePrices(requestedSymbols?: string[]): Promise<{
+  async syncLivePrices(requestedSymbols?: string[], opts?: { syncFinancials?: boolean }): Promise<{
     jobId: string;
     status: 'SUCCESS' | 'PARTIAL' | 'FAILED';
     processed: number;
@@ -1248,7 +1256,7 @@ export class DataSynchronizationService {
       }
 
       // Kick off non-blocking annual financial statements sync from Yahoo Fundamentals for stale/baseline symbols
-      if (selectedSymbols.length > 0) {
+      if (selectedSymbols.length > 0 && opts?.syncFinancials !== false) {
         this.syncCatalogFinancials(selectedSymbols).catch((finErr) => {
           console.warn('Background financial statements sync warning:', finErr instanceof Error ? finErr.message : finErr);
         });
@@ -1268,9 +1276,27 @@ export class DataSynchronizationService {
   async syncStockFinancials(
     symbol: string,
     opts?: { force?: boolean }
-  ): Promise<{ ok: boolean; symbol: string; periodsUpdated: number; sourceProvider: string; error?: string }> {
-    await ensureMarketMasterSeeded();
+  ): Promise<StockFinancialSyncResult> {
     const cleanSym = symbol.toUpperCase().replace(/\.JK$/i, '');
+    const existing = stockFinancialSyncs.get(cleanSym);
+    if (existing) return existing;
+
+    const run = this.syncStockFinancialsOnce(cleanSym, opts);
+    stockFinancialSyncs.set(cleanSym, run);
+    try {
+      return await run;
+    } finally {
+      if (stockFinancialSyncs.get(cleanSym) === run) {
+        stockFinancialSyncs.delete(cleanSym);
+      }
+    }
+  }
+
+  private async syncStockFinancialsOnce(
+    cleanSym: string,
+    opts?: { force?: boolean }
+  ): Promise<StockFinancialSyncResult> {
+    await ensureMarketMasterSeeded();
     const [asset] = await db.select().from(assets).where(eq(assets.symbol, cleanSym)).limit(1);
     if (!asset) {
       return { ok: false, symbol: cleanSym, periodsUpdated: 0, sourceProvider: 'IDX_REFERENCE', error: 'Emiten tidak ditemukan.' };
@@ -1300,19 +1326,15 @@ export class DataSynchronizationService {
       return { ok: false, symbol: cleanSym, periodsUpdated: 0, sourceProvider: 'IDX_REFERENCE', error: webRes.error };
     }
 
-    const existingStmts = await db.select().from(financialStatements).where(eq(financialStatements.assetId, asset.id));
-    if (existingStmts.length > 0) {
-      await db.delete(financialStatementItems).where(inArray(financialStatementItems.statementId, existingStmts.map((s) => s.id)));
-      await db.delete(financialStatements).where(eq(financialStatements.assetId, asset.id));
-    }
-
-    const [latestPrice] = await db
+    let updatedCount = 0;
+    await db.transaction(async (tx) => {
+    const [latestPrice] = await tx
       .select()
       .from(marketPrices)
       .where(eq(marketPrices.assetId, asset.id))
       .orderBy(desc(marketPrices.priceDate))
       .limit(1);
-    const [latestDiv] = await db
+    const [latestDiv] = await tx
       .select()
       .from(dividends)
       .where(eq(dividends.assetId, asset.id))
@@ -1325,12 +1347,11 @@ export class DataSynchronizationService {
       (asset.sharesOutstanding ? Number(asset.sharesOutstanding) : 0);
     const refDps = latestDiv ? Number(latestDiv.dps) : 0;
 
-    let updatedCount = 0;
     for (let i = 0; i < webRes.periods.length; i++) {
       const p = webRes.periods[i];
       const prev = i > 0 ? webRes.periods[i - 1] : null;
       const periodLabel = `FY ${p.fiscalYear}`;
-      await db
+      await tx
         .insert(financialPeriods)
         .values({
           fiscalYear: p.fiscalYear,
@@ -1340,14 +1361,34 @@ export class DataSynchronizationService {
           label: periodLabel,
         })
         .onConflictDoNothing();
-      const [periodRow] = await db
+      const [periodRow] = await tx
         .select()
         .from(financialPeriods)
         .where(eq(financialPeriods.label, periodLabel))
         .limit(1);
       if (!periodRow) continue;
 
-      const [incStmt] = await db
+      const existingStatements = await tx
+        .select({ id: financialStatements.id })
+        .from(financialStatements)
+        .where(
+          and(
+            eq(financialStatements.assetId, asset.id),
+            eq(financialStatements.periodId, periodRow.id),
+            inArray(financialStatements.statementType, ['INCOME', 'BALANCE', 'CASHFLOW'])
+          )
+        );
+      if (existingStatements.length > 0) {
+        const existingStatementIds = existingStatements.map((statement) => statement.id);
+        await tx
+          .delete(financialStatementItems)
+          .where(inArray(financialStatementItems.statementId, existingStatementIds));
+        await tx
+          .delete(financialStatements)
+          .where(inArray(financialStatements.id, existingStatementIds));
+      }
+
+      const [incStmt] = await tx
         .insert(financialStatements)
         .values({
           assetId: asset.id,
@@ -1371,10 +1412,10 @@ export class DataSynchronizationService {
           incItems.push({ statementId: incStmt.id, lineCode: 'OPERATING_PROFIT', lineName: 'Laba Usaha', amount: String(p.operatingIncome), displayOrder: 3 });
         }
         incItems.push({ statementId: incStmt.id, lineCode: 'NET_INCOME', lineName: 'Laba Bersih Tahun Berjalan', amount: String(p.netIncome), displayOrder: 4 });
-        await db.insert(financialStatementItems).values(incItems).onConflictDoNothing();
+        await tx.insert(financialStatementItems).values(incItems).onConflictDoNothing();
       }
 
-      const [balStmt] = await db
+      const [balStmt] = await tx
         .insert(financialStatements)
         .values({
           assetId: asset.id,
@@ -1388,7 +1429,7 @@ export class DataSynchronizationService {
         .returning();
 
       if (balStmt) {
-        await db
+        await tx
           .insert(financialStatementItems)
           .values([
             { statementId: balStmt.id, lineCode: 'CASH', lineName: 'Kas & Setara Kas', amount: String(p.cash), displayOrder: 1 },
@@ -1400,7 +1441,7 @@ export class DataSynchronizationService {
           .onConflictDoNothing();
       }
 
-      const [cfStmt] = await db
+      const [cfStmt] = await tx
         .insert(financialStatements)
         .values({
           assetId: asset.id,
@@ -1425,7 +1466,7 @@ export class DataSynchronizationService {
           cfItems.push({ statementId: cfStmt.id, lineCode: 'FCF', lineName: 'Free Cash Flow (FCF)', amount: String(p.fcf), displayOrder: 3 });
         }
         if (cfItems.length > 0) {
-          await db.insert(financialStatementItems).values(cfItems).onConflictDoNothing();
+          await tx.insert(financialStatementItems).values(cfItems).onConflictDoNothing();
         }
       }
 
@@ -1462,7 +1503,7 @@ export class DataSynchronizationService {
       const evEbitda = ebitdaApprox > 0 && ev > 0 ? ev / ebitdaApprox : null;
       const peg = per !== null && niGrowth > 1 ? per / niGrowth : null;
 
-      await db
+      await tx
         .insert(financialRatios)
         .values({
           assetId: asset.id,
@@ -1519,7 +1560,7 @@ export class DataSynchronizationService {
       updatedCount++;
     }
 
-    await db.insert(dataSourceObservations).values({
+    await tx.insert(dataSourceObservations).values({
       providerCode: 'YAHOO_FUNDAMENTALS',
       entityType: 'ANNUAL_FINANCIALS',
       entityKey: asset.symbol,
@@ -1531,10 +1572,15 @@ export class DataSynchronizationService {
       isValid: true,
     });
 
+    });
+
     return { ok: true, symbol: cleanSym, periodsUpdated: updatedCount, sourceProvider: 'YAHOO_FUNDAMENTALS' };
   }
 
-  async syncCatalogFinancials(requestedSymbols?: string[]): Promise<{ updated: number; failed: number }> {
+  async syncCatalogFinancials(
+    requestedSymbols?: string[],
+    opts?: { force?: boolean }
+  ): Promise<{ updated: number; failed: number; updatedSymbols: string[]; errors: string[] }> {
     await ensureMarketMasterSeeded();
     const allAssets = await db.select().from(assets);
     const requested = new Set(
@@ -1547,43 +1593,36 @@ export class DataSynchronizationService {
 
     let updated = 0;
     let failed = 0;
+    const updatedSymbols: string[] = [];
+    const errors: string[] = [];
     for (const asset of targets) {
       try {
-        const res = await this.syncStockFinancials(asset.symbol);
-        if (res.ok) updated++;
-        else failed++;
-      } catch {
+        const res = await this.syncStockFinancials(asset.symbol, { force: opts?.force });
+        if (res.ok && res.periodsUpdated > 0) {
+          updated++;
+          updatedSymbols.push(asset.symbol);
+        } else if (!res.ok) {
+          failed++;
+          if (res.error) errors.push(`${asset.symbol}: ${res.error}`);
+        }
+      } catch (err) {
         failed++;
+        errors.push(`${asset.symbol}: ${err instanceof Error ? err.message : String(err)}`);
       }
       await new Promise((r) => setTimeout(r, 80));
     }
-    return { updated, failed };
+    return { updated, failed, updatedSymbols, errors };
   }
 }
 
-const financialSyncInflight = new Map<string, Promise<void>>();
-
 export async function ensureAssetFinancialsLive(symbol: string): Promise<void> {
   const cleanSym = symbol.toUpperCase().replace(/\.JK$/i, '');
-  const existing = financialSyncInflight.get(cleanSym);
-  if (existing) {
-    await Promise.race([existing, new Promise<void>((r) => setTimeout(r, 6000))]);
-    return;
+  try {
+    const sync = new DataSynchronizationService().syncStockFinancials(cleanSym);
+    await Promise.race([sync, new Promise<void>((resolve) => setTimeout(resolve, 6000))]);
+  } catch (err) {
+    console.warn(`Annual financials sync skipped for ${cleanSym}:`, err instanceof Error ? err.message : err);
   }
-
-  const run = (async () => {
-    try {
-      const svc = new DataSynchronizationService();
-      await svc.syncStockFinancials(cleanSym);
-    } catch (err) {
-      console.warn(`Annual financials sync skipped for ${cleanSym}:`, err instanceof Error ? err.message : err);
-    } finally {
-      financialSyncInflight.delete(cleanSym);
-    }
-  })();
-
-  financialSyncInflight.set(cleanSym, run);
-  await Promise.race([run, new Promise<void>((r) => setTimeout(r, 6000))]);
 }
 
 export async function getLatestPricesMap(): Promise<{

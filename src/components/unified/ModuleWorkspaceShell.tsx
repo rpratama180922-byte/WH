@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { BookOpen } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { BookOpen, Database, Wifi, WifiOff } from 'lucide-react';
+import { useTerminal } from '../../context/TerminalContext.tsx';
 import type { UnifiedModuleSpec } from '../../lib/core/platformArchitecture.ts';
 import { KnowledgeDrawerModal } from './KnowledgeDrawerModal.tsx';
 
@@ -19,6 +20,20 @@ export function ModuleWorkspaceShell({
   children: React.ReactNode;
 }) {
   const [knowledgeOpen, setKnowledgeOpen] = useState(false);
+  const [deviceOnline, setDeviceOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine);
+  const { overview } = useTerminal();
+
+  useEffect(() => {
+    const updateDeviceNetworkStatus = () => setDeviceOnline(navigator.onLine);
+    window.addEventListener('online', updateDeviceNetworkStatus);
+    window.addEventListener('offline', updateDeviceNetworkStatus);
+    return () => {
+      window.removeEventListener('online', updateDeviceNetworkStatus);
+      window.removeEventListener('offline', updateDeviceNetworkStatus);
+    };
+  }, []);
+
+  const marketFreshness = overview?.freshness;
 
   return (
     <div className="space-y-4 min-w-0">
@@ -49,6 +64,39 @@ export function ModuleWorkspaceShell({
             </button>
           </div>
         </div>
+
+        <section
+          aria-label={`Ketersediaan offline dan status data ${module.title}`}
+          className="px-4 sm:px-5 py-2.5 border-b border-[var(--wt-border)] bg-[var(--wt-surface)]/35 space-y-1.5 text-[11px]"
+        >
+          <div className="flex items-start gap-2 text-[var(--wt-muted)]">
+            <Database className="w-3.5 h-3.5 mt-0.5 shrink-0 text-[var(--wt-positive)]" />
+            <span>
+              <strong className="text-[var(--wt-text)]">Tersedia offline:</strong>{' '}
+              {module.offlineCapabilities.join(' · ')}
+            </span>
+          </div>
+          <div className="flex items-start gap-2 text-[var(--wt-muted)]">
+            {deviceOnline ? (
+              <Wifi className="w-3.5 h-3.5 mt-0.5 shrink-0 text-[var(--wt-blue-text)]" />
+            ) : (
+              <WifiOff className="w-3.5 h-3.5 mt-0.5 shrink-0 text-[var(--wt-warning)]" />
+            )}
+            <span>
+              <strong className="text-[var(--wt-text)]">
+                {deviceOnline ? 'Perlu koneksi/provider:' : 'Offline — tidak tersedia:'}
+              </strong>{' '}
+              {module.onlineOnlyActions.join(' · ')}
+              {deviceOnline && <span> (indikator jaringan perangkat tidak menjamin provider tersedia)</span>}
+            </span>
+          </div>
+          <div className="pl-5 text-[var(--wt-muted)]" role="status" aria-live="polite">
+            {marketFreshness?.latestDate
+              ? `Snapshot pasar lokal sampai ${marketFreshness.latestDate}${marketFreshness.isStale ? ` · stale ${marketFreshness.daysOld} hari` : ''}`
+              : 'Snapshot pasar lokal belum tersedia'}
+            {marketFreshness?.lastSyncedAt ? ` · sinkron terakhir ${marketFreshness.lastSyncedAt}` : ''}
+          </div>
+        </section>
 
         {module.subTabs.length > 1 && (
           <nav

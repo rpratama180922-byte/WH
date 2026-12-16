@@ -16,6 +16,7 @@ import { useTerminal } from '../context/TerminalContext.tsx';
 import type {
   AlgoBacktestResult,
   AlgoRiskMandate,
+  AlgoIntelligenceReview,
   AlgoPaperSignalCycle,
   AlgoScreeningConfig,
   AlgoStrategyFamily,
@@ -26,6 +27,7 @@ import type {
   AlgoScreeningResponse,
   AlgoStockSignalResponse,
 } from '../modules/algo-trading/algoUiTypes.ts';
+import { IntelligenceCommandView } from '../modules/algo-trading/IntelligenceCommandView.tsx';
 import { MarketAndScreeningView } from '../modules/algo-trading/MarketAndScreeningView.tsx';
 import { StockSignalDetailView } from '../modules/algo-trading/StockSignalDetailView.tsx';
 import { StrategyBacktestView } from '../modules/algo-trading/StrategyBacktestView.tsx';
@@ -38,6 +40,7 @@ import {
 } from '../modules/algo-trading/PaperAiArchitectureViews.tsx';
 
 type AlgoTabId =
+  | 'intelligence-command'
   | 'market-screening'
   | 'signal-detail'
   | 'strategy-backtest'
@@ -52,6 +55,7 @@ const ALGO_TABS: Array<{
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
+  { id: 'intelligence-command', label: 'Intelligence Command', icon: Bot },
   { id: 'market-screening', label: 'Market & Screening', icon: Globe },
   { id: 'signal-detail', label: 'Analisis & Sinyal', icon: Target },
   { id: 'strategy-backtest', label: 'Strategy & Backtest', icon: FlaskConical },
@@ -82,7 +86,7 @@ export function AlgoTradingPage({
 
   const activeTab: AlgoTabId = useMemo(() => {
     const valid = ALGO_TABS.find((t) => t.id === (activeTabOverride ?? tab));
-    return valid ? valid.id : 'market-screening';
+    return valid ? valid.id : ALGO_TABS[0].id;
   }, [activeTabOverride, tab]);
 
   const setActiveTab = useCallback(
@@ -101,6 +105,9 @@ export function AlgoTradingPage({
   const [paperCycleLoading, setPaperCycleLoading] = useState(false);
   const [paperCycleError, setPaperCycleError] = useState<string | null>(null);
   const [paperCycleResult, setPaperCycleResult] = useState<AlgoPaperSignalCycle | null>(null);
+  const [intelligenceReview, setIntelligenceReview] = useState<AlgoIntelligenceReview | null>(null);
+  const [intelligenceReviewLoading, setIntelligenceReviewLoading] = useState(false);
+  const [intelligenceReviewError, setIntelligenceReviewError] = useState<string | null>(null);
 
   const [selectedTicker, setSelectedTicker] = useState('BBCA');
   const [selectedStrategyId, setSelectedStrategyId] = useState('STRAT_TREND_01');
@@ -127,6 +134,9 @@ export function AlgoTradingPage({
       setOverviewError(null);
       const data = await apiFetch<AlgoOverviewResponse>('/api/algo-trading/overview');
       setOverview(data);
+      if (data.recentIntelligenceReviews[0]) {
+        setIntelligenceReview((current) => current ?? data.recentIntelligenceReviews[0]);
+      }
     } catch (err) {
       setOverviewError(err instanceof Error ? err.message : 'Gagal memuat modul Algorithmic Trading.');
     } finally {
@@ -178,6 +188,32 @@ export function AlgoTradingPage({
       setPaperCycleLoading(false);
     }
   }, [apiFetch, loadOverview, notify, setActiveTab]);
+
+  const handleRunIntegratedReview = useCallback(
+    async (ticker: string, stratId: string) => {
+      setIntelligenceReviewLoading(true);
+      setIntelligenceReviewError(null);
+      setIntelligenceReview(null);
+      try {
+        const review = await apiFetch<AlgoIntelligenceReview>('/api/algo-trading/intelligence/review', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ticker, strategyId: stratId }),
+        });
+        setIntelligenceReview(review);
+        setSelectedTicker(ticker);
+        setSelectedStrategyId(stratId);
+        void loadOverview();
+      } catch (err) {
+        setIntelligenceReviewError(
+          err instanceof Error ? err.message : 'Gagal menjalankan integrated intelligence review.'
+        );
+      } finally {
+        setIntelligenceReviewLoading(false);
+      }
+    },
+    [apiFetch, loadOverview]
+  );
 
   const handleEvaluateSignal = useCallback(
     async (ticker: string, stratId: string) => {
@@ -509,6 +545,18 @@ export function AlgoTradingPage({
       )}
 
       {/* Tab Content */}
+      {activeTab === 'intelligence-command' && (
+        <IntelligenceCommandView
+          ticker={selectedTicker}
+          strategyId={selectedStrategyId}
+          review={intelligenceReview}
+          loading={intelligenceReviewLoading}
+          error={intelligenceReviewError}
+          onChangeTicker={setSelectedTicker}
+          onRunReview={(ticker, stratId) => void handleRunIntegratedReview(ticker, stratId)}
+        />
+      )}
+
       {activeTab === 'market-screening' && (
         <MarketAndScreeningView
           overview={overview}

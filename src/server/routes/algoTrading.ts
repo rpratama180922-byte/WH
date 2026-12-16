@@ -9,6 +9,7 @@ import {
   registerStrategyVersionService,
   reconcilePaperAccountService,
   resetPaperAccountService,
+  runIntegratedIntelligenceReviewService,
   runAlgoAiResearchService,
   runBacktestService,
   runPaperSignalCycleService,
@@ -37,6 +38,11 @@ const screeningSchema = z.object({
 });
 
 const signalSchema = z.object({
+  ticker: z.string().trim().min(1).max(20),
+  strategyId: z.string().trim().max(64).optional(),
+});
+
+const intelligenceReviewSchema = z.object({
   ticker: z.string().trim().min(1).max(20),
   strategyId: z.string().trim().max(64).optional(),
 });
@@ -159,6 +165,37 @@ algoTradingRouter.post('/signal', optionalAuth, async (req: AuthRequest, res) =>
   } catch (err) {
     console.error('Error in POST /api/algo-trading/signal:', err);
     return res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal menghasilkan evaluasi sinyal saham.' });
+  }
+});
+
+algoTradingRouter.post('/intelligence/review', optionalAuth, async (req: AuthRequest, res) => {
+  const parsed = intelligenceReviewSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: 'VALIDATION_ERROR',
+      message: 'Ticker atau strategi untuk integrated intelligence review tidak valid.',
+      details: parsed.error.flatten(),
+    });
+  }
+  try {
+    const review = await runIntegratedIntelligenceReviewService({
+      ticker: parsed.data.ticker,
+      strategyId: parsed.data.strategyId,
+      actor: getActorName(req),
+    });
+    if (!review) {
+      return res.status(404).json({
+        error: 'NOT_FOUND',
+        message: `Emiten ${parsed.data.ticker.toUpperCase()} tidak ditemukan pada semesta saham BEI terdaftar.`,
+      });
+    }
+    return res.json(review);
+  } catch (err) {
+    console.error('Error in POST /api/algo-trading/intelligence/review:', err);
+    return res.status(500).json({
+      error: 'INTELLIGENCE_REVIEW_ERROR',
+      message: err instanceof Error ? err.message : 'Gagal menjalankan integrated intelligence review.',
+    });
   }
 });
 

@@ -3,6 +3,8 @@ import path from 'node:path';
 import { asc, desc, eq } from 'drizzle-orm';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { db } from '../../db/index.ts';
+import { domainEventBus } from './domainEventBus.ts';
+import { execPythonJsonScript } from './pythonQuantRunner.ts';
 import {
   assets,
   corporateActions,
@@ -13,6 +15,12 @@ import {
   sectors,
 } from '../../db/schema.ts';
 import { ensureLivePricesFresh, getLatestPricesMap } from '../../services/marketData/syncService.ts';
+import {
+  computeEwmaVolAnomaly,
+  computeRobustMadZScore,
+  computeRollingZScore,
+  detectMeanShiftChangePoint,
+} from '../../lib/phase3/riskSurveillanceEngine.ts';
 import {
   auditMarketData,
   calcAtrSeries,
@@ -35,6 +43,11 @@ import type {
   AlgoAuditLogEntry,
   AlgoBacktestResult,
   AlgoCorporateAction,
+  AlgoDataStatus,
+  AlgoForecastHorizonResult,
+  AlgoIntelligenceAgentFinding,
+  AlgoIntelligenceDecision,
+  AlgoIntelligenceReview,
   AlgoModuleConfig,
   AlgoOhlcvBar,
   AlgoPaperPosition,
@@ -47,6 +60,12 @@ import type {
   AlgoStockInput,
   AlgoStrategyDefinition,
 } from '../../lib/algoTradingTypes.ts';
+import type {
+  AlgoCrossSectionalAlphaEvidence,
+  AlgoMarketSurveillanceEvidence,
+  AlgoSurveillanceAnomaly,
+} from '../../lib/algoTradingTypes.ts';
+import { loadLatestQlibAlphaEvidence } from './qlibEvidenceService.ts';
 import { DEFAULT_GEMINI_MODEL } from './geminiModel.ts';
 
 // ============================================================================
@@ -106,6 +125,7 @@ interface AlgoPersistedState {
   realizedPnlIdr: number;
   reconciliations: AlgoPaperReconciliationSnapshot[];
   paperSignalCycles: AlgoPaperSignalCycle[];
+  intelligenceReviews: AlgoIntelligenceReview[];
   auditLog: AlgoAuditLogEntry[];
 }
 
@@ -134,6 +154,7 @@ function createInitialState(): AlgoPersistedState {
     realizedPnlIdr: 0,
     reconciliations: [],
     paperSignalCycles: [],
+    intelligenceReviews: [],
     auditLog: [
       createAuditEntry(
         'SYSTEM',
@@ -191,6 +212,9 @@ function loadState(): AlgoPersistedState {
           Array.isArray(parsed.paperSignalCycles)
             ? parsed.paperSignalCycles.slice(0, 50)
             : [],
+        intelligenceReviews: Array.isArray(parsed.intelligenceReviews)
+          ? parsed.intelligenceReviews.slice(0, 100)
+          : [],
         auditLog:
           Array.isArray(parsed.auditLog) && parsed.auditLog.length > 0
             ? parsed.auditLog.slice(0, 500)
@@ -548,6 +572,7 @@ export async function getAlgoOverviewService() {
       sectorRanking,
     },
     strategies: state.strategies,
+    recentIntelligenceReviews: state.intelligenceReviews.slice(0, 20),
     experimentsCount: state.experiments.length,
     recentExperiments: state.experiments.slice(0, 12).map((e) => ({
       experimentId: e.experimentId,
@@ -974,6 +999,715 @@ export async function analyzeStockSignalService(params: {
         }
       : null,
   };
+}
+
+function asJsonRecord(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function finiteNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function nonEmptyString(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function isVerifiedMarketSource(source: string | null | undefined): boolean {
+  return Boolean(
+    source &&
+      source !== 'IDX_REFERENCE_BASELINE' &&
+      source !== 'UNKNOWN_SOURCE' &&
+    source !== 'SCOPE_GUARD' &&
+    !source.startsWith('TEST_')
+  );
+}
+
+function toSurveillanceAnomaly(
+  result: ReturnType<typeof computeRollingZScore>
+): AlgoSurveillanceAnomaly | null {
+  if (!result) return null;
+  return {
+    method: result.method,
+    statisticValue: result.statisticValue,
+    severity: result.severity,
+    isAnomaly: result.isAnomaly,
+    interpretation: result.interpretation,
+    limitations: result.limitations,
+  };
+}
+
+function calculateDailyReturns(bars: AlgoOhlcvBar[]): number[] {
+  const sorted = [...bars].sort((left, right) => left.date.localeCompare(right.date));
+  const prices = sorted.map((bar) => bar.adjustedClose ?? bar.close);
+  const returns: number[] = [];
+  for (let index = 1; index < prices.length; index += 1) {
+    const previous = prices[index - 1];
+    const current = prices[index];
+    if (previous > 0 && current > 0 && Number.isFinite(previous) && Number.isFinite(current)) {
+      returns.push(current / previous - 1);
+    }
+  }
+  return returns;
+}
+
+export function buildMarketSurveillanceEvidence(
+  bars: AlgoOhlcvBar[],
+  expectedPriceDate: string | null,
+  dataStatus: AlgoDataStatus = 'DELAYED'
+): AlgoMarketSurveillanceEvidence {
+  const last = bars.at(-1);
+  const base = {
+    benchmarkSymbol: '^JKSE',
+    source: last?.sourceProvider ?? null,
+    sourceRef: last
+      ? `market_indices:^JKSE:${last.date}:${last.sourceProvider ?? 'UNKNOWN_SOURCE'}`
+      : null,
+    asOfDate: last?.date ?? null,
+    observations: bars.length,
+    anomaly: null,
+  };
+  if (!last || !isVerifiedMarketSource(last.sourceProvider)) {
+    return {
+      ...base,
+      status: 'UNAVAILABLE',
+      unavailableReason: 'Data IHSG kosong atau hanya berisi baseline/referensi tanpa sumber pasar terverifikasi.',
+    };
+  }
+  if (dataStatus === 'HISTORICAL' || dataStatus === 'INCOMPLETE') {
+    return {
+      ...base,
+      status: 'BLOCKED',
+      unavailableReason: `Data saham berstatus ${dataStatus}; surveillance menolak data basi atau tidak lengkap.`,
+    };
+  }
+  if (!expectedPriceDate || last.date !== expectedPriceDate) {
+    return {
+      ...base,
+      status: 'BLOCKED',
+      unavailableReason: `Tanggal benchmark (${last.date}) tidak cocok dengan tanggal harga emiten (${expectedPriceDate ?? 'N/A'}).`,
+    };
+  }
+  if (bars.some((bar) => !isVerifiedMarketSource(bar.sourceProvider))) {
+    return {
+      ...base,
+      status: 'UNAVAILABLE',
+      unavailableReason: 'Seri benchmark mencampur sumber pasar dengan baseline atau sumber yang tidak diketahui.',
+    };
+  }
+
+  const returns = calculateDailyReturns(bars);
+  const anomaly =
+    toSurveillanceAnomaly(computeEwmaVolAnomaly(returns)) ??
+    toSurveillanceAnomaly(computeRollingZScore(returns, 20, 2));
+  if (!anomaly) {
+    return {
+      ...base,
+      status: 'UNAVAILABLE',
+      unavailableReason: `Riwayat benchmark belum cukup untuk deteksi statistik (${returns.length} return; minimal 15).`,
+    };
+  }
+  return { ...base, status: 'COMPLETED', anomaly, unavailableReason: null };
+}
+
+export function buildCompanyAnomalyEvidence(
+  bars: AlgoOhlcvBar[],
+  ticker: string,
+  source: string,
+  priceDate: string | null,
+  dataStatus: AlgoDataStatus = 'DELAYED'
+): {
+  status: 'COMPLETED' | 'UNAVAILABLE';
+  signal: string | null;
+  evidence: string[];
+  sourceRef: string | null;
+  limitation: string | null;
+} {
+  const last = bars.at(-1);
+  const sourceRef = last
+    ? `market_prices:${ticker}:${last.date}:${last.sourceProvider ?? source}`
+    : null;
+  if (dataStatus === 'HISTORICAL' || dataStatus === 'INCOMPLETE') {
+    return {
+      status: 'UNAVAILABLE',
+      signal: null,
+      evidence: [],
+      sourceRef,
+      limitation: `Data saham berstatus ${dataStatus}; deteksi anomali menolak data basi atau tidak lengkap.`,
+    };
+  }
+  if (
+    !last ||
+    !priceDate ||
+    last.date !== priceDate ||
+    bars.some((bar) => !isVerifiedMarketSource(bar.sourceProvider ?? source))
+  ) {
+    return {
+      status: 'UNAVAILABLE',
+      signal: null,
+      evidence: [],
+      sourceRef,
+      limitation: 'Riwayat OHLCV emiten tidak memiliki sumber terverifikasi yang konsisten atau tanggal terakhir tidak cocok.',
+    };
+  }
+
+  const returns = calculateDailyReturns(bars);
+  const anomalies = [
+    computeRollingZScore(returns, 20, 2),
+    computeRobustMadZScore(returns, 2.5),
+    detectMeanShiftChangePoint(returns),
+  ].filter((result) => result !== null);
+  if (anomalies.length === 0) {
+    return {
+      status: 'UNAVAILABLE',
+      signal: null,
+      evidence: [],
+      sourceRef,
+      limitation: `Riwayat harga belum cukup untuk menjalankan detektor statistik (${returns.length} return).`,
+    };
+  }
+  return {
+    status: 'COMPLETED',
+    signal: anomalies.some((result) => result!.isAnomaly) ? 'ANOMALY_DETECTED' : 'NO_ANOMALY_DETECTED',
+    evidence: anomalies.map(
+      (result) =>
+        `${result!.method}: ${result!.severity}, statistik ${result!.statisticValue} — ${result!.interpretation}`
+    ),
+    sourceRef,
+    limitation: 'Anomali dihitung dari OHLCV harian; tick, aggressor flow, dan order book tidak tersedia.',
+  };
+}
+
+function toForecastHorizonResults(
+  output: Record<string, unknown>,
+  lastClose: number
+): AlgoForecastHorizonResult[] {
+  const rawHorizons = Array.isArray(output.horizons) ? output.horizons : [];
+  const rawEvaluations = Array.isArray(output.evaluation) ? output.evaluation : [];
+  const evaluations = new Map<number, Record<string, number>>();
+  for (const rawEvaluation of rawEvaluations) {
+    const evaluation = asJsonRecord(rawEvaluation);
+    const horizon = finiteNumber(evaluation.horizonDays);
+    const metrics = asJsonRecord(evaluation.lstm);
+    if (horizon === null) continue;
+    evaluations.set(
+      horizon,
+      Object.fromEntries(
+        Object.entries(metrics).filter(
+          (entry): entry is [string, number] =>
+            typeof entry[1] === 'number' && Number.isFinite(entry[1])
+        )
+      )
+    );
+  }
+
+  const results = rawHorizons.map((rawHorizon) => {
+    const horizon = asJsonRecord(rawHorizon);
+    const horizonDays = finiteNumber(horizon.horizonDays);
+    const medianP50 = finiteNumber(horizon.medianP50);
+    const lowerP10 = finiteNumber(horizon.lowerP10);
+    const upperP90 = finiteNumber(horizon.upperP90);
+    if (
+      horizonDays === null ||
+      medianP50 === null ||
+      lowerP10 === null ||
+      upperP90 === null ||
+      !evaluations.has(horizonDays)
+    ) {
+      throw new Error('Output LSTM tidak memenuhi kontrak horizon dan evaluasi holdout.');
+    }
+    return {
+      horizonDays,
+      predictedClose: medianP50,
+      predictedReturnPct: ((medianP50 / lastClose) - 1) * 100,
+      lowerP10,
+      medianP50,
+      upperP90,
+      holdoutMetrics: evaluations.get(horizonDays)!,
+    };
+  });
+
+  const expectedHorizons = [1, 3, 5, 10];
+  if (
+    results.length !== expectedHorizons.length ||
+    expectedHorizons.some((horizon) => !results.some((result) => result.horizonDays === horizon))
+  ) {
+    throw new Error('Forecast tidak menghasilkan seluruh horizon BEI D+1, D+3, D+5, dan D+10.');
+  }
+  return results.sort((left, right) => left.horizonDays - right.horizonDays);
+}
+
+export function evaluateChiefIntelligenceDecision(input: {
+  dataValid: boolean;
+  killSwitchActive: boolean;
+  signal: AlgoSignalOutput['signal'];
+  riskGate: AlgoSignalOutput['risk']['risk_gate'];
+  physicsSignal: string | null;
+  forecastHorizonResults: AlgoForecastHorizonResult[];
+  strategyVerdict: AlgoBacktestResult['verdict'] | null;
+}): { decision: AlgoIntelligenceDecision; hardRiskVeto: boolean; rationale: string[] } {
+  const rationale: string[] = [];
+  const hardRiskVeto =
+    input.killSwitchActive || !input.dataValid || input.riskGate !== 'APPROVED_FOR_PROPOSAL';
+
+  if (input.killSwitchActive) rationale.push('Kill Switch aktif; seluruh kandidat paper diblokir.');
+  if (!input.dataValid) rationale.push('Data audit tidak meluluskan input untuk analisis.');
+  if (input.riskGate !== 'APPROVED_FOR_PROPOSAL') {
+    rationale.push(`Hard Risk Gate menolak kandidat (${input.riskGate}).`);
+  }
+  if (hardRiskVeto) return { decision: 'BLOCKED', hardRiskVeto, rationale };
+
+  if (input.signal !== 'BUY') {
+    rationale.push(`Sinyal strategi ${input.signal}; tidak ada rekomendasi BUY yang memenuhi syarat.`);
+    return {
+      decision: input.signal === 'WATCHLIST' || input.signal === 'HOLD' ? 'WATCH' : 'NO_TRADE',
+      hardRiskVeto: false,
+      rationale,
+    };
+  }
+
+  if (input.strategyVerdict !== 'PASS FOR PAPER TRADING') {
+    rationale.push('Strategi belum memiliki hasil OOS berstatus PASS FOR PAPER TRADING.');
+  }
+  if (!input.forecastHorizonResults.length) {
+    rationale.push('Forecast LSTM empat horizon tidak tersedia; sistem abstain dari kandidat paper.');
+  } else if (input.forecastHorizonResults.some((result) => result.predictedReturnPct <= 0)) {
+    rationale.push('Forecast LSTM memiliki horizon yang tidak positif; sinyal tidak mencapai konfluensi.');
+  }
+  if (!input.physicsSignal || !['CONFIRMED', 'HIGH_CONVICTION'].includes(input.physicsSignal)) {
+    rationale.push('Physics Surge belum mengonfirmasi status CONFIRMED atau HIGH_CONVICTION.');
+  }
+
+  if (
+    input.strategyVerdict === 'PASS FOR PAPER TRADING' &&
+    input.forecastHorizonResults.length === 4 &&
+    input.forecastHorizonResults.every((result) => result.predictedReturnPct > 0) &&
+    input.physicsSignal !== null &&
+    ['CONFIRMED', 'HIGH_CONVICTION'].includes(input.physicsSignal)
+  ) {
+    rationale.push('Sinyal BUY, forecast multi-horizon, Physics Surge, validasi OOS, dan Risk Gate selaras.');
+    return { decision: 'PAPER_CANDIDATE', hardRiskVeto: false, rationale };
+  }
+
+  rationale.push('Evidence belum selaras untuk menghasilkan kandidat paper; keputusan tetap WATCH.');
+  return { decision: 'WATCH', hardRiskVeto: false, rationale };
+}
+
+export async function runIntegratedIntelligenceReviewService(params: {
+  ticker: string;
+  strategyId?: string;
+  actor: string;
+}): Promise<AlgoIntelligenceReview | null> {
+  const analysis = await analyzeStockSignalService({
+    ticker: params.ticker,
+    strategyId: params.strategyId,
+    actor: params.actor,
+  });
+  if (!analysis.found) return null;
+  if (!analysis.stock || !analysis.audit || !analysis.signal || !analysis.chart) {
+    throw new Error('Signal service returned an incomplete result for an intelligence review.');
+  }
+
+  const state = loadState();
+  const bars = analysis.chart.bars;
+  const strategyId = analysis.signal.strategy.id;
+  const dataValid = analysis.audit.isValidForAnalysis && bars.length > 0;
+  const taskUnavailable = dataValid
+    ? null
+    : `Data audit ${analysis.audit.dataStatus}; ${bars.length} bar OHLCV tersedia.`;
+
+  const [physicsOutcome, forecastOutcome, benchmarkOutcome] = await Promise.all([
+    (async () => {
+      if (taskUnavailable) return { value: null, reason: taskUnavailable };
+      try {
+        return {
+          value: await execPythonJsonScript({
+            scriptRelativePath: 'python/quant_cli.py',
+            stdinPayload: {
+              action: 'physics_stock',
+              payload: {
+                asset: {
+                  symbol: analysis.stock.ticker,
+                  name: analysis.stock.name,
+                  sector: analysis.stock.sector,
+                  prices: bars,
+                },
+                intradayBars: [],
+                orderFlowSnapshots: [],
+                tradeEvents: [],
+              },
+            },
+            timeoutMs: 120_000,
+            label: `module08:physics:${analysis.stock.ticker}`,
+          }),
+          reason: null,
+        };
+      } catch (error) {
+        return { value: null, reason: getErrorMessage(error) };
+      }
+    })(),
+    (async () => {
+      if (taskUnavailable) return { value: null, reason: taskUnavailable };
+      try {
+        return {
+          value: await execPythonJsonScript({
+            scriptRelativePath: 'python/quant_cli.py',
+            stdinPayload: {
+              action: 'stock_forecast',
+              payload: { symbol: analysis.stock.ticker, bars, horizons: [1, 3, 5, 10] },
+            },
+            timeoutMs: 180_000,
+            label: `module08:lstm-forecast:${analysis.stock.ticker}`,
+          }),
+          reason: null,
+        };
+      } catch (error) {
+        return { value: null, reason: getErrorMessage(error) };
+      }
+    })(),
+    (async () => {
+      try {
+        return { value: await fetchBenchmarkBars('^JKSE'), reason: null };
+      } catch (error) {
+        return { value: [] as AlgoOhlcvBar[], reason: getErrorMessage(error) };
+      }
+    })(),
+  ]);
+
+  let forecastHorizonResults: AlgoForecastHorizonResult[] = [];
+  let forecastUnavailableReason = forecastOutcome.reason;
+  if (forecastOutcome.value) {
+    try {
+      forecastHorizonResults = toForecastHorizonResults(forecastOutcome.value, analysis.stock.close);
+      forecastUnavailableReason = null;
+    } catch (error) {
+      forecastUnavailableReason = getErrorMessage(error);
+    }
+  }
+
+  const physics = asJsonRecord(physicsOutcome.value);
+  const physicsSignalRecord = asJsonRecord(physics.signal);
+  const physicsRegimeRecord = asJsonRecord(physics.regime);
+  const physicsRegime = nonEmptyString(physicsRegimeRecord.currentRegime);
+  const physicsExplanation = asJsonRecord(physicsSignalRecord.explanation);
+  const physicsReason = nonEmptyString(physicsExplanation.whyDetected);
+  const physicsAvailability = asJsonRecord(physics.dataAvailability);
+  const physicsSignal = nonEmptyString(physicsSignalRecord.signalState);
+  const physicsCompleted = physicsOutcome.value !== null && physicsSignal !== null;
+  const forecastCompleted = forecastHorizonResults.length === 4;
+  const strategyVerdict = analysis.latestExperiment?.verdict ?? null;
+  const marketSurveillance = buildMarketSurveillanceEvidence(
+    benchmarkOutcome.value,
+    analysis.stock.priceDate,
+    analysis.audit.dataStatus
+  );
+  const companyAnomaly = buildCompanyAnomalyEvidence(
+    bars,
+    analysis.stock.ticker,
+    analysis.stock.sourceProvider,
+    analysis.stock.priceDate,
+    analysis.audit.dataStatus
+  );
+  let crossSectionalAlpha: AlgoCrossSectionalAlphaEvidence;
+  try {
+    crossSectionalAlpha = loadLatestQlibAlphaEvidence(
+      analysis.stock.ticker,
+      analysis.stock.priceDate,
+      undefined,
+      analysis.audit.dataStatus
+    );
+  } catch (error) {
+    crossSectionalAlpha = {
+      status: 'UNAVAILABLE',
+      runId: null,
+      createdAt: null,
+      latestSignalDate: null,
+      featureSet: null,
+      universeCount: null,
+      topk: null,
+      rank: null,
+      predScore: null,
+      signal: null,
+      testIc: null,
+      testRankIc: null,
+      sourceRef: null,
+      unavailableReason: `Gagal membaca cache Qlib: ${getErrorMessage(error)}`,
+    };
+  }
+  const reviewId = `INTEL-${crypto.randomUUID()}`;
+  const completedAt = new Date().toISOString();
+  const chief = evaluateChiefIntelligenceDecision({
+    dataValid,
+    killSwitchActive: state.config.killSwitchActive,
+    signal: analysis.signal.signal,
+    riskGate: analysis.signal.risk.risk_gate,
+    physicsSignal: physicsCompleted ? physicsSignal : null,
+    forecastHorizonResults,
+    strategyVerdict,
+  });
+  const tier3Status = nonEmptyString(asJsonRecord(physicsAvailability.tier3_trades).status) ?? 'UNAVAILABLE';
+  const tier4Status = nonEmptyString(asJsonRecord(physicsAvailability.tier4_orderbook).status) ?? 'UNAVAILABLE';
+  const holdout = asJsonRecord(asJsonRecord(forecastOutcome.value?.chronologicalSplit).holdout);
+  const modelArtifact = asJsonRecord(forecastOutcome.value?.modelArtifact);
+  const forecastDataQuality = asJsonRecord(forecastOutcome.value?.dataQuality);
+
+  const agents: AlgoIntelligenceAgentFinding[] = [
+    {
+      agentNumber: 1,
+      agentId: 'MARKET_SURVEILLANCE',
+      name: 'Market Surveillance',
+      status: marketSurveillance.status,
+      signal:
+        marketSurveillance.status === 'COMPLETED'
+          ? marketSurveillance.anomaly?.isAnomaly
+            ? `MARKET_${marketSurveillance.anomaly.severity}`
+            : 'NO_ANOMALY_DETECTED'
+          : null,
+      evidence:
+        marketSurveillance.status === 'COMPLETED' && marketSurveillance.anomaly
+          ? [
+              `${marketSurveillance.anomaly.method}: ${marketSurveillance.anomaly.severity}; statistik ${marketSurveillance.anomaly.statisticValue}.`,
+              marketSurveillance.anomaly.interpretation,
+            ]
+          : [],
+      limitation:
+        marketSurveillance.status === 'COMPLETED'
+          ? `IHSG ${marketSurveillance.asOfDate}; ${marketSurveillance.observations} observasi. Breadth seluruh universe tidak dihitung.`
+          : marketSurveillance.unavailableReason ?? benchmarkOutcome.reason,
+      executionRef: marketSurveillance.sourceRef ?? `Module08Review:${reviewId}:market-surveillance`,
+      executedAt: completedAt,
+    },
+    {
+      agentNumber: 2,
+      agentId: 'MARKET_ANOMALY_MICROSTRUCTURE',
+      name: 'Market Anomaly & Microstructure',
+      status: companyAnomaly.status,
+      signal: companyAnomaly.signal,
+      evidence: companyAnomaly.evidence,
+      limitation: companyAnomaly.limitation,
+      executionRef: companyAnomaly.sourceRef ?? `Module08Review:${reviewId}:market-anomaly`,
+      executedAt: completedAt,
+    },
+    {
+      agentNumber: 3,
+      agentId: 'MARKET_REGIME',
+      name: 'Market Regime & Structural Intelligence',
+      status: physicsRegime ? 'COMPLETED' : 'UNAVAILABLE',
+      signal: physicsRegime,
+      evidence: physicsRegime ? [physicsRegime] : [],
+      limitation: physicsRegime ? null : physicsOutcome.reason ?? 'Output regime tidak tersedia.',
+      executionRef: `Module08Review:${reviewId}:physics`,
+      executedAt: completedAt,
+    },
+    {
+      agentNumber: 4,
+      agentId: 'PHYSICS_SURGE',
+      name: 'Physics & Surge Probability',
+      status: physicsCompleted ? 'COMPLETED' : 'UNAVAILABLE',
+      signal: physicsSignal,
+      evidence: physicsCompleted ? [physicsReason ?? physicsSignal!] : [],
+      limitation: physicsCompleted
+        ? `Daily OHLCV: ${analysis.audit.totalBars} bar; tick/aggressor: ${tier3Status}; order book: ${tier4Status}.`
+        : physicsOutcome.reason ?? 'Output Physics Surge tidak lengkap atau tidak tersedia.',
+      executionRef: `Module08Review:${reviewId}:physics`,
+      executedAt: completedAt,
+    },
+    {
+      agentNumber: 5,
+      agentId: 'DEEP_LEARNING_FORECAST',
+      name: 'Deep Learning Stock Forecast',
+      status: forecastCompleted ? 'COMPLETED' : 'UNAVAILABLE',
+      signal: forecastCompleted ? 'DIRECT_MULTI_HORIZON_LSTM' : null,
+      evidence: forecastCompleted
+        ? [`D+1, D+3, D+5, D+10; holdout ${finiteNumber(holdout.bars) ?? 0} bar; walk-forward ${Array.isArray(forecastOutcome.value?.walkForward) ? forecastOutcome.value.walkForward.length : 0} fold.`]
+        : [],
+      limitation: forecastCompleted
+        ? null
+        : forecastUnavailableReason ?? taskUnavailable ?? 'Forecast LSTM tidak tersedia.',
+      executionRef: `Module08Review:${reviewId}:forecast`,
+      executedAt: completedAt,
+    },
+    {
+      agentNumber: 6,
+      agentId: 'CROSS_SECTIONAL_ALPHA',
+      name: 'Cross-Sectional Alpha',
+      status: crossSectionalAlpha.status,
+      signal: crossSectionalAlpha.signal,
+      evidence:
+        crossSectionalAlpha.status === 'COMPLETED'
+          ? [
+              crossSectionalAlpha.rank === null
+                ? `${analysis.stock.ticker} tidak masuk top-${crossSectionalAlpha.topk ?? 'K'} pada run ${crossSectionalAlpha.runId}.`
+                : `${analysis.stock.ticker} peringkat ${crossSectionalAlpha.rank} dengan score ${crossSectionalAlpha.predScore ?? 'N/A'} pada run ${crossSectionalAlpha.runId}.`,
+              `Tanggal sinyal ${crossSectionalAlpha.latestSignalDate}; universe ${crossSectionalAlpha.universeCount ?? 'N/A'}; ${crossSectionalAlpha.featureSet ?? 'feature set N/A'}.`,
+              `Test IC ${crossSectionalAlpha.testIc ?? 'N/A'}; Rank IC ${crossSectionalAlpha.testRankIc ?? 'N/A'}.`,
+            ]
+          : [],
+      limitation:
+        crossSectionalAlpha.status === 'COMPLETED'
+          ? null
+          : crossSectionalAlpha.unavailableReason,
+      executionRef: crossSectionalAlpha.sourceRef ?? `Module08Review:${reviewId}:cross-sectional-alpha`,
+      executedAt: completedAt,
+    },
+    {
+      agentNumber: 7,
+      agentId: 'STRATEGY_RESEARCH_VALIDATION',
+      name: 'Strategy Research & Validation',
+      status: analysis.latestExperiment ? 'COMPLETED' : 'UNAVAILABLE',
+      signal: strategyVerdict,
+      evidence: analysis.latestExperiment
+        ? [`Eksperimen ${analysis.latestExperiment.experimentId}; OOS ${analysis.latestExperiment.oosReturnPct.toFixed(2)}%; ${analysis.latestExperiment.oosTrades} transaksi OOS.`]
+        : [],
+      limitation: analysis.latestExperiment ? null : 'Belum ada eksperimen OOS tersimpan untuk ticker dan strategi ini.',
+      executionRef: analysis.latestExperiment?.experimentId ?? `Module08Review:${reviewId}:strategy-validation`,
+      executedAt: completedAt,
+    },
+    {
+      agentNumber: 8,
+      agentId: 'RISK_GUARDIAN',
+      name: 'Risk Guardian',
+      status: 'COMPLETED',
+      signal: analysis.signal.risk.risk_gate,
+      evidence: analysis.signal.risk.gate_steps.map((step) => `${step.name}: ${step.passed ? 'PASS' : step.severity}`),
+      limitation: null,
+      executionRef: `Module08Review:${reviewId}:risk-gate`,
+      executedAt: completedAt,
+    },
+    {
+      agentNumber: 9,
+      agentId: 'PAPER_EXECUTION',
+      name: 'Execution & Paper Trading',
+      status: 'NOT_RUN',
+      signal: null,
+      evidence: [],
+      limitation: 'Review tidak membuat order; proposal paper tetap memerlukan tindakan dan persetujuan manusia.',
+    },
+    {
+      agentNumber: 10,
+      agentId: 'CHIEF_TRADING_INTELLIGENCE',
+      name: 'Chief Trading Intelligence',
+      status: 'COMPLETED',
+      signal: chief.decision,
+      evidence: chief.rationale,
+      limitation: 'Aturan deterministik; bobot konsensus tidak diklaim terkalibrasi.',
+      executionRef: `Module08Review:${reviewId}:chief`,
+      executedAt: completedAt,
+    },
+  ];
+
+  const disagreements: string[] = [];
+  if (marketSurveillance.anomaly?.isAnomaly) {
+    disagreements.push(
+      `Market Surveillance mendeteksi anomali ${marketSurveillance.anomaly.severity}; sinyal saham ${analysis.signal.signal} tetap ditampilkan terpisah dan perlu ditinjau.`
+    );
+  }
+  if (companyAnomaly.signal === 'ANOMALY_DETECTED') {
+    disagreements.push('Market Anomaly mendeteksi perubahan statistik pada OHLCV; sinyal arah tidak disimpulkan dari anomali saja.');
+  }
+  if (
+    analysis.signal.signal === 'BUY' &&
+    forecastCompleted &&
+    forecastHorizonResults.some((result) => result.predictedReturnPct <= 0)
+  ) {
+    disagreements.push('Sinyal strategi BUY berbeda dengan setidaknya satu horizon forecast non-positif.');
+  }
+  if (
+    analysis.signal.signal === 'BUY' &&
+    crossSectionalAlpha.status === 'COMPLETED' &&
+    ['SELL', 'UNDERWEIGHT', 'AVOID'].includes((crossSectionalAlpha.signal ?? '').toUpperCase())
+  ) {
+    disagreements.push(`Sinyal strategi BUY berbeda dengan alpha Qlib ${crossSectionalAlpha.signal}; konflik tidak diselesaikan melalui voting.`);
+  }
+  if (chief.hardRiskVeto && analysis.signal.signal === 'BUY') {
+    disagreements.push('Hard Risk Veto memblokir BUY; veto tetap otoritatif terlepas dari bukti model lain.');
+  }
+
+  const review: AlgoIntelligenceReview = {
+    reviewId,
+    ticker: analysis.stock.ticker,
+    strategyId,
+    createdAt: completedAt,
+    dataQuality: {
+      status: !dataValid ? 'BLOCKED' : analysis.audit.issues.length > 0 ? 'WARNING' : 'PASS',
+      score: analysis.audit.qualityScore,
+      source: analysis.audit.sourceName,
+      priceDate: analysis.stock.priceDate,
+      bars: analysis.audit.totalBars,
+      issues: [...analysis.audit.issues, ...analysis.audit.unavailableData],
+    },
+    signal: {
+      label: analysis.signal.signal,
+      riskGate: analysis.signal.risk.risk_gate,
+      strategyVerdict,
+      experimentId: analysis.latestExperiment?.experimentId ?? null,
+    },
+    physics: {
+      status: physicsCompleted ? 'COMPLETED' : 'UNAVAILABLE',
+      regime: physicsRegime,
+      signal: physicsSignal,
+      mci: finiteNumber(physics.mci),
+      mspi: finiteNumber(physics.mspi),
+      tier3Trades: tier3Status,
+      tier4OrderBook: tier4Status,
+      unavailableReason: physicsCompleted ? null : physicsOutcome.reason ?? taskUnavailable ?? 'Output Physics Surge tidak lengkap.',
+    },
+    marketSurveillance,
+    crossSectionalAlpha,
+    forecast: {
+      status: forecastCompleted ? 'COMPLETED' : 'UNAVAILABLE',
+      model: forecastCompleted ? nonEmptyString(forecastOutcome.value?.model) : null,
+      horizons: forecastHorizonResults,
+      holdoutBars: finiteNumber(holdout.bars),
+      walkForwardFolds: Array.isArray(forecastOutcome.value?.walkForward) ? forecastOutcome.value.walkForward.length : 0,
+      trainedThrough: forecastCompleted
+        ? nonEmptyString(modelArtifact.trainedThrough) ?? nonEmptyString(forecastDataQuality.to)
+        : null,
+      unavailableReason: forecastCompleted ? null : forecastUnavailableReason ?? taskUnavailable,
+    },
+    agents,
+    disagreements,
+    decision: chief.decision,
+    hardRiskVeto: chief.hardRiskVeto,
+    rationale: chief.rationale,
+    executionBoundary: 'PAPER_ONLY_HUMAN_APPROVAL_REQUIRED',
+  };
+
+  state.intelligenceReviews = [review, ...state.intelligenceReviews].slice(0, 100);
+  appendAudit(
+    state,
+    params.actor,
+    'CHIEF_INTELLIGENCE',
+    'INTEGRATED_INTELLIGENCE_REVIEW',
+    `${review.ticker} menghasilkan ${review.decision}; risk gate ${review.signal.riskGate}; review ${review.reviewId}.`,
+    { ticker: review.ticker, strategyId, verdict: review.decision, hash: review.reviewId }
+  );
+  saveState(state);
+  await domainEventBus.publish({
+    eventName: 'IntelligencePipelineCompleted',
+    idempotencyKey: review.reviewId,
+    entityType: 'STOCK_INTELLIGENCE_REVIEW',
+    entityId: review.reviewId,
+    sourceModule: 'MOD_08_AUTONOMOUS_TRADING',
+    payload: {
+      ticker: review.ticker,
+      decision: review.decision,
+      hardRiskVeto: review.hardRiskVeto,
+      riskGate: review.signal.riskGate,
+      physicsStatus: review.physics.status,
+      forecastStatus: review.forecast.status,
+      marketSurveillanceStatus: review.marketSurveillance?.status ?? 'UNAVAILABLE',
+      crossSectionalAlphaStatus: review.crossSectionalAlpha?.status ?? 'UNAVAILABLE',
+      disagreements: review.disagreements ?? [],
+    },
+  });
+  return review;
 }
 
 export async function runBacktestService(params: {

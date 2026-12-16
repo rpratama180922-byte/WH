@@ -91,22 +91,35 @@ healthRouter.get('/runtime/health', async (req, res) => {
   const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
 
   try {
-    const [dbStatus, pythonStatus] = await Promise.all([
-      getDatabaseRuntimeStatus(),
-      checkPythonQuantHealth(forceRefresh),
+    const measure = async <T>(run: () => Promise<T>): Promise<{ value: T; durationMs: number }> => {
+      const start = performance.now();
+      const value = await run();
+      return { value, durationMs: performance.now() - start };
+    };
+    const [dbCheck, pythonCheck] = await Promise.all([
+      measure(() => getDatabaseRuntimeStatus()),
+      measure(() => checkPythonQuantHealth(forceRefresh)),
     ]);
+    const dbStatus = dbCheck.value;
+    const pythonStatus = pythonCheck.value;
 
     let dbReachable = true;
+    const dbPingStartedAt = performance.now();
     try {
       await pool.query('SELECT 1 AS ok');
     } catch {
       dbReachable = false;
     }
+    const dbPingDurationMs = performance.now() - dbPingStartedAt;
 
     const geminiKey = getValidGeminiKey();
     const geminiCredentialsConfigured = Boolean(geminiKey);
     const geminiProbe = shouldProbeGemini && geminiKey ? await probeGeminiLive(geminiKey) : null;
     const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
+    res.setHeader(
+      'Server-Timing',
+      `python;dur=${pythonCheck.durationMs.toFixed(1)}, db;dur=${(dbCheck.durationMs + dbPingDurationMs).toFixed(1)}, app;dur=${latencyMs}`
+    );
 
     const healthy = dbReachable && pythonStatus.available && pythonStatus.modulesAvailable;
     res.status(healthy ? 200 : 503).json({
@@ -121,6 +134,10 @@ healthRouter.get('/runtime/health', async (req, res) => {
       pythonExecutable: pythonStatus.executable,
       pythonVersion: pythonStatus.version,
       pythonLatencyMs: pythonStatus.latencyMs,
+      pythonStartupLatencyMs: pythonStatus.startupLatencyMs,
+      pythonProbeMode: pythonStatus.probeMode,
+      pythonProbeDeferred: pythonStatus.probeDeferred,
+      pythonCheckRequestMs: Math.max(1, Math.round(pythonCheck.durationMs)),
       pythonError: pythonStatus.error,
       quantEngineModulesAvailable: pythonStatus.modulesAvailable,
       physicsEngineReady: pythonStatus.physicsReady,
@@ -291,7 +308,7 @@ healthRouter.get('/health/system', async (_req, res) => {
         connectedClients: wsClients,
       },
       ai: {
-        status: 'LIVE',
+        status: aiStatus.provider === 'WEALTHRIO_QUANT_AI' ? 'LIVE' : 'DELAYED',
         configured: true,
         provider: aiStatus.provider,
         providerLabel: aiStatus.providerLabel,
@@ -479,11 +496,15 @@ healthRouter.get('/health/network', async (_req, res) => {
       yahooIdx: yahooCheck,
       fxUsdIdr: fxCheck,
       aiEngine: {
-        healthy: true,
+        healthy:
+          aiStatus.provider === 'WEALTHRIO_QUANT_AI' ||
+          (!aiAssessment.usedFallback && aiAssessment.provider === aiStatus.provider),
         provider: aiStatus.provider,
         providerLabel: aiStatus.providerLabel,
-        model: aiStatus.model,
-        message: `${aiStatus.providerLabel} aktif dan siap digunakan`,
+        model: aiAssessment.usedFallback ? aiAssessment.model : aiStatus.model,
+        message: aiAssessment.usedFallback
+          ? `${aiStatus.providerLabel} tidak tersedia; penilaian konektivitas memakai aturan lokal.`
+          : `${aiStatus.providerLabel} aktif dan siap digunakan`,
       },
       websocketClients: getRealtimeClientCount(),
     },

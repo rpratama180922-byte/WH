@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Server } from 'node:http';
 import express from 'express';
@@ -10,6 +10,11 @@ import { quantRouter } from './routes/quant.ts';
 import { simulationRouter } from './routes/simulation.ts';
 import { securityRouter } from './routes/security.ts';
 import { registerNotificationSocketServer } from './services/portfolioAlertEngine.ts';
+import { shutdownPythonQuantWorkers, warmPythonQuantWorker } from './services/pythonQuantRunner.ts';
+
+after(() => {
+  shutdownPythonQuantWorkers();
+});
 
 function startTestServer() {
   const app = express();
@@ -1257,6 +1262,31 @@ test('GET /api/runtime/health and /api/quant/health report Python Quant Engine r
       assert.equal(qJson.status, 'unavailable');
       assert.ok(qJson.missingModules.length > 0 || qJson.error);
     }
+  } finally {
+    await closeTestServer(server);
+  }
+});
+
+test('warm runtime health exposes server timings within the 500ms budget', async () => {
+  await warmPythonQuantWorker();
+  const { server, baseUrl } = await startTestServer();
+  try {
+    const res = await fetch(`${baseUrl}/api/runtime/health?refresh=1`);
+    const health = (await res.json()) as {
+      latencyMs: number;
+      pythonLatencyMs: number;
+      pythonCheckRequestMs: number;
+      pythonProbeMode: string;
+      pythonProbeDeferred: boolean;
+    };
+
+    assert.equal(res.status, 200);
+    assert.ok(health.latencyMs < 500, `server route took ${health.latencyMs} ms`);
+    assert.ok(health.pythonCheckRequestMs < 500, `Python probe request took ${health.pythonCheckRequestMs} ms`);
+    assert.ok(health.pythonLatencyMs < 500, `Python module probe took ${health.pythonLatencyMs} ms`);
+    assert.equal(health.pythonProbeMode, 'WARM_WORKER');
+    assert.equal(health.pythonProbeDeferred, false);
+    assert.match(res.headers.get('server-timing') ?? '', /python;dur=.*db;dur=.*app;dur=/);
   } finally {
     await closeTestServer(server);
   }

@@ -7,6 +7,11 @@ import { db } from '../../db/index.ts';
 import { assets, marketPrices, sectors } from '../../db/schema.ts';
 import { ensureMarketMasterSeeded } from '../../services/marketData/syncService.ts';
 import { execPythonJsonScript, getConfiguredPythonBin } from '../services/pythonQuantRunner.ts';
+import {
+  createQlibSourceProvenance,
+  readQlibSourceProvenance,
+  writeQlibSourceProvenance,
+} from '../services/qlibEvidenceService.ts';
 
 export const qlibRouter = Router();
 
@@ -278,6 +283,7 @@ qlibRouter.post('/dump-bin', async (req, res) => {
           adjClose: marketPrices.adjClose,
           volume: marketPrices.volume,
           tradingValue: marketPrices.tradingValue,
+          sourceProvider: marketPrices.sourceProvider,
         })
         .from(marketPrices)
         .where(inArray(marketPrices.assetId, selectedAssetIds))
@@ -294,6 +300,7 @@ qlibRouter.post('/dump-bin', async (req, res) => {
         adjClose: number;
         volume: number;
         tradingValue: number;
+        sourceProvider: string;
       }>
     >();
 
@@ -308,11 +315,13 @@ qlibRouter.post('/dump-bin', async (req, res) => {
         adjClose: Number(pr.adjClose ?? pr.close),
         volume: Number(pr.volume),
         tradingValue: Number(pr.tradingValue ?? 0),
+        sourceProvider: pr.sourceProvider || 'UNKNOWN_SOURCE',
       });
       pricesByAsset.set(pr.assetId, arr);
     }
 
     const barCountBySym: Array<{ symbol: string; bars: number }> = [];
+    const sourceRows: Array<{ symbol: string; date: string; sourceProvider: string }> = [];
     let exportedFiles = 0;
     let totalRowsExported = 0;
 
@@ -327,6 +336,7 @@ qlibRouter.post('/dump-bin', async (req, res) => {
 
       for (const b of bars) {
         if (!Number.isFinite(b.close) || b.close <= 0) continue;
+        sourceRows.push({ symbol: sym, date: b.date, sourceProvider: b.sourceProvider });
         const vol = Number.isFinite(b.volume) && b.volume >= 0 ? b.volume : 0;
         const vwap =
           vol > 0 && Number.isFinite(b.tradingValue) && b.tradingValue > 0
@@ -362,6 +372,7 @@ qlibRouter.post('/dump-bin', async (req, res) => {
     barCountBySym.sort((a, b) => b.bars - a.bars || a.symbol.localeCompare(b.symbol));
 
     const csvExportMs = Math.round(performance.now() - startedAt);
+    fs.rmSync(path.join(qlibBinDir, 'wealthrio_source_provenance.json'), { force: true });
     const dumpRes = await runQlibPython(
       'dump_bin',
       {
@@ -378,8 +389,11 @@ qlibRouter.post('/dump-bin', async (req, res) => {
       return res.status(500).json(dumpRes);
     }
 
+    const sourceProvenance = createQlibSourceProvenance(selectedSymbols, sourceRows);
+    writeQlibSourceProvenance(qlibBinDir, sourceProvenance);
     return res.json({
       ...dumpRes,
+      sourceProvenance,
       csvExportMs,
       exportedCsvFiles: exportedFiles,
       totalRowsExported,
@@ -454,7 +468,34 @@ qlibRouter.post('/run', async (req, res) => {
       return res.status(400).json(result);
     }
 
-    return res.json(result);
+    const sourceProvenance = readQlibSourceProvenance(path.join(qlibRootDir, 'qlib_bin'));
+    const resultSymbols = Array.isArray(parsed.data.selectedSymbols)
+      ? parsed.data.selectedSymbols.map(normalizeSymbol)
+      : [];
+    const provenanceMatches =
+      sourceProvenance !== null &&
+      resultSymbols.length === sourceProvenance.selectedSymbols.length &&
+      resultSymbols.every((symbol) => sourceProvenance.selectedSymbols.includes(symbol));
+    const resultWithProvenance = {
+      ...result,
+      sourceProvenance: provenanceMatches ? sourceProvenance : null,
+    };
+    const runId = typeof result.runId === 'string' ? result.runId : '';
+    if (/^[A-Za-z0-9_-]{4,120}$/.test(runId)) {
+      const runsDir = path.join(qlibRootDir, 'runs');
+      const runPath = path.join(runsDir, `${runId}.json`);
+      if (fs.existsSync(runPath)) {
+        const runFile = JSON.parse(fs.readFileSync(runPath, 'utf8')) as Record<string, unknown>;
+        const tempPath = `${runPath}.tmp`;
+        fs.writeFileSync(tempPath, JSON.stringify({ ...runFile, sourceProvenance: resultWithProvenance.sourceProvenance }, null, 2), {
+          encoding: 'utf8',
+          mode: 0o600,
+        });
+        fs.renameSync(tempPath, runPath);
+      }
+    }
+
+    return res.json(resultWithProvenance);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Gagal menjalankan Qlib Factor Mining & Backtest.';
     return res.status(500).json({ ok: false, error: message });

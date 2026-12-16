@@ -1,17 +1,22 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import {
+  checkPythonQuantHealth,
   execPythonJsonScript,
   getConfiguredPythonBin,
   shutdownPythonQuantWorkers,
+  warmPythonQuantWorker,
 } from './pythonQuantRunner.ts';
 
 const originalPythonBin = process.env.PYTHON_BIN;
+const originalWorkerSetting = process.env.WEALTHRIO_PYTHON_WORKER;
 
 afterEach(() => {
   shutdownPythonQuantWorkers();
   if (originalPythonBin === undefined) delete process.env.PYTHON_BIN;
   else process.env.PYTHON_BIN = originalPythonBin;
+  if (originalWorkerSetting === undefined) delete process.env.WEALTHRIO_PYTHON_WORKER;
+  else process.env.WEALTHRIO_PYTHON_WORKER = originalWorkerSetting;
 });
 
 test('configured Python executable is preserved exactly', () => {
@@ -50,4 +55,21 @@ test('warm Python bridge dispatches the Narrative Intelligence action', async ()
 
   assert.equal(result.schemaVersion, 'narrative-intelligence.v1');
   assert.equal(result.status, 'PARTIAL');
+});
+
+test('cold Python import and warm worker probes are measured separately', async () => {
+  process.env.WEALTHRIO_PYTHON_WORKER = '0';
+  const cold = await checkPythonQuantHealth(true);
+  assert.equal(cold.probeMode, 'SUBPROCESS');
+  assert.equal(cold.startupLatencyMs, cold.latencyMs);
+
+  if (originalWorkerSetting === undefined) delete process.env.WEALTHRIO_PYTHON_WORKER;
+  else process.env.WEALTHRIO_PYTHON_WORKER = originalWorkerSetting;
+  await warmPythonQuantWorker();
+  const warm = await checkPythonQuantHealth(true);
+
+  assert.equal(warm.probeMode, 'WARM_WORKER');
+  assert.equal(warm.probeDeferred, false);
+  assert.ok(warm.latencyMs < 500, `warm Python probe took ${warm.latencyMs} ms`);
+  assert.equal(warm.startupLatencyMs, cold.startupLatencyMs);
 });

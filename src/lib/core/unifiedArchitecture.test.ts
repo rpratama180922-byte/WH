@@ -109,6 +109,19 @@ test('Platform registry defines exactly 8 unified modules and 12 shared core ser
   );
 });
 
+test('all unified modules expose offline capabilities and explicitly identify network-dependent actions', () => {
+  assert.equal(UNIFIED_MODULES.length, 8);
+  for (const module of UNIFIED_MODULES) {
+    assert.ok(module.offlineCapabilities.length > 0, `${module.id} must describe local/offline behavior`);
+    assert.ok(module.onlineOnlyActions.length > 0, `${module.id} must identify network-dependent actions`);
+  }
+
+  const autonomous = UNIFIED_MODULES.find((module) => module.id === 'MOD_08_AUTONOMOUS_TRADING');
+  assert.ok(autonomous);
+  assert.match(autonomous.offlineCapabilities.join(' '), /order live tetap nonaktif/i);
+  assert.match(autonomous.onlineOnlyActions.join(' '), /Live broker execution tidak tersedia/i);
+});
+
 test('Data Eligibility Gate blocks broken stocks and enforces provenance tags', () => {
   const valid = makeStock();
   const blocked = makeStock({ symbol: 'ZERO', close: 0, tradingValue: 0, ratios: null });

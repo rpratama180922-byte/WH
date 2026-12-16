@@ -88,7 +88,9 @@ export function EngineStatusIndicator() {
               </span>
             )}
             {health?.pythonLatencyMs !== undefined && (
-              <span className="hidden md:inline text-[var(--wt-muted)]">· {health.pythonLatencyMs}ms</span>
+              <span className="hidden md:inline text-[var(--wt-muted)]">
+                · {health.pythonProbeDeferred ? 'probe cached' : `${health.pythonCheckRequestMs ?? health.pythonLatencyMs}ms`}
+              </span>
             )}
           </button>
 
@@ -155,8 +157,22 @@ export function EngineStatusIndicator() {
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-[var(--wt-muted)]">Latensi Probe</span>
-                    <span className="font-mono text-[var(--wt-text)]">{health.pythonLatencyMs ?? health.latencyMs} ms</span>
+                    <span className="text-[var(--wt-muted)]">Python Module Probe</span>
+                    <span className="font-mono text-[var(--wt-text)]">
+                      {health.pythonProbeDeferred
+                        ? 'Ditunda · worker sibuk (cache dipakai)'
+                        : `${health.pythonLatencyMs ?? health.latencyMs} ms · ${health.pythonProbeMode ?? 'legacy'}`}
+                    </span>
+                  </div>
+                  {health.pythonStartupLatencyMs != null && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-[var(--wt-muted)]">Cold Python Startup / Imports</span>
+                      <span className="font-mono text-[var(--wt-text)]">{health.pythonStartupLatencyMs} ms</span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between">
+                    <span className="text-[var(--wt-muted)]">Backend Route</span>
+                    <span className="font-mono text-[var(--wt-text)]">{health.latencyMs} ms</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-[var(--wt-muted)]">Frontend ↔ Backend</span>

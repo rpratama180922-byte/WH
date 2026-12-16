@@ -6,6 +6,7 @@ import { Panel } from '../ui/TerminalPrimitives.tsx';
 import { SemanticLegendBadge } from '../ui/SemanticLegend.tsx';
 
 interface AutoRefreshStatusPayload {
+  configured: boolean;
   enabled: boolean;
   intervalMinutes: number;
   running: boolean;
@@ -51,6 +52,22 @@ export function PublicCompaniesAutoRefreshBar({
   const loadStatus = useCallback(async () => {
     try {
       const data = await fetchJson<AutoRefreshStatusPayload>('/api/market/auto-refresh/status');
+      if (!data.configured) {
+        const symbols = readSelectedIssuerSymbols();
+        if (symbols.length > 0) {
+          const configured = await fetchJson<{ status: AutoRefreshStatusPayload }>(
+            '/api/market/auto-refresh/config',
+            {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ enabled: true, intervalMinutes: 1440, symbols }),
+            }
+          );
+          setStatus(configured.status);
+          setBannerMsg('Sinkronisasi harian diaktifkan untuk emiten yang dipilih (maksimal 50).');
+          return;
+        }
+      }
       setStatus(data);
     } catch {
       // non-blocking
@@ -71,7 +88,11 @@ export function PublicCompaniesAutoRefreshBar({
   const handleTrigger = async () => {
     const symbols = readSelectedIssuerSymbols();
     if (symbols.length === 0) {
-      setBannerMsg('Pilih 1–50 emiten pada modul Qlib BEI sebelum menjalankan pembaruan.');
+      setBannerMsg('Pilih 1–50 emiten pada modul Qlib BEI sebelum menjalankan sinkronisasi.');
+      return;
+    }
+    if (symbols.length > 50) {
+      setBannerMsg('Pilih maksimal 50 emiten sebelum menjalankan sinkronisasi.');
       return;
     }
     setTriggering(true);
@@ -140,14 +161,20 @@ export function PublicCompaniesAutoRefreshBar({
             </span>
             <SemanticLegendBadge
               type={status?.enabled ? 'live' : 'benchmark'}
-              label={status?.enabled ? `Otomatis Setiap ${status.intervalMinutes} Menit` : 'Jadwal Dijeda'}
+              label={
+                status?.enabled
+                  ? status.intervalMinutes >= 1440
+                    ? 'Sinkronisasi Harian'
+                    : `Otomatis Setiap ${status.intervalMinutes} Menit`
+                  : 'Jadwal Dijeda'
+              }
               compact
             />
           </div>
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[var(--wt-muted)]">
             <span>
-              Semesta: <strong className="text-[var(--wt-text)]">{status?.selectedSymbolsCount ?? 0}/50 emiten pilihan</strong>
+              Semesta:               <strong className="text-[var(--wt-text)]">{status?.selectedSymbolsCount ?? 0}/50 emiten pilihan</strong>
             </span>
             <span className="inline-flex items-center gap-1">
               <CheckCircle2 className="w-3 h-3 text-[var(--wt-positive)]" />
@@ -175,7 +202,7 @@ export function PublicCompaniesAutoRefreshBar({
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <select
             aria-label="Interval pembaruan otomatis"
-            value={status?.intervalMinutes ?? 15}
+            value={status?.intervalMinutes ?? 1440}
             disabled={updatingCfg}
             onChange={(e) => void handleUpdateConfig({ intervalMinutes: Number(e.target.value) })}
             className="wt-select !h-8 text-[11px]"
@@ -184,6 +211,7 @@ export function PublicCompaniesAutoRefreshBar({
             <option value={15}>Setiap 15 Menit</option>
             <option value={30}>Setiap 30 Menit</option>
             <option value={60}>Setiap 60 Menit</option>
+            <option value={1440}>Setiap Hari</option>
           </select>
 
           <button
@@ -204,7 +232,7 @@ export function PublicCompaniesAutoRefreshBar({
             data-testid="trigger-python-refresh-btn"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${triggering || status?.running ? 'animate-spin' : ''}`} />
-            <span>{triggering || status?.running ? 'Menarik Multi-Sumber...' : 'Perbarui via Python'}</span>
+            <span>{triggering || status?.running ? 'Memperbarui data BEI & perusahaan...' : 'Sync latest BEI + company data'}</span>
           </button>
         </div>
       </div>
@@ -214,10 +242,9 @@ export function PublicCompaniesAutoRefreshBar({
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="font-semibold text-[var(--wt-muted)]">Sumber Aktif:</span>
           {(status?.sources ?? [
-            { name: 'Yahoo Finance IDX (.JK)', status: 'ACTIVE' as const },
-            { name: 'Yahoo Finance Fundamentals', status: 'ACTIVE' as const },
-            { name: 'Frankfurter ECB FX', status: 'ACTIVE' as const },
-            { name: 'Open ExchangeRate API', status: 'ACTIVE' as const },
+            { name: 'Cache lokal BEI', status: 'STANDBY' as const },
+            { name: 'Yahoo Finance IDX (.JK)', status: 'STANDBY' as const },
+            { name: 'Yahoo Finance Fundamentals', status: 'STANDBY' as const },
           ]).map((src) => (
             <span
               key={src.name}
