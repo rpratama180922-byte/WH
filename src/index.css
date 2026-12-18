@@ -98,6 +98,10 @@
     --table-cell-py: 0.4375rem;
     --control-height: 2rem;
     --panel-radius: 0.875rem;
+
+    /* ui-ux-pro-max: Fintech accent expansion (AI/quant secondary actions) */
+    --wt-accent-purple: #8B5CF6;
+    --wt-accent-purple-hover: #A5B4FC;
     color-scheme: light;
   }
 
@@ -118,7 +122,7 @@
     --wt-warning: #F59E0B;
     --wt-neutral: #8C9CB2;
     --wt-text: #EEF3FA;
-    --wt-muted: #8C9CB2;
+    --wt-muted: #94A3B8; /* ui-ux-pro-max: WCAG AA contrast fix for dark mode */
     --wt-border: #1A273B;
     --wt-border-strong: #2A3E5B;
 

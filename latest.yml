@@ -1,0 +1,8 @@
+version: 1.7.16
+files:
+  - url: WealthRio-Setup-1.7.16-x64.exe
+    sha512: zqUKJERf4o8wvDTan4dXIIQXEor02vWR4W4Ug56/uicFBTNt54BNjJpFn8MtxuZt/CfrUwUsJDcglORvny9S4A==
+    size: 149816045
+path: WealthRio-Setup-1.7.16-x64.exe
+sha512: zqUKJERf4o8wvDTan4dXIIQXEor02vWR4W4Ug56/uicFBTNt54BNjJpFn8MtxuZt/CfrUwUsJDcglORvny9S4A==
+releaseDate: '2026-12-18T14:21:35.789Z'
