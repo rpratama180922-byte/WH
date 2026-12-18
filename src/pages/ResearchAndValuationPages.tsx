@@ -25,6 +25,8 @@ import { EarningsQualityAndEventStudyPanel } from '../components/research/Earnin
 import { BusinessMoatAndDiagnosticsPanel } from '../components/research/BusinessMoatAndDiagnosticsPanel.tsx';
 import { ThreeStatementForecastPanel } from '../components/valuation/ThreeStatementForecastPanel.tsx';
 import { FundamentalNarrativePanel } from '../components/research/FundamentalNarrativePanel.tsx';
+import { NarrativeInfographicPanel } from '../components/infographic/NarrativeInfographicPanel.tsx';
+import { buildEquityStorySpec } from '../lib/wnie/specBuilder.ts';
 import { buildFundamentalNarrativeReport } from '../lib/fundamentalNarrative.ts';
 import type { MacroScenarioShock } from '../lib/phase1Intelligence.ts';
 import {
@@ -360,6 +362,40 @@ export function ValuationPage() {
     ]
   );
 
+  const wnieSpec = useMemo(() => {
+    const incomeStmts = (detail?.statements ?? [])
+      .filter((s) => {
+        const t = s.statementType.toUpperCase();
+        return t === 'INCOME' || t === 'INCOME_STATEMENT';
+      })
+      .sort((a, b) => b.fiscalYear - a.fiscalYear);
+    const findAmt = (stmt: (typeof incomeStmts)[number] | undefined, codes: string[]) => {
+      if (!stmt) return null;
+      for (const c of codes) {
+        const hit = stmt.items.find((i) => i.lineCode === c);
+        if (hit) return hit.amount;
+      }
+      return null;
+    };
+    const latestIs = incomeStmts[0];
+    const previousIs = incomeStmts[1];
+    return buildEquityStorySpec({
+      symbol,
+      companyName: detail?.asset?.name ?? stockMeta?.name ?? symbol,
+      sectorName: detail?.asset?.sectorName ?? stockMeta?.sectorName,
+      source: `/api/market/stocks/${symbol} (statements + ratios)`,
+      ratios: detail?.ratios ?? [],
+      amounts: {
+        revenue: findAmt(latestIs, ['REVENUE', 'TOTAL_REVENUE', 'NET_INTEREST_INCOME']),
+        netIncome: findAmt(latestIs, ['NET_INCOME', 'PROFIT_FOR_YEAR']),
+        grossProfit: findAmt(latestIs, ['GROSS_PROFIT']),
+        operatingProfit: findAmt(latestIs, ['OPERATING_INCOME', 'OPERATING_PROFIT', 'EBIT']),
+        previousRevenue: findAmt(previousIs, ['REVENUE', 'TOTAL_REVENUE', 'NET_INTEREST_INCOME']),
+        previousNetIncome: findAmt(previousIs, ['NET_INCOME', 'PROFIT_FOR_YEAR']),
+      },
+    });
+  }, [detail, symbol, stockMeta]);
+
   return (
     <div className="space-y-4">
       <PageHeader
@@ -445,7 +481,10 @@ export function ValuationPage() {
           />
 
           {(viewMode === 'ALL' || viewMode === 'NARRATIVE') && (
-            <FundamentalNarrativePanel report={fundamentalNarrativeReport} />
+            <>
+              <FundamentalNarrativePanel report={fundamentalNarrativeReport} />
+              {wnieSpec && <NarrativeInfographicPanel spec={wnieSpec} />}
+            </>
           )}
 
           {(viewMode === 'ALL' || viewMode === 'MODELS') && (

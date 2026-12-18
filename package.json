@@ -32,6 +32,7 @@
     "electron:publish": "npm run build && npm run build:server && electron-builder --publish always"
   },
   "dependencies": {
+    "@antv/infographic": "^0.2.20",
     "@google/genai": "^3.6.1",
     "@tailwindcss/vite": "^4.3.3",
     "@types/d3": "^7.4.3",
