@@ -342,7 +342,7 @@ export function StatusTextBadge({
       : tone === 'negative'
         ? 'text-[#DC2626] dark:text-[#EF4444] border-[#DC2626]/25 dark:border-[#EF4444]/30 bg-[#DC2626]/10 dark:bg-[#EF4444]/12'
         : tone === 'warning'
-          ? 'text-[var(--wt-warning)] dark:text-[var(--wt-warning)] border-[var(--wt-warning)]/25 dark:border-[var(--wt-warning)]/30 bg-[var(--wt-warning)]/10 dark:bg-[var(--wt-warning)]/12'
+          ? 'text-[var(--wt-warning)] border-[var(--wt-warning)]/25 dark:border-[var(--wt-warning)]/30 bg-[var(--wt-warning)]/10 dark:bg-[var(--wt-warning)]/12'
           : tone === 'info'
             ? 'text-[#0284C7] dark:text-[#38BDF8] border-[#0284C7]/25 dark:border-[#38BDF8]/30 bg-[#0284C7]/10 dark:bg-[#38BDF8]/12'
             : 'text-[var(--wt-muted)] border-[var(--wt-border-strong)] bg-[var(--wt-elevated)]';

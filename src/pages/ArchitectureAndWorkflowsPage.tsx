@@ -520,7 +520,7 @@ export function ArchitectureAndWorkflowsPage() {
                 className="rounded-lg border border-[var(--wt-warning)]/45 bg-[var(--wt-warning)]/10 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="flex items-start gap-2.5">
-                  <AlertTriangle className="w-4 h-4 text-[var(--wt-warning)] dark:text-[var(--wt-warning)] shrink-0 mt-0.5" aria-hidden="true" />
+                  <AlertTriangle className="w-4 h-4 text-[var(--wt-warning)] shrink-0 mt-0.5" aria-hidden="true" />
                   <div className="space-y-1">
                     <div className="text-xs font-semibold text-[var(--wt-text)]">
                       {aiError.requiresSetup
