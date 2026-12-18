@@ -18,7 +18,7 @@ requests over a JSON-lines protocol (one JSON object per line, UTF-8):
     stdout -> {"id": 1, "ok": false, "error": "...", "errorType": "ValueError"}
 
 Supported entries
------------------
+----------------
 - ``quant_cli``  : same contract as ``quant_cli.py`` (``action`` + ``payload``).
 - ``backtester`` : same contract as ``backtester.py`` (payload is the backtest request).
 
@@ -44,17 +44,18 @@ from typing import Any, Callable, Dict, List
 
 STARTED_AT = time.monotonic()
 
-_PRELOAD = ("quant_cli",)
+_PROTOCOL_OUT = sys.stdout.buffer
+
 _ENTRY_CACHE: Dict[str, Any] = {}
 _VALID_ENTRIES = ("quant_cli", "backtester")
 
-_protocol_out = sys.stdout.buffer
+_PRELOAD = ("quant_cli", "backtester")
 
 
 def _write_frame(payload: Dict[str, Any]) -> None:
     data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    _protocol_out.write(data + b"\n")
-    _protocol_out.flush()
+    _PROTOCOL_OUT.write(data + b"\n")
+    _PROTOCOL_OUT.flush()
 
 
 def _load_entry(entry: str) -> Any:
@@ -71,16 +72,6 @@ def _load_entry(entry: str) -> Any:
     return module
 
 
-def _run_entry(entry: str, action: str, payload: Dict[str, Any]) -> Any:
-    module = _load_entry(entry)
-    if entry == "quant_cli":
-        return module.dispatch(action, payload)
-    if entry == "backtester":
-        runner: Callable[[Dict[str, Any]], Any] = module.run_backtest
-        return runner(payload)
-    raise ValueError(f"Unknown worker entry: {entry}")
-
-
 def _probe_modules(modules: List[str]) -> Dict[str, Any]:
     missing: List[str] = []
     for name in modules:
@@ -89,6 +80,16 @@ def _probe_modules(modules: List[str]) -> Dict[str, Any]:
         except Exception as exc:  # noqa: BLE001 - surfaced to the Node health check
             missing.append(f"{name}: {exc}")
     return {"missing": missing}
+
+
+def _run_entry(entry: str, action: str, payload: Dict[str, Any]) -> Any:
+    module = _load_entry(entry)
+    if entry == "quant_cli":
+        return module.dispatch(action, payload)
+    if entry == "backtester":
+        runner: Callable[[Dict[str, Any]], Any] = module.run_backtest
+        return runner(payload)
+    raise ValueError(f"Unknown worker entry: {entry}")
 
 
 def _handle(request: Dict[str, Any]) -> Dict[str, Any]:
@@ -155,12 +156,7 @@ def main() -> None:
                 raise ValueError("Worker request must be a JSON object.")
             request_id = request.get("id")
             # Keep the protocol channel clean even if an engine prints debugging output.
-            original_stdout = sys.stdout
-            sys.stdout = sys.stderr
-            try:
-                result = _handle(request)
-            finally:
-                sys.stdout = original_stdout
+            result = _handle(request)
             _write_frame({"id": request_id, "ok": True, "result": result})
         except Exception as exc:  # noqa: BLE001 - every failure is a structured frame
             _write_frame(
@@ -177,5 +173,6 @@ def main() -> None:
 if __name__ == "__main__":
     try:
         main()
-    except KeyboardInterrupt:
-        pass
+    except Exception as e:
+        print(f"Worker critical error: {e}", file=sys.stderr)
+        raise

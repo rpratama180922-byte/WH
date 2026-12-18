@@ -19,7 +19,19 @@ import {
   updateRiskMandateService,
 } from '../services/algoTradingService.ts';
 
-export const algoTradingRouter = Router();
+export const algoTradingRouter = Route
+// Standardized API response helper
+function apiResponse(success: boolean, data: {} | null = null, message: string | undefined = undefined, requestId?: string): { success: boolean; data: {} | null; message: string | undefined; requestId: string; timestamp: string } {
+  const response = {
+    success: success,
+    data: data || null,
+    message: message,
+    requestId: requestId || Date.now().toString(),
+    timestamp: new Date().toISOString()
+  };
+  return response;
+}
+r();
 
 function getActorName(req: AuthRequest): string {
   return req.dbUser?.displayName || req.dbUser?.email || 'Investor Utama';
@@ -125,7 +137,7 @@ const aiResearchSchema = z.object({
 algoTradingRouter.get('/overview', optionalAuth, async (_req, res) => {
   try {
     const data = await getAlgoOverviewService();
-    return res.json(data);
+    return res.json(apiResponse(true, data));
   } catch (err) {
     console.error('Error in GET /api/algo-trading/overview:', err);
     return res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal memuat ringkasan Algorithmic Trading.' });
@@ -140,7 +152,7 @@ algoTradingRouter.post('/screen', optionalAuth, async (req: AuthRequest, res) =>
   try {
     const { limit, ...cfg } = parsed.data;
     const data = await runScreeningService(cfg, limit ?? 60, getActorName(req));
-    return res.json(data);
+    return res.json(apiResponse(true, data));
   } catch (err) {
     console.error('Error in POST /api/algo-trading/screen:', err);
     return res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal menjalankan stock screening.' });
@@ -161,7 +173,7 @@ algoTradingRouter.post('/signal', optionalAuth, async (req: AuthRequest, res) =>
     if (!data.found) {
       return res.status(404).json({ error: 'NOT_FOUND', message: data.error });
     }
-    return res.json(data);
+    return res.json(apiResponse(true, data));
   } catch (err) {
     console.error('Error in POST /api/algo-trading/signal:', err);
     return res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal menghasilkan evaluasi sinyal saham.' });
@@ -189,7 +201,7 @@ algoTradingRouter.post('/intelligence/review', optionalAuth, async (req: AuthReq
         message: `Emiten ${parsed.data.ticker.toUpperCase()} tidak ditemukan pada semesta saham BEI terdaftar.`,
       });
     }
-    return res.json(review);
+    return res.json(apiResponse(true, review));
   } catch (err) {
     console.error('Error in POST /api/algo-trading/intelligence/review:', err);
     return res.status(500).json({
@@ -209,7 +221,7 @@ algoTradingRouter.post('/backtest', optionalAuth, async (req: AuthRequest, res) 
       ...parsed.data,
       actor: getActorName(req),
     });
-    return res.json(result);
+    return res.json(apiResponse(true, result));
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Gagal menjalankan backtest strategi.';
     return res.status(400).json({ error: 'BACKTEST_ERROR', message: msg });
@@ -263,7 +275,7 @@ algoTradingRouter.post('/kill-switch', requireAuth, (req: AuthRequest, res) => {
     reason: parsed.data.reason,
     actor: getActorName(req),
   });
-  return res.json(result);
+  return res.json(apiResponse(true, result));
 });
 
 algoTradingRouter.post('/paper/proposals', requireAuth, async (req: AuthRequest, res) => {
@@ -309,13 +321,13 @@ algoTradingRouter.post('/paper/proposals/:proposalId/decide', requireAuth, async
 
 algoTradingRouter.post('/paper/reset', requireAuth, (req: AuthRequest, res) => {
   const result = resetPaperAccountService(getActorName(req));
-  return res.json(result);
+  return res.json(apiResponse(true, result));
 });
 
 algoTradingRouter.post('/paper/reconcile', requireAuth, async (req: AuthRequest, res) => {
   try {
     const result = await reconcilePaperAccountService(getActorName(req));
-    return res.json(result);
+    return res.json(apiResponse(true, result));
   } catch (err) {
     return res.status(500).json({
       error: 'PAPER_RECONCILIATION_ERROR',
@@ -338,7 +350,7 @@ algoTradingRouter.post('/paper/cycle', requireAuth, async (req: AuthRequest, res
       maxCandidates: parsed.data.maxCandidates,
       actor: getActorName(req),
     });
-    return res.json(cycle);
+    return res.json(apiResponse(true, cycle));
   } catch (err) {
     return res.status(400).json({
       error: 'PAPER_CYCLE_ERROR',
@@ -357,7 +369,7 @@ algoTradingRouter.post('/ai-research', optionalAuth, async (req: AuthRequest, re
       ...parsed.data,
       actor: getActorName(req),
     });
-    return res.json(result);
+    return res.json(apiResponse(true, result));
   } catch (err) {
     console.error('Error in POST /api/algo-trading/ai-research:', err);
     return res.status(502).json({
