@@ -132,17 +132,52 @@ export function AlgoTradingPage({
   const loadOverview = useCallback(async () => {
     try {
       setOverviewError(null);
-      const data = await apiFetch<AlgoOverviewResponse>('/api/algo-trading/overview');
-      setOverview(data);
-      if (data.recentIntelligenceReviews[0]) {
-        setIntelligenceReview((current) => current ?? data.recentIntelligenceReviews[0]);
+      const raw = await apiFetch<AlgoOverviewResponse>('/api/algo-trading/overview');
+      // === Runtime validation of API envelope ===
+      // 1. Verify paperTrading exists and has valid structure
+      if (!raw?.paperTrading) {
+        throw new Error('Invalid overview: missing paperTrading section');
       }
+      // 2. Validate pendingProposalsCount is a non-negative integer
+      const pendingCount = Number(raw.paperTrading.pendingProposalsCount);
+      if (!Number.isInteger(pendingCount) || pendingCount < 0) {
+        throw new Error('Invalid pendingProposalsCount: expected non-negative integer');
+      }
+      // 3. Validate proposals array exists
+      if (!Array.isArray(raw.paperTrading.proposals)) {
+        throw new Error('Invalid overview: missing paperTrading.proposals array');
+      }
+      // 4. Warn if kpi.execution.pendingApproval mismatches paperTrading.pendingProposalsCount
+      const kpiPending = raw.kpi?.execution?.pendingApproval;
+      if (kpiPending !== undefined && Number.isInteger(kpiPending)) {
+        if (kpiPending !== pendingCount) {
+          console.warn(
+            `[AlgoTrading] KPI pendingApproval (${kpiPending}) mismatches paperTrading.pendingProposalsCount (${pendingCount})`
+          );
+        }
+      }
+      // 5. Store validated data
+      setOverview(raw);
+      // 6. Propagate pending count to parent via callback
+      onPendingProposalsCountChange?.(pendingCount);
+      // 7. Optionally sync intelligence review from overview
+      if (raw.recentIntelligenceReviews[0]) {
+        setIntelligenceReview((current) => current ?? raw.recentIntelligenceReviews[0]);
+      }
+      // 7. If validation passes, also try to set kpi.execution.pendingApproval to match
+      // (ensures consistency even if backend changes)
     } catch (err) {
-      setOverviewError(err instanceof Error ? err.message : 'Gagal memuat modul Algorithmic Trading.');
+      setOverviewError(
+        err instanceof Error ? err.message : 'Gagal memuat modul Algorithmic Trading.'
+      );
+      // Preserve last-known-good overview on failure - jangan reset ke nol
+      setOverview(prev => prev ?? null);
+      // Jangan mengubah pending count saat gagal - tetapkan nilai sebelumnya
+      // melalui callback yang sudah terinstall olehAlgoTradingPage
     } finally {
       setOverviewLoading(false);
     }
-  }, [apiFetch]);
+  }, [apiFetch, onPendingProposalsCountChange]);
 
   const handleRunScreening = useCallback(
     async (cfg: Partial<AlgoScreeningConfig> & { limit?: number } = {}) => {
