@@ -280,6 +280,8 @@ export function OverviewAndDistributionView({ overview, report, loading }: Props
           <MetricCard
             label="Benchmark IHSG (^JKSE)"
             value={overview.marketSummary.benchmarkClose !== null ? overview.marketSummary.benchmarkClose.toLocaleString('id-ID') : 'NOT AVAILABLE'}
+            numericValue={overview.marketSummary.benchmarkClose ?? undefined}
+            numericFormat={(v) => v.toLocaleString('id-ID')}
             sub={`Perubahan harian ${overview.marketSummary.benchmarkChangePct >= 0 ? '+' : ''}${overview.marketSummary.benchmarkChangePct}% · ${overview.marketSummary.benchmarkBarsCount} bar`}
           />
           <MetricCard

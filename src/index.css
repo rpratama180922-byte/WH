@@ -7,37 +7,48 @@
      Institutional Daylight (#F3F6FA) & Obsidian Quant Void (#050911 / #0A111C)
      ========================================================================== */
   :root {
-    --wt-bg: #F3F6FA;
+    --wt-bg: #FAF7F1;
     --wt-navy: #FFFFFF;
     --wt-surface: #FFFFFF;
     --wt-panel: #FFFFFF;
-    --wt-elevated: #EAF0F7;
-    --wt-blue: #0284C7;
-    --wt-blue-text: #0284C7;
+    --wt-elevated: #F1EDE3;
+    --wt-blue: #8A6526;
+    --wt-blue-text: #8A6526;
     --wt-blue-fill: #0284C7;
     --wt-blue-hover: #0369A1;
-    --wt-blue-soft: #E0F2FE;
-    --wt-cyan: #0891B2;
+    --wt-blue-soft: #F3E9D2;
+    --wt-cyan: #2E8CA3;
     --wt-positive: #0E9F6E;
     --wt-negative: #DC2626;
     --wt-warning: #D97706;
     /* ui-ux-pro-max: gold/orange glowing warning accent */
-    --wt-warning-glow: linear-gradient(135deg, #F5C518 0%, #F97316 100%);
-    --wt-warning-glow-soft: rgba(245, 158, 11, 0.12);
-    --wt-warning-glow-border: rgba(245, 158, 11, 0.55);
-    /* ui-ux-pro-max: gold/orange gradient accent for desktop content (Fintech palette) */
-    --wt-gold: #F59E0B;
-    --wt-gold-strong: #F97316;
-    --wt-gold-text: #B45309;
+    --wt-warning-glow: linear-gradient(135deg, #F5C76A 0%, #F0A23A 50%, #D97732 100%);
+    --wt-warning-glow-soft: rgba(240, 162, 58, 0.12);
+    --wt-warning-glow-border: rgba(217, 119, 50, 0.55);
+    /* Aurum System: metallic gold identity for desktop content */
+    --wt-gold: #B07E2B;
+    --wt-gold-strong: #D97732;
+    --wt-gold-text: #8A6526;
+    --wt-accent-grad: linear-gradient(135deg, #F2D69B 0%, #E6B85C 35%, #D98D3A 70%, #B9653B 100%);
+    --wt-content-grad: linear-gradient(180deg, rgba(230, 184, 92, 0.16) 0%, rgba(217, 119, 50, 0.07) 26%, rgba(217, 119, 50, 0) 58%);
+    --wt-gold-glow: rgba(201, 154, 67, 0.35);
+    --wt-gold-border: rgba(201, 154, 67, 0.45);
+    --wt-aurum-1: linear-gradient(135deg, #F2D69B 0%, #E6B85C 35%, #D98D3A 70%, #B9653B 100%);
+    --wt-aurum-2: linear-gradient(120deg, #80502F 0%, #C99A43 45%, #F2D69B 100%);
+    --wt-aurum-3: linear-gradient(135deg, #F5C76A 0%, #F0A23A 50%, #D97732 100%);
+    --wt-aurum-4: linear-gradient(145deg, #282329 0%, #453225 55%, #6C452A 100%);
+    --wt-aurum-5: linear-gradient(145deg, #17191D 0%, #242329 60%, #34291F 100%);
+    --wt-aurum-glow: radial-gradient(circle, rgba(230, 184, 92, 0.22) 0%, rgba(217, 119, 50, 0.08) 45%, transparent 75%);
     --wt-accent-grad: linear-gradient(135deg, #F5C518 0%, #F59E0B 48%, #F97316 100%);
     --wt-content-grad: linear-gradient(180deg, rgba(245, 197, 24, 0.14) 0%, rgba(249, 115, 22, 0.07) 24%, rgba(249, 115, 22, 0) 58%);
     --wt-gold-glow: rgba(245, 158, 11, 0.32);
     --wt-gold-border: rgba(245, 158, 11, 0.45);
-    --wt-neutral: #4E607A;
-    --wt-text: #0B1320;
-    --wt-muted: #4E607A;
-    --wt-border: #DCE4EE;
-    --wt-border-strong: #C2CFE0;
+    --wt-neutral: #5A5E66;
+    --wt-text: #17191D;
+    --wt-muted: #5A5E66;
+    --wt-border: #E2DCD0;
+    --wt-border-strong: #CBBFA9;
+    --wt-border-active: #B98A43;
 
     /* Semantic Legend Tokens (Color + Shape Convention) */
     --wt-legend-live: #0E9F6E;
@@ -45,20 +56,20 @@
     --wt-legend-live-bg: #ECFDF5;
     --wt-legend-live-border: #A7F3D0;
 
-    --wt-legend-assumption: #0284C7;
-    --wt-legend-assumption-dot: #0EA5E9;
-    --wt-legend-assumption-bg: #E0F2FE;
-    --wt-legend-assumption-border: #BAE6FD;
+    --wt-legend-assumption: #2E8CA3;
+    --wt-legend-assumption-dot: #57B9CE;
+    --wt-legend-assumption-bg: #E6F2F5;
+    --wt-legend-assumption-border: #BFE0E8;
 
-    --wt-legend-simulation: #7C3AED;
-    --wt-legend-simulation-dot: #8B5CF6;
-    --wt-legend-simulation-bg: #F5F3FF;
-    --wt-legend-simulation-border: #DDD6FE;
+    --wt-legend-simulation: #7C68B3;
+    --wt-legend-simulation-dot: #A994D6;
+    --wt-legend-simulation-bg: #F1EEFA;
+    --wt-legend-simulation-border: #DDD6F0;
 
-    --wt-legend-quant: #0891B2;
-    --wt-legend-quant-dot: #06B6D4;
-    --wt-legend-quant-bg: #ECFEFF;
-    --wt-legend-quant-border: #A5F3FC;
+    --wt-legend-quant: #8A6526;
+    --wt-legend-quant-dot: #C99A43;
+    --wt-legend-quant-bg: #FBF3E0;
+    --wt-legend-quant-border: #EED9AE;
 
     --wt-legend-benchmark: #D97706;
     --wt-legend-benchmark-dot: #F59E0B;
@@ -76,27 +87,27 @@
     --wt-legend-ai-border: #FBCFE8;
 
     /* Financial Chart Series Tokens */
-    --wt-chart-1: #0284C7;
+    --wt-chart-1: #8A6526;
     --wt-chart-2: #0E9F6E;
-    --wt-chart-3: #7C3AED;
-    --wt-chart-4: #D97706;
+    --wt-chart-3: #7C68B3;
+    --wt-chart-4: #D97732;
     --wt-chart-5: #DC2626;
-    --wt-chart-6: #0891B2;
-    --wt-chart-7: #DB2777;
-    --wt-chart-8: #4E607A;
+    --wt-chart-6: #2E8CA3;
+    --wt-chart-7: #B9653B;
+    --wt-chart-8: #5A5E66;
 
     /* Liquid Glass & Surface Elevation */
     --wt-glass-bg: rgba(255, 255, 255, 0.82);
     --wt-glass-strong: rgba(255, 255, 255, 0.94);
     --wt-glass-rail: rgba(255, 255, 255, 0.88);
-    --wt-glass-border: rgba(194, 207, 224, 0.72);
+    --wt-glass-border: rgba(214, 203, 182, 0.75);
     --wt-glass-highlight: rgba(255, 255, 255, 0.9);
     --wt-glass-shadow: 0 1px 2px rgba(11, 19, 32, 0.04), 0 8px 24px -6px rgba(11, 19, 32, 0.06);
     --ui5-shell-shadow: 0 1px 0 #DCE4EE, 0 4px 16px -4px rgba(11, 19, 32, 0.06);
-    --ui5-card-shadow-hover: 0 6px 20px -6px rgba(2, 132, 199, 0.16), 0 8px 24px -8px rgba(11, 19, 32, 0.08);
-    --wt-ambient-a: rgba(2, 132, 199, 0.06);
-    --wt-ambient-b: rgba(14, 159, 110, 0.04);
-    --wt-ambient-c: rgba(124, 58, 237, 0.03);
+    --ui5-card-shadow-hover: 0 6px 20px -6px rgba(201, 154, 67, 0.18), 0 8px 24px -8px rgba(11, 19, 32, 0.08);
+    --wt-ambient-a: rgba(230, 184, 92, 0.1);
+    --wt-ambient-b: rgba(217, 119, 50, 0.06);
+    --wt-ambient-c: rgba(185, 101, 59, 0.05);
     --wt-grain-opacity: 0.015;
 
     /* Global Density & Typography Scale Tokens */
@@ -118,37 +129,38 @@
   }
 
   .dark {
-    --wt-bg: #050911;
-    --wt-navy: #080E18;
-    --wt-surface: #0A111C;
-    --wt-panel: #0A111C;
-    --wt-elevated: #111B2B;
-    --wt-blue: #38BDF8;
-    --wt-blue-text: #38BDF8;
+    --wt-bg: #101114;
+    --wt-navy: #141519;
+    --wt-surface: #17191D;
+    --wt-panel: #202329;
+    --wt-elevated: #282B31;
+    --wt-blue: #E6B85C;
+    --wt-blue-text: #F2D69B;
     --wt-blue-fill: #0284C7;
     --wt-blue-hover: #0EA5E9;
-    --wt-blue-soft: rgba(56, 189, 248, 0.14);
-    --wt-cyan: #22D3EE;
-    --wt-positive: #16C784;
-    --wt-negative: #EF4444;
-    --wt-warning: #F59E0B;
+    --wt-blue-soft: rgba(230, 184, 92, 0.14);
+    --wt-cyan: #57B9CE;
+    --wt-positive: #42B883;
+    --wt-negative: #E56F69;
+    --wt-warning: #F0A23A;
     /* ui-ux-pro-max: gold/orange glowing warning accent */
-    --wt-warning-glow: linear-gradient(135deg, #F5C518 0%, #F97316 100%);
-    --wt-warning-glow-soft: rgba(245, 158, 11, 0.14);
-    --wt-warning-glow-border: rgba(245, 158, 11, 0.6);
-    /* ui-ux-pro-max: gold/orange gradient accent for desktop content (Fintech palette) */
-    --wt-gold: #FBBF24;
-    --wt-gold-strong: #F97316;
-    --wt-gold-text: #FBBF24;
-    --wt-accent-grad: linear-gradient(135deg, #F5C518 0%, #F59E0B 48%, #F97316 100%);
-    --wt-content-grad: linear-gradient(180deg, rgba(245, 158, 11, 0.16) 0%, rgba(249, 115, 22, 0.08) 26%, rgba(249, 115, 22, 0) 62%);
-    --wt-gold-glow: rgba(249, 115, 22, 0.42);
-    --wt-gold-border: rgba(245, 158, 11, 0.55);
-    --wt-neutral: #8C9CB2;
-    --wt-text: #EEF3FA;
-    --wt-muted: #94A3B8; /* ui-ux-pro-max: WCAG AA contrast fix for dark mode */
-    --wt-border: #1A273B;
-    --wt-border-strong: #2A3E5B;
+    --wt-warning-glow: linear-gradient(135deg, #F5C76A 0%, #F0A23A 50%, #D97732 100%);
+    --wt-warning-glow-soft: rgba(240, 162, 58, 0.14);
+    --wt-warning-glow-border: rgba(217, 119, 50, 0.6);
+    /* Aurum System: metallic gold identity for desktop content */
+    --wt-gold: #E6B85C;
+    --wt-gold-strong: #D97732;
+    --wt-gold-text: #F2D69B;
+    --wt-accent-grad: linear-gradient(135deg, #F2D69B 0%, #E6B85C 35%, #D98D3A 70%, #B9653B 100%);
+    --wt-content-grad: linear-gradient(180deg, rgba(230, 184, 92, 0.13) 0%, rgba(217, 119, 50, 0.06) 28%, rgba(217, 119, 50, 0) 62%);
+    --wt-gold-glow: rgba(230, 184, 92, 0.4);
+    --wt-gold-border: rgba(230, 184, 92, 0.5);
+    --wt-border-active: #B98A43;
+    --wt-neutral: #969AA3;
+    --wt-text: #E8E8E8;
+    --wt-muted: #969AA3; /* Aurum muted gray - WCAG AA on graphite surfaces */
+    --wt-border: #35383F;
+    --wt-border-strong: #484C55;
 
     /* Semantic Legend Tokens (Dark) */
     --wt-legend-live: #16C784;
@@ -156,20 +168,20 @@
     --wt-legend-live-bg: rgba(22, 199, 132, 0.14);
     --wt-legend-live-border: rgba(22, 199, 132, 0.35);
 
-    --wt-legend-assumption: #38BDF8;
-    --wt-legend-assumption-dot: #0EA5E9;
-    --wt-legend-assumption-bg: rgba(56, 189, 248, 0.15);
-    --wt-legend-assumption-border: rgba(56, 189, 248, 0.38);
+    --wt-legend-assumption: #57B9CE;
+    --wt-legend-assumption-dot: #57B9CE;
+    --wt-legend-assumption-bg: rgba(87, 185, 206, 0.15);
+    --wt-legend-assumption-border: rgba(87, 185, 206, 0.38);
 
-    --wt-legend-simulation: #A855F7;
-    --wt-legend-simulation-dot: #C084FC;
-    --wt-legend-simulation-bg: rgba(168, 85, 247, 0.16);
-    --wt-legend-simulation-border: rgba(168, 85, 247, 0.36);
+    --wt-legend-simulation: #A994D6;
+    --wt-legend-simulation-dot: #A994D6;
+    --wt-legend-simulation-bg: rgba(169, 148, 214, 0.16);
+    --wt-legend-simulation-border: rgba(169, 148, 214, 0.36);
 
-    --wt-legend-quant: #22D3EE;
-    --wt-legend-quant-dot: #06B6D4;
-    --wt-legend-quant-bg: rgba(34, 211, 238, 0.14);
-    --wt-legend-quant-border: rgba(34, 211, 238, 0.36);
+    --wt-legend-quant: #E6B85C;
+    --wt-legend-quant-dot: #E6B85C;
+    --wt-legend-quant-bg: rgba(230, 184, 92, 0.14);
+    --wt-legend-quant-border: rgba(230, 184, 92, 0.36);
 
     --wt-legend-benchmark: #F59E0B;
     --wt-legend-benchmark-dot: #FBBF24;
@@ -187,26 +199,26 @@
     --wt-legend-ai-border: rgba(244, 114, 182, 0.36);
 
     /* Financial Chart Series Tokens (Dark) */
-    --wt-chart-1: #38BDF8;
-    --wt-chart-2: #16C784;
-    --wt-chart-3: #A855F7;
-    --wt-chart-4: #F59E0B;
-    --wt-chart-5: #EF4444;
-    --wt-chart-6: #22D3EE;
-    --wt-chart-7: #F472B6;
-    --wt-chart-8: #8C9CB2;
+    --wt-chart-1: #E6B85C;
+    --wt-chart-2: #42B883;
+    --wt-chart-3: #A994D6;
+    --wt-chart-4: #F0A23A;
+    --wt-chart-5: #E56F69;
+    --wt-chart-6: #57B9CE;
+    --wt-chart-7: #F2D69B;
+    --wt-chart-8: #969AA3;
 
-    --wt-glass-bg: rgba(10, 17, 28, 0.78);
-    --wt-glass-strong: rgba(8, 14, 24, 0.92);
-    --wt-glass-rail: rgba(8, 14, 24, 0.84);
-    --wt-glass-border: rgba(42, 62, 91, 0.55);
-    --wt-glass-highlight: rgba(56, 189, 248, 0.08);
+    --wt-glass-bg: rgba(23, 25, 29, 0.8);
+    --wt-glass-strong: rgba(20, 21, 25, 0.92);
+    --wt-glass-rail: rgba(20, 21, 25, 0.86);
+    --wt-glass-border: rgba(53, 56, 63, 0.6);
+    --wt-glass-highlight: rgba(242, 214, 155, 0.08);
     --wt-glass-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-    --ui5-shell-shadow: 0 1px 0 #1A273B, 0 8px 24px rgba(0, 0, 0, 0.45);
-    --ui5-card-shadow-hover: 0 4px 20px -4px rgba(56, 189, 248, 0.18), 0 12px 28px -10px rgba(0, 0, 0, 0.65);
-    --wt-ambient-a: rgba(56, 189, 248, 0.07);
-    --wt-ambient-b: rgba(22, 199, 132, 0.045);
-    --wt-ambient-c: rgba(168, 85, 247, 0.035);
+    --ui5-shell-shadow: 0 1px 0 #35383F, 0 8px 24px rgba(0, 0, 0, 0.45);
+    --ui5-card-shadow-hover: 0 4px 20px -4px rgba(230, 184, 92, 0.18), 0 12px 28px -10px rgba(0, 0, 0, 0.65);
+    --wt-ambient-a: rgba(230, 184, 92, 0.07);
+    --wt-ambient-b: rgba(185, 101, 59, 0.05);
+    --wt-ambient-c: rgba(128, 80, 47, 0.04);
     --wt-grain-opacity: 0.025;
     color-scheme: dark;
   }
@@ -279,7 +291,7 @@
   }
 
   h1, h2, h3, h4, .font-heading {
-    font-family: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family: "Manrope", "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     letter-spacing: -0.015em;
   }
 
@@ -295,7 +307,7 @@
 @layer utilities {
   .tabular-nums,
   .font-mono.tabular-nums {
-    font-family: "JetBrains Mono", "Inter", ui-monospace, monospace !important;
+    font-family: "IBM Plex Mono", "JetBrains Mono", "Inter", ui-monospace, monospace !important;
     font-variant-numeric: tabular-nums lining-nums;
     font-feature-settings: "tnum" 1, "lnum" 1;
     letter-spacing: -0.02em;
@@ -455,6 +467,23 @@
     var(--wt-accent-grad) border-box;
   box-shadow: 0 4px 18px -8px var(--wt-gold-glow);
 }
+/* Aurum System: signature gradient utilities (selective use only) */
+.wt-aurum-grad-1 { background: var(--wt-aurum-1); }
+.wt-aurum-grad-2 { background: var(--wt-aurum-2); }
+.wt-aurum-grad-3 { background: var(--wt-aurum-3); }
+.wt-aurum-grad-4 { background: var(--wt-aurum-4); }
+.wt-aurum-grad-5 { background: var(--wt-aurum-5); }
+.wt-aurum-glow-bg { background: var(--wt-aurum-glow); }
+.wt-aurum-panel {
+  background: var(--wt-aurum-5);
+  border: 1px solid var(--wt-border);
+  box-shadow: var(--wt-glass-shadow);
+}
+.wt-aurum-active {
+  background: var(--wt-aurum-1);
+  color: #17191D;
+  font-weight: 600;
+}
 @keyframes wt-chart-rise {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
@@ -599,7 +628,7 @@
     right: 0;
     width: 2px;
     border-radius: 999px;
-    background: linear-gradient(180deg, transparent 0%, #F5C518 25%, #F59E0B 55%, #F97316 80%, transparent 100%);
+    background: linear-gradient(180deg, transparent 0%, #F2D69B 22%, #E6B85C 50%, #D98D3A 75%, transparent 100%);
     opacity: 0.85;
     pointer-events: none;
   }

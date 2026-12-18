@@ -1,33 +1,40 @@
 /* WealthRio Meridian x Mercury (awesome-design-md) — Exportable CSS Design Tokens */
 :root {
-  --wt-bg: #FBFCFD;
+  --wt-bg: #FAF7F1;
   --wt-navy: #FFFFFF;
   --wt-surface: #FFFFFF;
-  --wt-elevated: #F4F5FA;
-  --wt-text: #28253B;
-  --wt-muted: #554E7B;
-  --wt-border: #E4E5EF;
-  --wt-border-strong: #CDD0E2;
-  --wt-blue: #5266EB;
-  --wt-blue-fill: #5266EB;
-  --wt-blue-hover: #4154D6;
-  --wt-blue-soft: #EDECFB;
-  --wt-positive: #157347;
-  --wt-negative: #C1272D;
-  --wt-warning: #B45309;
+  --wt-elevated: #F1EDE3;
+  --wt-text: #17191D;
+  --wt-muted: #5A5E66;
+  --wt-border: #E2DCD0;
+  --wt-border-strong: #CBBFA9;
+  --wt-border-active: #B98A43;
+  --wt-blue: #8A6526;
+  --wt-blue-fill: #0284C7;
+  --wt-blue-hover: #0369A1;
+  --wt-blue-soft: #F3E9D2;
+  --wt-positive: #0E9F6E;
+  --wt-negative: #DC2626;
+  --wt-warning: #D97706;
   /* ui-ux-pro-max: gold/orange glowing warning accent */
-  --wt-warning-glow: linear-gradient(135deg, #F5C518 0%, #F97316 100%);
-  --wt-warning-glow-soft: rgba(245, 158, 11, 0.12);
-  --wt-warning-glow-border: rgba(245, 158, 11, 0.55);
-  /* ui-ux-pro-max: gold/orange gradient accent for desktop content (Fintech palette) */
-  --wt-gold: #F59E0B;
-  --wt-gold-strong: #F97316;
-  --wt-gold-text: #B45309;
-  --wt-accent-grad: linear-gradient(135deg, #F5C518 0%, #F59E0B 48%, #F97316 100%);
-  --wt-content-grad: linear-gradient(180deg, rgba(245, 197, 24, 0.14) 0%, rgba(249, 115, 22, 0.07) 24%, rgba(249, 115, 22, 0) 58%);
-  --wt-gold-glow: rgba(245, 158, 11, 0.32);
-  --wt-gold-border: rgba(245, 158, 11, 0.45);
-  --wt-cyan: #0E7490;
+  --wt-warning-glow: linear-gradient(135deg, #F5C76A 0%, #F0A23A 50%, #D97732 100%);
+  --wt-warning-glow-soft: rgba(240, 162, 58, 0.12);
+  --wt-warning-glow-border: rgba(217, 119, 50, 0.55);
+  /* Aurum System: metallic gold identity for desktop content */
+  --wt-gold: #B07E2B;
+  --wt-gold-strong: #D97732;
+  --wt-gold-text: #8A6526;
+  --wt-accent-grad: linear-gradient(135deg, #F2D69B 0%, #E6B85C 35%, #D98D3A 70%, #B9653B 100%);
+  --wt-content-grad: linear-gradient(180deg, rgba(230, 184, 92, 0.16) 0%, rgba(217, 119, 50, 0.07) 26%, rgba(217, 119, 50, 0) 58%);
+  --wt-gold-glow: rgba(201, 154, 67, 0.35);
+  --wt-gold-border: rgba(201, 154, 67, 0.45);
+  --wt-aurum-1: linear-gradient(135deg, #F2D69B 0%, #E6B85C 35%, #D98D3A 70%, #B9653B 100%);
+  --wt-aurum-2: linear-gradient(120deg, #80502F 0%, #C99A43 45%, #F2D69B 100%);
+  --wt-aurum-3: linear-gradient(135deg, #F5C76A 0%, #F0A23A 50%, #D97732 100%);
+  --wt-aurum-4: linear-gradient(145deg, #282329 0%, #453225 55%, #6C452A 100%);
+  --wt-aurum-5: linear-gradient(145deg, #17191D 0%, #242329 60%, #34291F 100%);
+  --wt-aurum-glow: radial-gradient(circle, rgba(230, 184, 92, 0.22) 0%, rgba(217, 119, 50, 0.08) 45%, transparent 75%);
+  --wt-cyan: #2E8CA3;
 
   --wt-legend-live: #0F6B43;
   --wt-legend-live-dot: #10B981;
@@ -64,45 +71,52 @@
   --wt-legend-ai-bg: #FDF2F8;
   --wt-legend-ai-border: #FBCFE8;
 
-  --wt-chart-1: #5266EB;
-  --wt-chart-2: #157347;
-  --wt-chart-3: #7C3AED;
-  --wt-chart-4: #0891B2;
-  --wt-chart-5: #D97706;
-  --wt-chart-6: #C1272D;
-  --wt-chart-7: #DB2777;
-  --wt-chart-8: #70707D;
+  --wt-chart-1: #8A6526;
+  --wt-chart-2: #0E9F6E;
+  --wt-chart-3: #7C68B3;
+  --wt-chart-4: #D97732;
+  --wt-chart-5: #DC2626;
+  --wt-chart-6: #2E8CA3;
+  --wt-chart-7: #B9653B;
+  --wt-chart-8: #5A5E66;
 }
 
 .dark {
-  --wt-bg: #111119;
-  --wt-navy: #171721;
-  --wt-surface: #1B1B27;
-  --wt-elevated: #242434;
-  --wt-text: #EDEDF3;
-  --wt-muted: #A6A6BC;
-  --wt-border: #2A2A3C;
-  --wt-border-strong: #3C3C54;
-  --wt-blue: #8C9EFF;
-  --wt-blue-fill: #5266EB;
-  --wt-blue-hover: #6A7BF2;
-  --wt-blue-soft: rgba(82, 102, 235, 0.2);
-  --wt-positive: #2DD4A0;
-  --wt-negative: #FF747D;
-  --wt-warning: #F5B74F;
+  --wt-bg: #101114;
+  --wt-navy: #141519;
+  --wt-surface: #17191D;
+  --wt-elevated: #282B31;
+  --wt-text: #E8E8E8;
+  --wt-muted: #969AA3;
+  --wt-border: #35383F;
+  --wt-border-strong: #484C55;
+  --wt-border-active: #B98A43;
+  --wt-blue: #E6B85C;
+  --wt-blue-fill: #0284C7;
+  --wt-blue-hover: #0EA5E9;
+  --wt-blue-soft: rgba(230, 184, 92, 0.2);
+  --wt-positive: #42B883;
+  --wt-negative: #E56F69;
+  --wt-warning: #F0A23A;
   /* ui-ux-pro-max: gold/orange glowing warning accent */
-  --wt-warning-glow: linear-gradient(135deg, #F5C518 0%, #F97316 100%);
-  --wt-warning-glow-soft: rgba(245, 158, 11, 0.14);
-  --wt-warning-glow-border: rgba(245, 158, 11, 0.6);
-  /* ui-ux-pro-max: gold/orange gradient accent for desktop content (Fintech palette) */
-  --wt-gold: #FBBF24;
-  --wt-gold-strong: #F97316;
-  --wt-gold-text: #FBBF24;
-  --wt-accent-grad: linear-gradient(135deg, #F5C518 0%, #F59E0B 48%, #F97316 100%);
-  --wt-content-grad: linear-gradient(180deg, rgba(245, 158, 11, 0.16) 0%, rgba(249, 115, 22, 0.08) 26%, rgba(249, 115, 22, 0) 62%);
-  --wt-gold-glow: rgba(249, 115, 22, 0.42);
-  --wt-gold-border: rgba(245, 158, 11, 0.55);
-  --wt-cyan: #38D9E8;
+  --wt-warning-glow: linear-gradient(135deg, #F5C76A 0%, #F0A23A 50%, #D97732 100%);
+  --wt-warning-glow-soft: rgba(240, 162, 58, 0.14);
+  --wt-warning-glow-border: rgba(217, 119, 50, 0.6);
+  /* Aurum System: metallic gold identity for desktop content */
+  --wt-gold: #E6B85C;
+  --wt-gold-strong: #D97732;
+  --wt-gold-text: #F2D69B;
+  --wt-accent-grad: linear-gradient(135deg, #F2D69B 0%, #E6B85C 35%, #D98D3A 70%, #B9653B 100%);
+  --wt-content-grad: linear-gradient(180deg, rgba(230, 184, 92, 0.13) 0%, rgba(217, 119, 50, 0.06) 28%, rgba(217, 119, 50, 0) 62%);
+  --wt-gold-glow: rgba(230, 184, 92, 0.4);
+  --wt-gold-border: rgba(230, 184, 92, 0.5);
+  --wt-aurum-1: linear-gradient(135deg, #F2D69B 0%, #E6B85C 35%, #D98D3A 70%, #B9653B 100%);
+  --wt-aurum-2: linear-gradient(120deg, #80502F 0%, #C99A43 45%, #F2D69B 100%);
+  --wt-aurum-3: linear-gradient(135deg, #F5C76A 0%, #F0A23A 50%, #D97732 100%);
+  --wt-aurum-4: linear-gradient(145deg, #282329 0%, #453225 55%, #6C452A 100%);
+  --wt-aurum-5: linear-gradient(145deg, #17191D 0%, #242329 60%, #34291F 100%);
+  --wt-aurum-glow: radial-gradient(circle, rgba(230, 184, 92, 0.22) 0%, rgba(217, 119, 50, 0.08) 45%, transparent 75%);
+  --wt-cyan: #57B9CE;
 
   --wt-legend-live: #34D399;
   --wt-legend-live-dot: #10B981;
@@ -139,12 +153,12 @@
   --wt-legend-ai-bg: rgba(236, 72, 153, 0.15);
   --wt-legend-ai-border: rgba(244, 114, 182, 0.36);
 
-  --wt-chart-1: #58B4FF;
-  --wt-chart-2: #2DD4A0;
-  --wt-chart-3: #A78BFA;
-  --wt-chart-4: #22D3EE;
-  --wt-chart-5: #FBBF24;
-  --wt-chart-6: #FB7185;
-  --wt-chart-7: #F472B6;
-  --wt-chart-8: #94A3B8;
+  --wt-chart-1: #E6B85C;
+  --wt-chart-2: #42B883;
+  --wt-chart-3: #A994D6;
+  --wt-chart-4: #F0A23A;
+  --wt-chart-5: #E56F69;
+  --wt-chart-6: #57B9CE;
+  --wt-chart-7: #F2D69B;
+  --wt-chart-8: #969AA3;
 }

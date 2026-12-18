@@ -30,6 +30,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { useTerminal } from '../../context/TerminalContext.tsx';
+import { AnimatedNumber } from './AnimatedNumber.tsx';
 import {
   CHART_RANGE_OPTIONS,
   computeVWAP,
@@ -121,7 +122,7 @@ export function Panel({
 
   const emphasisClass =
     emphasis === 'blue'
-      ? 'border-t-2 border-t-[var(--wt-blue-fill)]'
+      ? 'border-t-2 border-t-[var(--wt-gold)]'
       : emphasis === 'positive'
         ? 'border-t-2 border-t-[var(--wt-positive)]'
         : emphasis === 'negative'
@@ -256,12 +257,17 @@ export function MetricStrip({
 export function KpiMetric({
   label,
   value,
+  numericValue,
+  numericFormat,
   subValue,
   tone = 'neutral',
   emphasis,
 }: {
   label: string;
   value: string;
+  /** When set, the value animates (count-up) instead of rendering the static string. */
+  numericValue?: number;
+  numericFormat?: (value: number) => string;
   subValue?: string;
   tone?: 'neutral' | 'positive' | 'negative' | 'warning';
   emphasis?: 'blue' | 'positive' | 'negative' | 'warning';
@@ -277,7 +283,7 @@ export function KpiMetric({
 
   const emphasisClass =
     emphasis === 'blue'
-      ? 'border-t-2 border-t-[var(--wt-blue-fill)]'
+      ? 'border-t-2 border-t-[var(--wt-gold)]'
       : emphasis === 'positive'
         ? 'border-t-2 border-t-[var(--wt-positive)]'
         : emphasis === 'negative'
@@ -292,7 +298,11 @@ export function KpiMetric({
         {label}
       </div>
       <div className={`tabular-nums text-[13.5px] sm:text-[15px] font-bold mt-0.5 whitespace-nowrap truncate ${toneClass}`} title={value}>
-        {value}
+        {typeof numericValue === 'number' && Number.isFinite(numericValue) ? (
+          <AnimatedNumber value={numericValue} format={numericFormat} />
+        ) : (
+          value
+        )}
       </div>
       {subValue && (
         <div className="tabular-nums text-[10.5px] text-[var(--wt-muted)] mt-0.5 truncate" title={subValue}>
@@ -306,6 +316,8 @@ export function KpiMetric({
 export function MetricCard({
   label,
   value,
+  numericValue,
+  numericFormat,
   sub,
   subValue,
   tone = 'neutral',
@@ -313,6 +325,8 @@ export function MetricCard({
 }: {
   label: string;
   value: string;
+  numericValue?: number;
+  numericFormat?: (value: number) => string;
   sub?: string;
   subValue?: string;
   tone?: 'neutral' | 'positive' | 'negative' | 'warning';
@@ -322,6 +336,8 @@ export function MetricCard({
     <KpiMetric
       label={label}
       value={value}
+      numericValue={numericValue}
+      numericFormat={numericFormat}
       subValue={subValue ?? sub}
       tone={tone}
       emphasis={emphasis}
@@ -938,23 +954,32 @@ function adaptEChartOptionForMobile(
     }
   }
 
+  // Aurum animation defaults (preserved when a chart sets its own)
+  if (opt.animationDuration === undefined) opt.animationDuration = 900;
+  if (opt.animationDurationUpdate === undefined) opt.animationDurationUpdate = 700;
+  if (opt.animationEasing === undefined) opt.animationEasing = 'cubicOut';
+  if (opt.animationEasingUpdate === undefined) opt.animationEasingUpdate = 'cubicOut';
+
   return {
     backgroundColor: 'transparent',
-    color: ['#38BDF8', '#16C784', '#A855F7', '#F59E0B', '#22D3EE', '#EF4444'],
+    color: isDark
+      ? ['#E6B85C', '#D97732', '#F2D69B', '#42B883', '#57B9CE', '#A994D6', '#E56F69', '#B9653B']
+      : ['#8A6526', '#D97732', '#C99A43', '#0E9F6E', '#2E8CA3', '#7C68B3', '#DC2626', '#B9653B'],
     textStyle: {
       fontFamily: 'Inter, sans-serif',
       fontSize: isMobile ? 10 : 11,
-      color: isDark ? '#8C9CB2' : '#4E607A',
+      color: isDark ? '#969AA3' : '#5A5E66',
     },
     ...opt,
     tooltip: {
       confine: true,
-      backgroundColor: isDark ? '#080E18' : '#FFFFFF',
-      borderColor: isDark ? '#2A3E5B' : '#C2CFE0',
+      backgroundColor: isDark ? '#202329' : '#FFFFFF',
+      borderColor: isDark ? 'rgba(185, 138, 67, 0.55)' : 'rgba(185, 138, 67, 0.65)',
       borderWidth: 1,
       padding: isMobile ? [6, 8] : [8, 10],
+      extraCssText: 'box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.35); border-radius: 10px;',
       textStyle: {
-        color: isDark ? '#EEF3FA' : '#0B1320',
+        color: isDark ? '#E8E8E8' : '#17191D',
         fontFamily: 'Inter, sans-serif',
         fontSize: isMobile ? 10.5 : 11.5,
       },

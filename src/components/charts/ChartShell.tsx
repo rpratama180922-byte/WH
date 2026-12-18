@@ -21,6 +21,8 @@ export interface ChartToolbarAction {
 export interface ChartShellProps {
   title?: string;
   subtitle?: string;
+  /** Factual, data-derived analytical note rendered under the subtitle (Aurum storytelling). */
+  insight?: string;
   badgeText?: string;
   height?: number;
   mobileHeight?: number;
@@ -57,6 +59,7 @@ export interface ChartShellProps {
 export function ChartShell({
   title,
   subtitle,
+  insight,
   badgeText,
   height = 300,
   mobileHeight,
@@ -127,13 +130,19 @@ export function ChartShell({
                 </h3>
               )}
               {badgeText && (
-                <span className="font-mono text-[10px] text-[var(--wt-cyan)] whitespace-nowrap">
+                <span className="font-mono text-[10px] text-[var(--wt-gold-text)] whitespace-nowrap">
                   · {badgeText}
                 </span>
               )}
             </div>
             {subtitle && (
               <p className="text-[11px] text-[var(--wt-muted)] truncate mt-0.5">{subtitle}</p>
+            )}
+            {insight && (
+              <p className="flex items-start gap-2 text-[11px] leading-snug text-[var(--wt-muted)] mt-1.5 max-w-xl">
+                <span className="mt-0.5 h-3.5 w-[3px] shrink-0 rounded-full wt-aurum-grad-1" aria-hidden="true" />
+                <span>{insight}</span>
+              </p>
             )}
           </div>
         )}
@@ -149,7 +158,7 @@ export function ChartShell({
                   onClick={tf.onClick}
                   className={`min-h-[32px] sm:min-h-0 sm:h-6 px-2 rounded font-mono text-[10px] transition-colors whitespace-nowrap shrink-0 ${
                     tf.active
-                      ? 'bg-[var(--wt-blue-fill)] text-white font-semibold'
+                      ? 'wt-aurum-active'
                       : 'text-[var(--wt-muted)] hover:text-[var(--wt-text)]'
                   }`}
                 >
@@ -169,7 +178,7 @@ export function ChartShell({
                   onClick={ct.onClick}
                   className={`min-h-[32px] sm:min-h-0 sm:h-6 px-2 rounded text-[10px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                     ct.active
-                      ? 'bg-[var(--wt-blue-fill)] text-white'
+                      ? 'wt-aurum-active'
                       : 'text-[var(--wt-muted)] hover:text-[var(--wt-text)]'
                   }`}
                 >
@@ -189,7 +198,7 @@ export function ChartShell({
               title="Tampilkan / Sembunyikan Legenda"
               className={`h-6 px-1.5 rounded border text-[10px] inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
                 showLegend
-                  ? 'border-[var(--wt-blue)]/50 bg-[var(--wt-blue)]/10 text-[var(--wt-blue-hover)] dark:text-[var(--wt-blue)]'
+                  ? 'border-[var(--wt-gold-border)] bg-[var(--wt-gold)]/10 text-[var(--wt-gold-text)]'
                   : 'border-[var(--wt-border)] text-[var(--wt-muted)] hover:text-[var(--wt-text)]'
               }`}
             >
@@ -206,7 +215,7 @@ export function ChartShell({
               title="Tampilkan / Sembunyikan Grid"
               className={`h-6 px-1.5 rounded border text-[10px] inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
                 showGrid
-                  ? 'border-[var(--wt-blue)]/50 bg-[var(--wt-blue)]/10 text-[var(--wt-blue-hover)] dark:text-[var(--wt-blue)]'
+                  ? 'border-[var(--wt-gold-border)] bg-[var(--wt-gold)]/10 text-[var(--wt-gold-text)]'
                   : 'border-[var(--wt-border)] text-[var(--wt-muted)] hover:text-[var(--wt-text)]'
               }`}
             >
@@ -223,7 +232,7 @@ export function ChartShell({
               title="Crosshair / Tooltip Pointer"
               className={`h-6 px-1.5 rounded border text-[10px] inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
                 showCrosshair
-                  ? 'border-[var(--wt-blue)]/50 bg-[var(--wt-blue)]/10 text-[var(--wt-blue-hover)] dark:text-[var(--wt-blue)]'
+                  ? 'border-[var(--wt-gold-border)] bg-[var(--wt-gold)]/10 text-[var(--wt-gold-text)]'
                   : 'border-[var(--wt-border)] text-[var(--wt-muted)] hover:text-[var(--wt-text)]'
               }`}
             >
@@ -240,7 +249,7 @@ export function ChartShell({
               title="Aktifkan Slider Zoom"
               className={`h-6 px-1.5 rounded border text-[10px] inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
                 zoomEnabled
-                  ? 'border-[var(--wt-blue)]/50 bg-[var(--wt-blue)]/10 text-[var(--wt-blue-hover)] dark:text-[var(--wt-blue)]'
+                  ? 'border-[var(--wt-gold-border)] bg-[var(--wt-gold)]/10 text-[var(--wt-gold-text)]'
                   : 'border-[var(--wt-border)] text-[var(--wt-muted)] hover:text-[var(--wt-text)]'
               }`}
             >
@@ -266,7 +275,7 @@ export function ChartShell({
               type="button"
               onClick={onExportCsv}
               title="Ekspor Data CSV"
-              className="h-6 px-1.5 rounded border border-[var(--wt-border)] font-mono text-[10px] text-[var(--wt-muted)] hover:text-[var(--wt-blue)] whitespace-nowrap shrink-0"
+              className="h-6 px-1.5 rounded border border-[var(--wt-border)] font-mono text-[10px] text-[var(--wt-muted)] hover:text-[var(--wt-gold-text)] whitespace-nowrap shrink-0"
             >
               CSV
             </button>
@@ -277,7 +286,7 @@ export function ChartShell({
               type="button"
               onClick={onExportSvg}
               title="Ekspor Vektor SVG"
-              className="h-6 px-1.5 rounded border border-[var(--wt-border)] font-mono text-[10px] text-[var(--wt-muted)] hover:text-[var(--wt-blue)] whitespace-nowrap shrink-0"
+              className="h-6 px-1.5 rounded border border-[var(--wt-border)] font-mono text-[10px] text-[var(--wt-muted)] hover:text-[var(--wt-gold-text)] whitespace-nowrap shrink-0"
             >
               SVG
             </button>
@@ -288,7 +297,7 @@ export function ChartShell({
               type="button"
               onClick={onExportPng}
               title="Ekspor Gambar PNG"
-              className="h-6 w-6 flex items-center justify-center rounded border border-[var(--wt-border)] text-[var(--wt-muted)] hover:text-[var(--wt-blue)] shrink-0"
+              className="h-6 w-6 flex items-center justify-center rounded border border-[var(--wt-border)] text-[var(--wt-muted)] hover:text-[var(--wt-gold-text)] shrink-0"
             >
               <Download className="w-3 h-3" />
             </button>
@@ -300,7 +309,7 @@ export function ChartShell({
               onClick={() => setIsFullscreen((v) => !v)}
               title={fullscreenMode ? 'Tutup Layar Penuh' : 'Layar Penuh'}
               aria-label={fullscreenMode ? 'Tutup Layar Penuh' : 'Buka Layar Penuh'}
-              className="h-6 w-6 flex items-center justify-center rounded border border-[var(--wt-border)] text-[var(--wt-muted)] hover:text-[var(--wt-blue)] shrink-0"
+              className="h-6 w-6 flex items-center justify-center rounded border border-[var(--wt-border)] text-[var(--wt-muted)] hover:text-[var(--wt-gold-text)] shrink-0"
             >
               {fullscreenMode ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
             </button>

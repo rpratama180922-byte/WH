@@ -171,4 +171,31 @@ The existing WealthRio v1.7.9 color system is well-constructed and aligns closel
 - **Brand logo**: blue→green gradient replaced with gold→orange (`#F5C518 → #F59E0B → #F97316`) with dark `#0F172A` "WR" text per the fintech on-primary pairing
 - New reusable utilities: `.wt-gold-text`, `.wt-gold-grad-text`, `.wt-gold-accent-bar`, `.wt-gold-frame`
 
+## 8. Aurum Interactive Data Visualization System (v1.7.16)
+
+**Status**: Applied (phase 1) — master-prompt transformation inspired by Flourish / Observable Plot / Datawrapper / RawGraphs, implemented by upgrading the existing components (no duplicates, no new chart library).
+
+### 8.1 Audit findings (before changes)
+- Visualization stack already present: ECharts 6 (`Financial*Chart` ×11 + `PlotlyChartBox`), Recharts, Plotly, Lightweight-Charts (candlestick), D3, Motion. Observable Plot / GSAP intentionally **not** added (would duplicate ECharts capabilities).
+- `ChartShell` already provided toolbar toggles, export PNG/SVG/CSV, fullscreen dialog, and loading/error/empty states; `adaptEChartOptionForMobile` in `TerminalPrimitives` is the single styling merge point for every EChartBox.
+- Fonts: Inter package was installed but never imported; headings used Plus Jakarta Sans, mono used JetBrains Mono.
+
+### 8.2 Aurum token system (`src/index.css`, mirrored in `design-system/wealthterminal/tokens.css`)
+- Dark surfaces → graphite scale (`--wt-bg #101114`, surface `#17191D`, panel `#202329`, elevated `#282B31`, border `#35383F`), `--wt-border-active #B98A43`
+- Interactive accent `--wt-blue` → Aurum Gold (`#E6B85C` dark / `#8A6526` light, AA-safe); positive `#42B883`, negative `#E56F69`, benchmark `#57B9CE`, forecast lavender `#A994D6`
+- Gradient library `--wt-aurum-1..5` + `--wt-aurum-glow` (Signature / Golden Horizon / Sunset Amber / Deep Bronze / Dark Aurum / Gold Glow); `--wt-accent-grad` and warning glow now alias the Aurum stops; utilities `.wt-aurum-grad-1..5`, `.wt-aurum-glow-bg`, `.wt-aurum-panel`, `.wt-aurum-active`
+- Typography (§3): Manrope (headings) + Inter (body, now actually imported) + IBM Plex Mono (tabular/KPI numerals); Plus Jakarta Sans/JetBrains Mono kept as fallbacks. New `@fontsource/manrope` + `@fontsource/ibm-plex-mono` devDependencies.
+
+### 8.3 Chart engine upgrades
+- `getChartThemeTokens` retuned to the §10 semantic encoding (primary `#E6B85C`, secondary `#D97732`, champagne, copper, emerald, coral, cyan benchmark, lavender forecast; darker contrast-safe golds in light mode). `chartEngine.test.ts` expectations updated (7/7 pass).
+- `adaptEChartOptionForMobile`: Aurum series palette + Aurum tooltip (graphite panel, gold-active border, shadow/radius) for **all** EChartBox charts; animation defaults (900ms enter / 700ms update, `cubicOut`) applied only when a chart does not set its own.
+- `ChartShell`: active timeframe/chart-type segments use `.wt-aurum-active` (Gradient 01, dark text); toggle buttons and badge use gold tokens; new optional `insight` slot renders a factual, data-derived analytical note with a gold bar.
+- `FinancialLineChart` pilot: computes period change of the first series (first→last, %) from real sampled data and passes it as `insight` — no fabricated text.
+- `AnimatedNumber` (new) + `KpiMetric`/`MetricCard` optional `numericValue` count-up (600–1000ms ease-out, reduced-motion aware); piloted on the IHSG benchmark card in `OverviewAndDistributionView`. KPI emphasis top-border is now gold.
+
+### 8.4 Deliberate scope limits / roadmap
+- `--wt-blue-fill` (solid CTA buttons) intentionally left sky-blue this phase: white text on metallic gold fails AA contrast; migrate CTAs to Gradient 01 + dark text component-by-component.
+- New chart families (sunburst, sankey, funnel, gauge, radar) are ECharts-capable but were **not** added without a real data consumer; add as `Financial*` components when a module needs them.
+- Cross-filtering/click-lock exist per-chart via `onPointClick`/EChartBox `onChartClick`; dashboard-wide cross-filter bus is future work.
+
 *Generated using the `@ui-ux-pro-max` and `@ui-styling` skill guidelines.*

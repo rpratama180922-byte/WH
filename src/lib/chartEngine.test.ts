@@ -27,11 +27,12 @@ function createMemoryStorage(): Pick<Storage, 'getItem' | 'setItem'> {
 test('getChartThemeTokens returns cohesive dark & light palettes', () => {
   const dark = getChartThemeTokens('dark');
   const light = getChartThemeTokens('light');
-  assert.equal(dark.bg, '#0B1120');
-  assert.equal(dark.positive, '#16A34A');
-  assert.equal(dark.negative, '#EF4444');
-  assert.equal(light.bg, '#F5F7FA');
-  assert.equal(light.primary, '#2563EB');
+  assert.equal(dark.bg, '#101114');
+  assert.equal(dark.primary, '#E6B85C');
+  assert.equal(dark.positive, '#42B883');
+  assert.equal(dark.negative, '#E56F69');
+  assert.equal(light.bg, '#FAF7F1');
+  assert.equal(light.primary, '#8A6526');
 });
 
 test('downsampleLTTB preserves endpoints and reduces length accurately', () => {

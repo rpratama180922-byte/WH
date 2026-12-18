@@ -179,6 +179,20 @@ export function FinancialLineChart({
     };
   }, [sampledData, tokens, showLegend, showGrid, zoomEnabled, yAxisSuffix, yAxisFormatter, zoomKey]);
 
+  const insight = useMemo(() => {
+    const first = sampledData.series[0];
+    if (!first) return undefined;
+    const vals = first.values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    if (vals.length < 2) return undefined;
+    const firstVal = vals[0] ?? 0;
+    const lastVal = vals[vals.length - 1] ?? firstVal;
+    if (firstVal === 0) return undefined;
+    const pct = ((lastVal - firstVal) / Math.abs(firstVal)) * 100;
+    const fmt = (v: number) => (yAxisFormatter ? yAxisFormatter(v) : `${v}`);
+    const sign = pct >= 0 ? '+' : '';
+    return `${first.name} berubah ${sign}${pct.toFixed(2)}% (${fmt(firstVal)} → ${fmt(lastVal)}) selama periode yang ditampilkan.`;
+  }, [sampledData, yAxisFormatter]);
+
   const handleExportCsv = () => {
     const headers = ['Periode', ...series.map((s) => s.name)];
     const rows = labels.map((lbl, i) => [lbl, ...series.map((s) => s.values[i] ?? '')]);
@@ -189,6 +203,7 @@ export function FinancialLineChart({
     <ChartShell
       title={title}
       subtitle={subtitle}
+      insight={insight}
       badgeText={badgeText}
       height={height}
       mobileHeight={mobileHeight}
