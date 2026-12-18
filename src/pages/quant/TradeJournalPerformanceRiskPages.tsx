@@ -404,8 +404,8 @@ export function RiskAnalysisPage() {
                 </div>
               </div>
               {activeBacktest.dataQualityIssues && activeBacktest.dataQualityIssues.length > 0 && (
-                <div className="p-2 rounded border border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[11px] flex items-start gap-1.5">
-                  <AlertTriangle className="w-4 h-4 text-[#F59E0B] shrink-0" />
+                <div className="p-2 rounded border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/10 text-[11px] flex items-start gap-1.5">
+                  <AlertTriangle className="w-4 h-4 text-[var(--wt-warning)] shrink-0" />
                   <span>{activeBacktest.dataQualityIssues.length} emiten mengalami normalisasi anomali OHLCV sebelum simulasi.</span>
                 </div>
               )}

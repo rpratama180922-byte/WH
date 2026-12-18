@@ -50,7 +50,7 @@ export function AtlasSectionApis({
               ? 'text-[#1D4ED8] dark:text-[#60A5FA]'
               : r.method === 'DELETE'
                 ? 'text-[#B91C1C] dark:text-[#F87171]'
-                : 'text-[#92400E] dark:text-[#F59E0B]';
+                : 'text-[var(--wt-warning)]';
         return <span className={`font-mono font-bold ${cls}`}>{r.method}</span>;
       },
     },
@@ -350,7 +350,7 @@ export function AtlasSectionDatabase({
         </div>
         <div>
           <div className="text-[10px] uppercase font-semibold text-[var(--wt-muted)]">MockDb Fallback Parity</div>
-          <div className="font-mono text-base font-bold text-[#92400E] dark:text-[#F59E0B]">
+          <div className="font-mono text-base font-bold text-[var(--wt-warning)]">
             {mockParityCount}/{snapshot.tables.length} tabel
           </div>
         </div>
@@ -457,7 +457,7 @@ export function AtlasSectionDatabase({
                       <tr key={c.name}>
                         <td className="px-2 py-1 font-mono text-[var(--wt-text)]">
                           {c.name === selectedTable.primaryKey && (
-                            <KeyRound className="w-3 h-3 inline mr-1 text-[#F59E0B]" aria-hidden="true" />
+                            <KeyRound className="w-3 h-3 inline mr-1 text-[var(--wt-warning)]" aria-hidden="true" />
                           )}
                           {c.name}
                         </td>
@@ -470,8 +470,8 @@ export function AtlasSectionDatabase({
               </div>
 
               {selectedTable.integrityFlags.length > 0 && (
-                <div className="p-2.5 rounded border border-[#F59E0B]/40 bg-[#F59E0B]/5 space-y-1">
-                  <div className="text-[10.5px] font-semibold uppercase text-[#92400E] dark:text-[#F59E0B]">
+                <div className="p-2.5 rounded border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/5 space-y-1">
+                  <div className="text-[10.5px] font-semibold uppercase text-[var(--wt-warning)]">
                     Catatan Integritas Persistensi
                   </div>
                   {selectedTable.integrityFlags.map((fl, i) => (
@@ -685,8 +685,8 @@ export function AtlasSectionModels({ snapshot }: { snapshot: SystemAtlasSnapshot
               </ul>
             </div>
 
-            <div className="p-2.5 rounded border border-[#F59E0B]/40 bg-[#F59E0B]/5 space-y-1">
-              <div className="text-[10.5px] font-semibold uppercase text-[#92400E] dark:text-[#F59E0B] inline-flex items-center gap-1">
+            <div className="p-2.5 rounded border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/5 space-y-1">
+              <div className="text-[10.5px] font-semibold uppercase text-[var(--wt-warning)] inline-flex items-center gap-1">
                 <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" /> Keterbatasan Eksplisit
               </div>
               <ul className="space-y-0.5 text-[11px] text-[var(--wt-text)]">

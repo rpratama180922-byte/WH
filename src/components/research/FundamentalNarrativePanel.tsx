@@ -164,7 +164,7 @@ export function FundamentalNarrativePanel({ report }: FundamentalNarrativePanelP
       ? 'text-[#065F46] dark:text-[#1FD195]'
       : report.verdict === 'SELL' || report.verdict === 'TRIM_SELL'
         ? 'text-[#B91C1C] dark:text-[#F05A66]'
-        : 'text-[#92400E] dark:text-[#E5A93B]';
+        : 'text-[var(--wt-warning)]';
 
   const imp = selectedOption.impact;
   const weightDelta = formatDelta(imp.assetWeightBeforePct, imp.assetWeightAfterPct, '%', 1);
@@ -235,7 +235,7 @@ export function FundamentalNarrativePanel({ report }: FundamentalNarrativePanelP
                 : p.tone === 'negative'
                   ? 'text-[#B91C1C] dark:text-[#F05A66]'
                   : p.tone === 'warning'
-                    ? 'text-[#92400E] dark:text-[#E5A93B]'
+                    ? 'text-[var(--wt-warning)]'
                     : 'text-[#0F172A] dark:text-[#F1F5F9]';
             return (
               <div key={p.id} className="p-3.5 bg-white dark:bg-[#141824] space-y-1">
@@ -268,7 +268,7 @@ export function FundamentalNarrativePanel({ report }: FundamentalNarrativePanelP
                 ? 'text-[#065F46] dark:text-[#1FD195]'
                 : data.tone === 'negative'
                   ? 'text-[#B91C1C] dark:text-[#F05A66]'
-                  : 'text-[#92400E] dark:text-[#E5A93B]';
+                  : 'text-[var(--wt-warning)]';
             return (
               <div key={data.title} className="p-4 bg-white dark:bg-[#141824] space-y-2">
                 <div className="flex items-center gap-2">
@@ -369,7 +369,7 @@ export function FundamentalNarrativePanel({ report }: FundamentalNarrativePanelP
                       : m.tone === 'negative'
                         ? 'text-[#B91C1C] dark:text-[#F05A66]'
                         : m.tone === 'warning'
-                          ? 'text-[#92400E] dark:text-[#E5A93B]'
+                          ? 'text-[var(--wt-warning)]'
                           : 'text-[#0F172A] dark:text-[#F1F5F9]';
                   return (
                     <div key={m.label} className="px-3 py-2 bg-white dark:bg-[#141824] min-w-0">
@@ -411,7 +411,7 @@ export function FundamentalNarrativePanel({ report }: FundamentalNarrativePanelP
                 opt.suitability === 'RECOMMENDED'
                   ? 'text-[#065F46] dark:text-[#1FD195]'
                   : opt.suitability === 'CAUTIONARY'
-                    ? 'text-[#92400E] dark:text-[#E5A93B]'
+                    ? 'text-[var(--wt-warning)]'
                     : 'text-[#475569] dark:text-[#8C95AA]';
               const dUp = formatDelta(opt.impact.portfolioUpsideBeforePct, opt.impact.portfolioUpsideAfterPct, '%', 1);
               const dDiv = formatDelta(opt.impact.portfolioDivYieldBeforePct, opt.impact.portfolioDivYieldAfterPct, '%', 2);
@@ -478,7 +478,7 @@ export function FundamentalNarrativePanel({ report }: FundamentalNarrativePanelP
                           dDiv.tone === 'positive'
                             ? 'text-[#065F46] dark:text-[#1FD195]'
                             : dDiv.tone === 'negative'
-                              ? 'text-[#92400E] dark:text-[#E5A93B]'
+                              ? 'text-[var(--wt-warning)]'
                               : 'text-[#0F172A] dark:text-[#F1F5F9]'
                         }
                       >
@@ -611,7 +611,7 @@ export function FundamentalNarrativePanel({ report }: FundamentalNarrativePanelP
                 </p>
               </div>
               <div className="p-3 bg-[#F8FAFC] dark:bg-[#0F131E] space-y-1">
-                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#92400E] dark:text-[#E5A93B]">
+                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--wt-warning)]">
                   <TrendingDown className="w-3.5 h-3.5" />
                   Trade-Off &amp; Risiko Pilihan Ini
                 </div>

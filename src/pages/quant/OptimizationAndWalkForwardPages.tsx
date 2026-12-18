@@ -544,7 +544,7 @@ export function WalkForwardPage() {
               />
 
               {latestWalkForward.summary.warnings.length > 0 && (
-                <Panel className="p-2.5 flex items-center gap-2 text-xs text-[#92400E] dark:text-[#F59E0B]">
+                <Panel className="p-2.5 flex items-center gap-2 text-xs text-[var(--wt-warning)]">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{latestWalkForward.summary.warnings.join(' · ')}</span>
                 </Panel>

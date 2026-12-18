@@ -143,7 +143,7 @@ export function ModelRiskAndEventBusPanel() {
                       className={
                         m.validationStatus === 'VALIDATED'
                           ? 'text-[#065F46] dark:text-[#1FD195]'
-                          : 'text-[#92400E] dark:text-[#E5A93B]'
+                          : 'text-[var(--wt-warning)]'
                       }
                     >
                       {m.validationStatus}

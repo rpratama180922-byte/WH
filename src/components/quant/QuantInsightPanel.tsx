@@ -91,8 +91,8 @@ export function QuantInsightPanel({
           <p className="text-[11.5px] text-[var(--wt-text)] leading-relaxed">{layer1.mainRisk}</p>
         </div>
 
-        <div className="p-2.5 rounded-lg border border-[var(--wt-border)] border-t-2 border-t-[#F59E0B] bg-[var(--wt-bg)] space-y-1">
-          <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase font-semibold text-[#92400E] dark:text-[#F59E0B]">
+        <div className="p-2.5 rounded-lg border border-[var(--wt-border)] border-t-2 border-t-[var(--wt-warning)] bg-[var(--wt-bg)] space-y-1">
+          <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase font-semibold text-[var(--wt-warning)]">
             <Compass className="w-3 h-3" />
             <span>Rekomendasi</span>
           </div>
@@ -133,7 +133,7 @@ export function QuantInsightPanel({
                 </ul>
               </div>
               <div className="p-3 rounded border border-[var(--wt-border)] bg-[var(--wt-bg)] space-y-1.5">
-                <div className="font-mono text-[10px] uppercase font-semibold text-[#92400E] dark:text-[#F59E0B]">
+                <div className="font-mono text-[10px] uppercase font-semibold text-[var(--wt-warning)]">
                   2B. Hipotesis Diagnostik (Plausible Hypotheses)
                 </div>
                 <ul className="list-disc pl-4 space-y-1 text-[11.5px] text-[var(--wt-text)] leading-relaxed">
@@ -198,7 +198,7 @@ export function QuantInsightPanel({
                     </div>
                     <div className="font-semibold text-[var(--wt-text)]">{p.action}</div>
                     <p className="text-[11px] text-[var(--wt-muted)]">{p.rationale}</p>
-                    <p className="text-[10.5px] text-[#92400E] dark:text-[#FBBF24]">
+                    <p className="text-[10.5px] text-[var(--wt-warning)] dark:text-[#FBBF24]">
                       Konsekuensi: {p.consequence}
                     </p>
                   </div>
@@ -231,7 +231,7 @@ export function QuantInsightPanel({
                         <td className="px-2.5 py-1.5 font-semibold text-[var(--wt-text)]">{alt.strategy}</td>
                         <td className="px-2.5 py-1.5 text-[var(--wt-muted)]">{alt.rationale}</td>
                         <td className="px-2.5 py-1.5 text-[#166534] dark:text-[#22C55E]">{alt.expectedImprovement}</td>
-                        <td className="px-2.5 py-1.5 text-[#92400E] dark:text-[#FBBF24]">{alt.riskTradeOff}</td>
+                        <td className="px-2.5 py-1.5 text-[var(--wt-warning)] dark:text-[#FBBF24]">{alt.riskTradeOff}</td>
                         <td className="px-2.5 py-1.5 font-mono text-[10.5px]">{alt.suitableRegime}</td>
                         <td className="px-2.5 py-1.5 font-mono font-semibold">{alt.priority}</td>
                       </tr>

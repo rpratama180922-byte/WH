@@ -69,7 +69,7 @@ export function FinancialScatterChart({
 
   const option = useMemo<EChartsCoreOption>(() => {
     return {
-      animationDuration: 260,
+      animationDuration: 900, animationEasing: 'cubicOut',
       tooltip: {
         trigger: 'item',
         formatter: (params: unknown) => {

@@ -412,7 +412,7 @@ export function InstitutionalStressSuitePanel({
                       className={`font-mono font-semibold ${
                         sc.originType === 'HISTORICAL_REFERENCE'
                           ? 'text-[var(--wt-blue)]'
-                          : 'text-[#92400E] dark:text-[#E5A93B]'
+                          : 'text-[var(--wt-warning)]'
                       }`}
                     >
                       {sc.originLabel}
@@ -420,7 +420,7 @@ export function InstitutionalStressSuitePanel({
                     · {sc.description}
                   </div>
                   {sc.directBondExposureNote && (
-                    <div className="text-[10px] font-mono text-[#92400E] dark:text-[#E5A93B] mt-0.5">
+                    <div className="text-[10px] font-mono text-[var(--wt-warning)] mt-0.5">
                       Catatan Cakupan: {sc.directBondExposureNote}
                     </div>
                   )}
@@ -608,7 +608,7 @@ export function LiquidityResiliencePanel({
               (res.adverseRunwayMonths ?? 0) >= 6
                 ? 'text-[#065F46] dark:text-[#1FD195]'
                 : (res.adverseRunwayMonths ?? 0) >= 3
-                  ? 'text-[#92400E] dark:text-[#E5A93B]'
+                  ? 'text-[var(--wt-warning)]'
                   : 'text-[#B91C1C] dark:text-[#F05A66]'
             }`}
           >

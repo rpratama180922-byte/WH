@@ -83,7 +83,7 @@ export function FinancialAreaChart({
 
   const option = useMemo<EChartsCoreOption>(() => {
     return {
-      animationDuration: 260,
+      animationDuration: 900, animationEasing: 'cubicOut',
       tooltip: { trigger: 'axis' },
       grid: {
         left: 52,

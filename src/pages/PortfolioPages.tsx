@@ -961,7 +961,7 @@ export function PortfolioDetailPage() {
                           r.withinThreshold
                             ? 'text-[#475569] dark:text-[#8C95AA]'
                             : r.driftPct > 0
-                              ? 'text-[#92400E] dark:text-[#E5A93B]'
+                              ? 'text-[var(--wt-warning)]'
                               : 'text-[var(--wt-blue)]'
                         }`}
                       >

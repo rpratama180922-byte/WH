@@ -441,7 +441,7 @@ export function CorrelationRmtNetworkView({
                 subtitle={`${result.network.edgeDefinition} · Ukuran simpul = Eigenvector Centrality · Warna = Komunitas deteksi label-propagation.`}
               >
                 <EconoEChart option={networkGraphOption} height={360} ariaLabel="Graf jaringan dinamis korelasi saham BEI" />
-                <div className="mt-2 p-2.5 rounded border border-[#D97706]/40 bg-[#D97706]/5 text-[11px] text-[var(--wt-text)]">
+                <div className="mt-2 p-2.5 rounded border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/5 text-[11px] text-[var(--wt-text)]">
                   <strong>Peringatan Ilmiah:</strong> {result.network.causationWarning}
                 </div>
               </Panel>

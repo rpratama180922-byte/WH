@@ -235,7 +235,7 @@ export function PortfolioAlertsPanel({
             <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
               <span
                 className={`hidden sm:inline-flex items-center gap-1 text-[11px] font-medium whitespace-nowrap ${
-                  realtimeConnected ? 'text-[#065F46] dark:text-[#1FD195]' : 'text-[#92400E] dark:text-[#E5A93B]'
+                  realtimeConnected ? 'text-[#065F46] dark:text-[#1FD195]' : 'text-[var(--wt-warning)]'
                 }`}
                 data-testid="ws-realtime-status"
               >

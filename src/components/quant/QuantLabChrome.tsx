@@ -178,7 +178,7 @@ export function QuantLabChrome({
               </span>
             )}
             {browserPython.status === 'LOADING' && (
-              <span className="hidden sm:inline-block font-mono text-[10px] text-[#92400E] dark:text-[#E5A93B] px-1.5">
+              <span className="hidden sm:inline-block font-mono text-[10px] text-[var(--wt-warning)] px-1.5">
                 Loading WASM...
               </span>
             )}

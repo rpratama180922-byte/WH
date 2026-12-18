@@ -111,7 +111,7 @@ export function SystemHealthControl() {
     !health
       ? 'bg-[#EF4444]'
       : health.marketData.status !== 'LIVE'
-        ? 'bg-[#F59E0B]'
+        ? 'bg-[var(--wt-warning)]'
         : 'bg-[#16A34A]';
 
   return (

@@ -247,7 +247,7 @@ export function SmartMoneyResearchTab({
                 </ul>
               </div>
               <div className="border border-[var(--wt-border)] rounded p-2.5 space-y-1.5">
-                <div className="font-semibold text-[#92400E] dark:text-[#F59E0B] flex items-center gap-1.5">
+                <div className="font-semibold text-[var(--wt-warning)] flex items-center gap-1.5">
                   <ShieldAlert className="w-3.5 h-3.5" />
                   <span>Titik Kerapuhan &amp; Keterbatasan Data</span>
                 </div>
@@ -342,7 +342,7 @@ export function SmartMoneyResearchTab({
                         <span>{sec.why}</span>
                       </div>
                       <div className="p-2 rounded bg-[var(--wt-elevated)]/60 border border-[var(--wt-border)]">
-                        <span className="font-mono text-[10px] font-bold uppercase text-[#92400E] dark:text-[#F59E0B]">SO WHAT · </span>
+                        <span className="font-mono text-[10px] font-bold uppercase text-[var(--wt-warning)]">SO WHAT · </span>
                         <span>{sec.soWhat}</span>
                       </div>
                       <div className="p-2 rounded bg-[var(--wt-elevated)]/60 border border-[var(--wt-border)]">

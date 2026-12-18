@@ -294,7 +294,7 @@ export function MarketIntelligenceSummary({ onSelectSymbol }: MarketIntelligence
       {(errorMsg || summaryData?.notice) && (
         <div
           role="alert"
-          className="mx-4 mt-4 px-3.5 py-2.5 rounded-lg border border-[var(--wt-warning)]/50 bg-[var(--wt-warning)]/10 flex items-center justify-between gap-3 text-xs text-[var(--wt-text)]"
+          className="mx-4 mt-4 px-3.5 py-2.5 rounded-lg wt-warning-glow flex items-center justify-between gap-3 text-xs text-[var(--wt-text)]"
         >
           <div className="flex items-center gap-2 min-w-0">
             <AlertTriangle className="w-4 h-4 text-[var(--wt-warning)] shrink-0" />

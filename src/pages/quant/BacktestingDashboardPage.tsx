@@ -431,7 +431,7 @@ export function BacktestingDashboardPage() {
             </div>
 
             {executionTiming === 'SAME_BAR_CLOSE' && (
-              <div className="p-2 rounded border border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[10.5px] text-[#92400E] dark:text-[#F59E0B] flex items-start gap-1.5">
+              <div className="p-2 rounded border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/10 text-[10.5px] text-[var(--wt-warning)] flex items-start gap-1.5">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                 <span>Mode Same-Bar Close berisiko optimistic bias. Gunakan Next Bar Open untuk validasi produksi.</span>
               </div>
@@ -565,7 +565,7 @@ export function BacktestingDashboardPage() {
                 className="wt-btn-secondary w-full !h-9 text-xs font-semibold justify-center"
                 data-testid="quick-stress-test-btn"
               >
-                <ShieldAlert className="w-3.5 h-3.5 text-[#F59E0B]" />
+                <ShieldAlert className="w-3.5 h-3.5 text-[var(--wt-warning)]" />
                 <span>{runningStress ? 'Menguji 8 Skenario...' : 'Stress Test (8x)'}</span>
               </button>
             </div>
@@ -1094,7 +1094,7 @@ export function BacktestingDashboardPage() {
                   key={idx}
                   className={`p-2 rounded border ${
                     l.level === 'WARN'
-                      ? 'border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#92400E] dark:text-[#F59E0B]'
+                      ? 'border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/10 text-[var(--wt-warning)]'
                       : 'border-[var(--wt-border)] bg-[var(--wt-bg)] text-[var(--wt-muted)]'
                   }`}
                 >

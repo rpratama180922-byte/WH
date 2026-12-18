@@ -573,8 +573,8 @@ export function ValuationPage() {
               <SectionHeader title="Skenario Bull / Base / Bear & Matriks Sensitivitas DCF" />
               <div className="p-4 space-y-4 text-xs">
                 {baseDcf.status === 'INSUFFICIENT_DATA' ? (
-                  <div className="p-3.5 rounded-md border border-[#D97706]/40 dark:border-[#E5A93B]/40 bg-[#D97706]/8 dark:bg-[#E5A93B]/10 flex items-start gap-2.5">
-                    <AlertTriangle className="w-4 h-4 text-[#92400E] dark:text-[#E5A93B] shrink-0 mt-0.5" />
+                  <div className="p-3.5 rounded-md border border-[var(--wt-warning)]/40 dark:border-[#E5A93B]/40 bg-[var(--wt-warning)]/8 dark:bg-[#E5A93B]/10 flex items-start gap-2.5">
+                    <AlertTriangle className="w-4 h-4 text-[var(--wt-warning)] shrink-0 mt-0.5" />
                     <div>
                       <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">Model DCF Tidak Dapat Dihitung</div>
                       <p className="mt-1 text-[#475569] dark:text-[#8C95AA]">{baseDcf.reason}</p>
@@ -753,7 +753,7 @@ export function ValuationPage() {
                       </p>
                     </>
                   ) : (
-                    <p className="text-[10px] text-[#92400E] dark:text-[#E5A93B]">{extendedSuite.reverseDcf.reason}</p>
+                    <p className="text-[10px] text-[var(--wt-warning)]">{extendedSuite.reverseDcf.reason}</p>
                   )}
                 </div>
 
@@ -831,7 +831,7 @@ export function ValuationPage() {
               </div>
 
               {extendedSuite.grahamFloor.bankingCaveat && (
-                <div className="p-2.5 rounded border border-[#D97706]/40 bg-[#D97706]/8 text-[10px] sm:text-[11px] text-[#0F172A] dark:text-[#F1F5F9]">
+                <div className="p-2.5 rounded border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/8 text-[10px] sm:text-[11px] text-[#0F172A] dark:text-[#F1F5F9]">
                   <strong>Catatan Sektor Keuangan:</strong> {extendedSuite.grahamFloor.bankingCaveat}
                 </div>
               )}
@@ -1332,7 +1332,7 @@ export function ResearchPage() {
           />
           <div className="p-4 text-xs leading-relaxed">
             {aiError && (
-              <div className="p-3 rounded-md border border-[#D97706]/50 dark:border-[#E5A93B]/50 bg-[#D97706]/10 dark:bg-[#E5A93B]/10 text-[#0F172A] dark:text-[#F1F5F9] mb-3">
+              <div className="p-3 rounded-md border border-[var(--wt-warning)]/50 dark:border-[#E5A93B]/50 bg-[var(--wt-warning)]/10 dark:bg-[#E5A93B]/10 text-[#0F172A] dark:text-[#F1F5F9] mb-3">
                 {aiError}
               </div>
             )}

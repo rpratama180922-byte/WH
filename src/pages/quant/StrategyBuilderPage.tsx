@@ -1285,7 +1285,7 @@ export function StrategyBuilderPage() {
                   </ul>
                 </div>
                 <div className="p-2 rounded border border-[var(--wt-border)] bg-[var(--wt-surface)] space-y-1">
-                  <div className="font-mono text-[10px] uppercase text-[#92400E] dark:text-[#FBBF24]">Keterbatasan & Risiko Model</div>
+                  <div className="font-mono text-[10px] uppercase text-[var(--wt-warning)] dark:text-[#FBBF24]">Keterbatasan & Risiko Model</div>
                   <ul className="list-disc pl-4 space-y-0.5 text-[var(--wt-text)]">
                     {compiledPreview.limitations.map((l, i) => (
                       <li key={i}>{l}</li>
@@ -1331,7 +1331,7 @@ export function StrategyBuilderPage() {
             </span>
           </div>
           {validationResult.warnings.length > 0 && (
-            <span className="text-[11px] text-[#92400E] dark:text-[#F59E0B]">
+            <span className="text-[11px] text-[var(--wt-warning)]">
               Peringatan: {validationResult.warnings.join(' · ')}
             </span>
           )}
@@ -1510,8 +1510,8 @@ export function StrategyBuilderPage() {
                   ))}
                 </div>
                 <ArrowRight className="w-4 h-4 text-[var(--wt-muted)] mx-auto rotate-90" />
-                <div className="p-2.5 rounded border border-[#F59E0B]/40 bg-[#F59E0B]/10 text-xs">
-                  <div className="font-mono text-[10px] text-[#92400E] dark:text-[#F59E0B] font-semibold">
+                <div className="p-2.5 rounded border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/10 text-xs">
+                  <div className="font-mono text-[10px] text-[var(--wt-warning)] font-semibold">
                     3. ORDER EXECUTION & RISK GUARD
                   </div>
                   <div className="mt-1 font-mono text-[11px]">

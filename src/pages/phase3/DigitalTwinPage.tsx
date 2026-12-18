@@ -279,7 +279,7 @@ export function DigitalTwinPage() {
                 : v >= 10
                   ? 'text-[#166534] dark:text-[#22C55E]'
                   : v >= 0
-                    ? 'text-[#92400E] dark:text-[#F59E0B]'
+                    ? 'text-[var(--wt-warning)]'
                     : 'text-[#B91C1C] dark:text-[#F87171]'
             }`}
           >
@@ -580,7 +580,7 @@ export function DigitalTwinPage() {
           </div>
           {comparison?.validationMetadata?.limitations && (
             <div className="px-4 py-2.5 border-t border-[var(--wt-border)] text-[11px] text-[var(--wt-muted)] flex items-start gap-2">
-              <AlertTriangle className="w-3.5 h-3.5 text-[#F59E0B] shrink-0 mt-0.5" />
+              <AlertTriangle className="w-3.5 h-3.5 text-[var(--wt-warning)] shrink-0 mt-0.5" />
               <span>Keterbatasan Model: {comparison.validationMetadata.limitations.join(' · ')}</span>
             </div>
           )}

@@ -80,7 +80,7 @@ export function FinancialTreemap({
     };
 
     return {
-      animationDuration: 260,
+      animationDuration: 900, animationEasing: 'cubicOut',
       tooltip: {
         formatter: (params: unknown) => {
           const data = (params as { data?: { name?: string; value?: number; changePct?: number; meta?: string } })?.data;

@@ -1149,7 +1149,7 @@ export function MarketRegimeDashboardPage() {
                     <li key={c}>{c}</li>
                   ))}
                   {latestMarketRegime.transitionTriggers.map((t) => (
-                    <li key={t} className="text-[#92400E] dark:text-[#FBBF24]">
+                    <li key={t} className="text-[var(--wt-warning)] dark:text-[#FBBF24]">
                       Transisi: {t}
                     </li>
                   ))}

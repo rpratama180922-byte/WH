@@ -323,8 +323,8 @@ export function ThreeStatementForecastPanel({
           </div>
 
           {model.status !== 'VALID' ? (
-            <div className="p-3 rounded border border-[#D97706]/40 bg-[#D97706]/8 flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-[#92400E] dark:text-[#E5A93B] shrink-0 mt-0.5" />
+            <div className="p-3 rounded border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/8 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-[var(--wt-warning)] shrink-0 mt-0.5" />
               <span>{model.reason}</span>
             </div>
           ) : (

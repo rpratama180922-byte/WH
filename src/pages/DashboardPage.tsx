@@ -878,7 +878,7 @@ export function DashboardPage() {
 
       {/* Data Freshness Warning if stale (SAP Fiori MessageStrip Warning) */}
       {overview?.freshness.isStale && (
-        <div className="px-4 py-2.5 rounded-xl border border-[var(--wt-warning)]/45 bg-[var(--wt-warning)]/10 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="px-4 py-2.5 rounded-xl wt-warning-glow flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2 text-[var(--wt-text)]">
             <AlertTriangle className="w-4 h-4 text-[var(--wt-warning)] shrink-0" />
             <span>

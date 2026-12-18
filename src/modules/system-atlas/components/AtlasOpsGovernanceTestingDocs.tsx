@@ -135,7 +135,7 @@ export function AtlasSectionDataFlow({ snapshot }: { snapshot: SystemAtlasSnapsh
                   Recovery after restart: {job.recoveryAfterRestart}
                 </div>
                 {job.warningFlag && (
-                  <div className="text-[10.5px] text-[#92400E] dark:text-[#F59E0B]">{job.warningFlag}</div>
+                  <div className="text-[10.5px] text-[var(--wt-warning)]">{job.warningFlag}</div>
                 )}
               </div>
             ))}
@@ -165,10 +165,10 @@ export function AtlasSectionSecurity({ snapshot }: { snapshot: SystemAtlasSnapsh
   return (
     <div className="space-y-4">
       {!sec.strictAuthFlag && (
-        <div className="p-3.5 rounded-lg border border-[#F59E0B]/50 bg-[#F59E0B]/10 text-xs flex items-start gap-2.5">
-          <ShieldAlert className="w-4 h-4 text-[#92400E] dark:text-[#F59E0B] shrink-0 mt-0.5" aria-hidden="true" />
+        <div className="p-3.5 rounded-lg border border-[var(--wt-warning)]/50 bg-[var(--wt-warning)]/10 text-xs flex items-start gap-2.5">
+          <ShieldAlert className="w-4 h-4 text-[var(--wt-warning)] shrink-0 mt-0.5" aria-hidden="true" />
           <div className="space-y-0.5">
-            <div className="font-semibold text-[#92400E] dark:text-[#F59E0B]">
+            <div className="font-semibold text-[var(--wt-warning)]">
               Perhatian Keamanan Produksi: REQUIRE_STRICT_AUTH saat ini = false
             </div>
             <p className="text-[var(--wt-text)] leading-snug">
@@ -513,7 +513,7 @@ export function AtlasSectionInfrastructure({ snapshot }: { snapshot: SystemAtlas
                   {item.ok ? (
                     <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0 mt-0.5" aria-hidden="true" />
                   ) : (
-                    <ShieldCheck className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" aria-hidden="true" />
+                    <ShieldCheck className="w-4 h-4 text-[var(--wt-warning)] shrink-0 mt-0.5" aria-hidden="true" />
                   )}
                   <div>
                     <div className="font-semibold text-[var(--wt-text)]">{item.label}</div>

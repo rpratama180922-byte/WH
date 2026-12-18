@@ -718,7 +718,7 @@ export function RiskPage() {
               </div>
               <div>
                 <div className="text-[10px] text-[#475569] dark:text-[#8C95AA]">Return Pemulihan BEP</div>
-                <div className="font-mono font-bold text-sm text-[#92400E] dark:text-[#E5A93B]">
+                <div className="font-mono font-bold text-sm text-[var(--wt-warning)]">
                   +{correlatedStress.recoveryReturnRequiredPct.toFixed(1)}% ({correlatedStress.liquidityStressedPositions} posisi lambat)
                 </div>
               </div>

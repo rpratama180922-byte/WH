@@ -475,7 +475,7 @@ export function PortfolioOptimizerPanel({
           )}
 
           <div className="p-2.5 rounded-md border border-[#E2E7F0] dark:border-[#232A3B] bg-[#F1F4F9] dark:bg-[#0B0D13] text-[10px] sm:text-[11px] text-[#475569] dark:text-[#8C95AA] flex items-start gap-2">
-            <AlertTriangle className="w-3.5 h-3.5 text-[#92400E] dark:text-[#E5A93B] shrink-0 mt-0.5" />
+            <AlertTriangle className="w-3.5 h-3.5 text-[var(--wt-warning)] shrink-0 mt-0.5" />
             <span>{optimization.disclaimer}</span>
           </div>
         </div>

@@ -1689,7 +1689,7 @@ export function StockDetailPage({ symbol: symbolProp }: { symbol?: string } = {}
                   </div>
                 </>
               ) : (
-                <div className="p-4 text-[#92400E] dark:text-[#E5A93B]">{dcf.reason}</div>
+                <div className="p-4 text-[var(--wt-warning)]">{dcf.reason}</div>
               )}
             </div>
           </Panel>

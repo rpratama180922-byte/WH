@@ -979,7 +979,7 @@ export function DecisionIntelligencePage() {
                                 className={`w-3.5 h-3.5 ${
                                   al.severity === 'HIGH'
                                     ? 'text-[#B91C1C] dark:text-[#F05A66]'
-                                    : 'text-[#92400E] dark:text-[#E5A93B]'
+                                    : 'text-[var(--wt-warning)]'
                                 }`}
                               />
                               {al.hubLabel}
@@ -1029,7 +1029,7 @@ export function DecisionIntelligencePage() {
                               ? 'text-[#065F46] dark:text-[#1FD195]'
                               : role.stance === 'CAUTION'
                                 ? 'text-[#B91C1C] dark:text-[#F05A66]'
-                                : 'text-[#92400E] dark:text-[#E5A93B]'
+                                : 'text-[var(--wt-warning)]'
                           }`}
                         >
                           {role.stance}
@@ -1219,7 +1219,7 @@ export function DecisionIntelligencePage() {
                                   ? 'text-[#065F46] dark:text-[#1FD195]'
                                   : d.quadrant === 'WEAK_PROCESS_NEGATIVE_OUTCOME'
                                     ? 'text-[#B91C1C] dark:text-[#F05A66]'
-                                    : 'text-[#92400E] dark:text-[#E5A93B]'
+                                    : 'text-[var(--wt-warning)]'
                               }`}
                             >
                               {d.quadrantLabel}

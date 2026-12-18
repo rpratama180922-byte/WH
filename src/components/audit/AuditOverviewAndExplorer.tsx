@@ -217,7 +217,7 @@ export function AuditOverviewAndExplorer({
                         <div className="flex flex-wrap gap-3 font-mono text-[10.5px] text-[var(--wt-muted)]">
                           <span>PASS: <strong className="text-[#166534] dark:text-[#22C55E]">{mod.passedCount}</strong></span>
                           <span>FAIL: <strong className="text-[#B91C1C] dark:text-[#F87171]">{mod.failedCount}</strong></span>
-                          <span>WARNING: <strong className="text-[#92400E] dark:text-[#F59E0B]">{mod.warningCount}</strong></span>
+                          <span>WARNING: <strong className="text-[var(--wt-warning)]">{mod.warningCount}</strong></span>
                           <span>BLOCKED: <strong>{mod.blockedCount}</strong></span>
                           <span>NOT TESTED: <strong>{mod.notTestedCount}</strong></span>
                           <span>Durasi: <strong>{mod.durationMs}ms</strong></span>

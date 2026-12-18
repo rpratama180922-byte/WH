@@ -60,7 +60,7 @@ const PROVENANCE_TONE: Record<ProvenanceStatus, string> = {
   LIVE: 'text-[#065F46] dark:text-[#1FD195]',
   MODEL_BASED: 'text-[var(--wt-blue)]',
   SIMULATED: 'text-[#0891B2] dark:text-[#22D3EE]',
-  REFERENCE_BENCHMARK: 'text-[#92400E] dark:text-[#E5A93B]',
+  REFERENCE_BENCHMARK: 'text-[var(--wt-warning)]',
   EXPERIMENTAL_RESEARCH: 'text-[#B91C1C] dark:text-[#F05A66]',
 };
 
@@ -435,7 +435,7 @@ export function LearningHubPage() {
             <h3 className="font-heading text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
               Transparansi Data &amp; Batasan Model
             </h3>
-            <ShieldAlert className="w-4 h-4 text-[#92400E] dark:text-[#E5A93B]" />
+            <ShieldAlert className="w-4 h-4 text-[var(--wt-warning)]" />
           </div>
           <div className="space-y-1.5 text-[11px] text-[#475569] dark:text-[#8C95AA] leading-snug">
             <div>
@@ -447,7 +447,7 @@ export function LearningHubPage() {
               Jalur SDE, Opsi BSM/CRR &amp; Kurva SBN Benchmark.
             </div>
             <div>
-              <strong className="text-[#92400E] dark:text-[#E5A93B]">Audit Backtest:</strong>{' '}
+              <strong className="text-[var(--wt-warning)]">Audit Backtest:</strong>{' '}
               Strategi rasio fundamental memakai snapshot terbaru DB (waspadai look-ahead).
             </div>
           </div>
@@ -676,8 +676,8 @@ export function LearningHubPage() {
                         {activeModule.interpretation}
                       </p>
                     </div>
-                    <div className="p-3.5 rounded-xl border border-[#D97706]/35 dark:border-[#E5A93B]/35 bg-[#D97706]/5 dark:bg-[#E5A93B]/5 space-y-1">
-                      <div className="font-semibold text-[#92400E] dark:text-[#E5A93B]">
+                    <div className="p-3.5 rounded-xl border border-[var(--wt-warning)]/35 dark:border-[#E5A93B]/35 bg-[var(--wt-warning)]/5 dark:bg-[#E5A93B]/5 space-y-1">
+                      <div className="font-semibold text-[var(--wt-warning)]">
                         G. Batasan Model &amp; Risiko Bias
                       </div>
                       <p className="text-[#0F172A] dark:text-[#F1F5F9] leading-relaxed">

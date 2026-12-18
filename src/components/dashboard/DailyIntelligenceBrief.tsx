@@ -25,7 +25,7 @@ const FOCUS_PRESETS: Array<{ id: string; label: string; promptText: string }> = 
 function toneTextClass(tone: MarketTone): string {
   if (tone === 'Optimis Terukur') return 'text-[#065F46] dark:text-[#1FD195]';
   if (tone === 'Defensif Selektif') return 'text-[#B91C1C] dark:text-[#F05A66]';
-  return 'text-[#92400E] dark:text-[#E5A93B]';
+  return 'text-[var(--wt-warning)]';
 }
 
 export function DailyIntelligenceBrief() {
@@ -161,7 +161,7 @@ export function DailyIntelligenceBrief() {
           className="mx-4 mt-4 px-3.5 py-2.5 rounded border border-[#E5A93B]/50 bg-[#E5A93B]/10 flex items-center justify-between gap-3 text-xs text-[#17263A] dark:text-[#F1F5F9]"
         >
           <div className="flex items-center gap-2 min-w-0">
-            <AlertTriangle className="w-4 h-4 text-[#92400E] dark:text-[#E5A93B] shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-[var(--wt-warning)] shrink-0" />
             <span>{errorMsg || brief?.notice}</span>
           </div>
           <button

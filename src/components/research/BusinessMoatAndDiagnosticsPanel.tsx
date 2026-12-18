@@ -213,7 +213,7 @@ export function BusinessMoatAndDiagnosticsPanel({
                               ? 'bg-[#0D946C] dark:bg-[#1FD195]'
                               : dim.strength === 'MODERAT'
                                 ? 'bg-[#0070F2] dark:bg-[#4DB1FF]'
-                                : 'bg-[#D97706] dark:bg-[#E5A93B]'
+                                : 'bg-[var(--wt-warning)] dark:bg-[#E5A93B]'
                           }`}
                           style={{ width: `${(dim.score / dim.maxScore) * 100}%` }}
                         />
@@ -244,7 +244,7 @@ export function BusinessMoatAndDiagnosticsPanel({
                               ? 'text-[#065F46] dark:text-[#1FD195]'
                               : pf.intensity.startsWith('TINGGI')
                                 ? 'text-[#B91C1C] dark:text-[#F05A66]'
-                                : 'text-[#92400E] dark:text-[#E5A93B]'
+                                : 'text-[var(--wt-warning)]'
                           }`}
                         >
                           {pf.intensity}
@@ -281,7 +281,7 @@ export function BusinessMoatAndDiagnosticsPanel({
                       {chk.status === 'VALID' ? (
                         <CheckCircle2 className="w-4 h-4 text-[#065F46] dark:text-[#1FD195] shrink-0 mt-0.5" />
                       ) : (
-                        <AlertTriangle className="w-4 h-4 text-[#92400E] dark:text-[#E5A93B] shrink-0 mt-0.5" />
+                        <AlertTriangle className="w-4 h-4 text-[var(--wt-warning)] shrink-0 mt-0.5" />
                       )}
                       <div>
                         <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">{chk.ruleName}</div>

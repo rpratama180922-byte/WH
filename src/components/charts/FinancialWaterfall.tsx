@@ -86,7 +86,7 @@ export function FinancialWaterfall({
 
   const option = useMemo<EChartsCoreOption>(() => {
     return {
-      animationDuration: 260,
+      animationDuration: 900, animationEasing: 'cubicOut',
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'shadow' },

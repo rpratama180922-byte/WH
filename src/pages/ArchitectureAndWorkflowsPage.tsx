@@ -161,7 +161,7 @@ const DEFAULT_FOCUS_OPTIONS: FocusCatalogItem[] = [
 function accentBorderClass(accent: 'blue' | 'positive' | 'warning' | 'negative' | 'neutral'): string {
   if (accent === 'blue') return 'border-[var(--wt-blue)]/45';
   if (accent === 'positive') return 'border-[#16A34A]/45 dark:border-[#22C55E]/45';
-  if (accent === 'warning') return 'border-[#D97706]/45 dark:border-[#F59E0B]/45';
+  if (accent === 'warning') return 'border-[var(--wt-warning)]/45 dark:border-[var(--wt-warning)]/45';
   if (accent === 'negative') return 'border-[#DC2626]/45 dark:border-[#FF808B]/45';
   return 'border-[var(--wt-border)]';
 }
@@ -517,10 +517,10 @@ export function ArchitectureAndWorkflowsPage() {
               <div
                 role="alert"
                 data-testid="ai-architecture-error"
-                className="rounded-lg border border-[#D97706]/45 bg-[#D97706]/10 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="rounded-lg border border-[var(--wt-warning)]/45 bg-[var(--wt-warning)]/10 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="flex items-start gap-2.5">
-                  <AlertTriangle className="w-4 h-4 text-[#D97706] dark:text-[#F59E0B] shrink-0 mt-0.5" aria-hidden="true" />
+                  <AlertTriangle className="w-4 h-4 text-[var(--wt-warning)] dark:text-[var(--wt-warning)] shrink-0 mt-0.5" aria-hidden="true" />
                   <div className="space-y-1">
                     <div className="text-xs font-semibold text-[var(--wt-text)]">
                       {aiError.requiresSetup

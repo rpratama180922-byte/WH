@@ -535,7 +535,7 @@ export function MicrostructureAndAbmView({
       >
         {report ? (
           <div className="space-y-4">
-            <div className="p-2.5 rounded border border-[#D97706]/40 bg-[#D97706]/5 text-xs text-[var(--wt-text)]">
+            <div className="p-2.5 rounded border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/5 text-xs text-[var(--wt-text)]">
               <strong>Status Order Book Level-2: {report.microstructure.orderBookStatus}</strong> — {report.microstructure.orderBookDisclosure}
             </div>
 

@@ -15,6 +15,10 @@
   --wt-positive: #157347;
   --wt-negative: #C1272D;
   --wt-warning: #B45309;
+  /* ui-ux-pro-max: gold/orange glowing warning accent */
+  --wt-warning-glow: linear-gradient(135deg, #F5C518 0%, #F97316 100%);
+  --wt-warning-glow-soft: rgba(245, 158, 11, 0.12);
+  --wt-warning-glow-border: rgba(245, 158, 11, 0.55);
   --wt-cyan: #0E7490;
 
   --wt-legend-live: #0F6B43;
@@ -78,6 +82,10 @@
   --wt-positive: #2DD4A0;
   --wt-negative: #FF747D;
   --wt-warning: #F5B74F;
+  /* ui-ux-pro-max: gold/orange glowing warning accent */
+  --wt-warning-glow: linear-gradient(135deg, #F5C518 0%, #F97316 100%);
+  --wt-warning-glow-soft: rgba(245, 158, 11, 0.14);
+  --wt-warning-glow-border: rgba(245, 158, 11, 0.6);
   --wt-cyan: #38D9E8;
 
   --wt-legend-live: #34D399;

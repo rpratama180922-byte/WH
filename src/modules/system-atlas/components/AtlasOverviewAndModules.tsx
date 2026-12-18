@@ -115,7 +115,7 @@ export function AtlasSectionOverview({
           </div>
           <div className="p-2.5 rounded border border-[var(--wt-border)] bg-[var(--wt-bg)]">
             <div className="text-[10px] uppercase tracking-wider text-[var(--wt-muted)] font-semibold">Strict Auth Mode</div>
-            <div className={`font-mono text-xs font-semibold mt-1 ${snapshot.runtimeEnvironment.strictAuthEnabled ? 'text-[#166534] dark:text-[#22C55E]' : 'text-[#92400E] dark:text-[#F59E0B]'}`}>
+            <div className={`font-mono text-xs font-semibold mt-1 ${snapshot.runtimeEnvironment.strictAuthEnabled ? 'text-[#166534] dark:text-[#22C55E]' : 'text-[var(--wt-warning)]'}`}>
               REQUIRE_STRICT_AUTH={String(snapshot.runtimeEnvironment.strictAuthEnabled)}
             </div>
             <div className="text-[11px] text-[var(--wt-muted)] mt-0.5">
@@ -124,7 +124,7 @@ export function AtlasSectionOverview({
           </div>
           <div className="p-2.5 rounded border border-[var(--wt-border)] bg-[var(--wt-bg)]">
             <div className="text-[10px] uppercase tracking-wider text-[var(--wt-muted)] font-semibold">Gemini GenAI Integration</div>
-            <div className={`font-mono text-xs font-semibold mt-1 ${snapshot.runtimeEnvironment.geminiConfigured ? 'text-[#166534] dark:text-[#22C55E]' : 'text-[#92400E] dark:text-[#F59E0B]'}`}>
+            <div className={`font-mono text-xs font-semibold mt-1 ${snapshot.runtimeEnvironment.geminiConfigured ? 'text-[#166534] dark:text-[#22C55E]' : 'text-[var(--wt-warning)]'}`}>
               {snapshot.runtimeEnvironment.geminiConfigured ? 'Terkonfigurasi' : 'Fallback Deterministik Aktif'}
             </div>
             <div className="text-[11px] text-[var(--wt-muted)] mt-0.5">Kunci API hanya dibaca di server process.env</div>
@@ -178,7 +178,7 @@ export function AtlasSectionOverview({
                         : st === 'IMPLEMENTED'
                           ? 'bg-[#64748B]'
                           : st === 'DEGRADED'
-                            ? 'bg-[#F59E0B]'
+                            ? 'bg-[var(--wt-warning)]'
                             : 'bg-[#94A3B8]/40';
                   return (
                     <div
@@ -250,7 +250,7 @@ export function AtlasSectionOverview({
                   al.severity === 'HIGH'
                     ? 'text-[#B91C1C] dark:text-[#F87171]'
                     : al.severity === 'MEDIUM'
-                      ? 'text-[#92400E] dark:text-[#F59E0B]'
+                      ? 'text-[var(--wt-warning)]'
                       : 'text-[var(--wt-blue)]';
                 return (
                   <button

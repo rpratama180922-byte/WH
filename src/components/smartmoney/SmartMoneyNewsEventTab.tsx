@@ -338,7 +338,7 @@ export function SmartMoneyNewsEventTab({
                   </ResponsiveContainer>
                 </div>
                 {activeStudy.lowSampleWarning && (
-                  <div className="flex items-start gap-2 p-2 rounded border border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[11px] text-[#92400E] dark:text-[#F59E0B]">
+                  <div className="flex items-start gap-2 p-2 rounded border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/10 text-[11px] text-[var(--wt-warning)]">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                     <span>{activeStudy.statisticalCaveat}</span>
                   </div>

@@ -468,8 +468,8 @@ export function ResearchAssistantPage() {
           ) : (
             <div className="p-4 space-y-4 text-xs">
               {activeExec.validationJson?.injectionWarning && (
-                <div className="p-3 rounded border border-[#F59E0B]/45 bg-[#F59E0B]/10 flex items-start gap-2">
-                  <ShieldAlert className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
+                <div className="p-3 rounded border border-[var(--wt-warning)]/45 bg-[var(--wt-warning)]/10 flex items-start gap-2">
+                  <ShieldAlert className="w-4 h-4 text-[var(--wt-warning)] shrink-0 mt-0.5" />
                   <div>
                     <div className="font-semibold text-[var(--wt-text)]">Firewall Prompt-Injection Aktif</div>
                     <p className="text-[11px] text-[var(--wt-muted)]">{activeExec.validationJson.injectionWarning}</p>

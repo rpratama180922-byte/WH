@@ -335,7 +335,7 @@ export function TechnicalPage() {
         </label>
         <label className="flex items-center gap-1.5 cursor-pointer">
           <input type="checkbox" checked={showSma50} onChange={(e) => setShowSma50(e.target.checked)} />
-          <span className="text-[#92400E] dark:text-[#E5A93B] font-mono">SMA 50</span>
+          <span className="text-[var(--wt-warning)] font-mono">SMA 50</span>
         </label>
         <label className="flex items-center gap-1.5 cursor-pointer">
           <input type="checkbox" checked={showSma200} onChange={(e) => setShowSma200(e.target.checked)} />

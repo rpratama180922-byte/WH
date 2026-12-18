@@ -734,7 +734,7 @@ export function ScreenerPage() {
                               qScore.piotroskiFScore >= 7
                                 ? 'text-[#065F46] dark:text-[#1FD195]'
                                 : qScore.piotroskiFScore >= 5
-                                  ? 'text-[#92400E] dark:text-[#E5A93B]'
+                                  ? 'text-[var(--wt-warning)]'
                                   : 'text-[#B91C1C] dark:text-[#F05A66]'
                             }`}
                           >
@@ -753,7 +753,7 @@ export function ScreenerPage() {
                               qScore.altmanZone === 'SAFE'
                                 ? 'text-[#065F46] dark:text-[#1FD195]'
                                 : qScore.altmanZone === 'GREY'
-                                  ? 'text-[#92400E] dark:text-[#E5A93B]'
+                                  ? 'text-[var(--wt-warning)]'
                                   : 'text-[#B91C1C] dark:text-[#F05A66]'
                             }
                           >

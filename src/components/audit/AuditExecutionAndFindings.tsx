@@ -239,7 +239,7 @@ export function AuditExecutionCenter({
                     l.level === 'ERROR'
                       ? 'text-[#F87171]'
                       : l.level === 'WARN'
-                        ? 'text-[#F59E0B]'
+                        ? 'text-[var(--wt-warning)]'
                         : 'text-[#38BDF8]'
                   }`}
                 >

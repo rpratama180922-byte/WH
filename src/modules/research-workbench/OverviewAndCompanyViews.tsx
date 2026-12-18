@@ -300,7 +300,7 @@ export function BusinessModelView({
     <div className="space-y-4">
       {bm.dataWarnings.length > 0 && (
         <Panel emphasis="warning">
-          <div className="p-3 text-xs text-[#92400E] dark:text-[#F59E0B]">
+          <div className="p-3 text-xs text-[var(--wt-warning)]">
             <strong>Peringatan Data Model Bisnis:</strong> {bm.dataWarnings.join(' · ')}
           </div>
         </Panel>
@@ -444,7 +444,7 @@ export function SegmentsView({
       />
       {sum.warnings.length > 0 && (
         <Panel emphasis="warning">
-          <div className="p-3 text-xs text-[#92400E] dark:text-[#F59E0B]">{sum.warnings.join(' · ')}</div>
+          <div className="p-3 text-xs text-[var(--wt-warning)]">{sum.warnings.join(' · ')}</div>
         </Panel>
       )}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

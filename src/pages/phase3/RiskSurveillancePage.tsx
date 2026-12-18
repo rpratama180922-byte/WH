@@ -238,7 +238,7 @@ export function RiskSurveillancePage() {
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-[var(--wt-muted)]">Prob. Drawdown &gt;10% (30 Hari)</span>
-                    <span className="font-mono font-semibold text-[#F59E0B]">{data.probabilisticOutlook.drawdownProbability30dPct}%</span>
+                    <span className="font-mono font-semibold text-[var(--wt-warning)]">{data.probabilisticOutlook.drawdownProbability30dPct}%</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-[var(--wt-muted)]">Stres Likuiditas Keluar</span>
@@ -250,8 +250,8 @@ export function RiskSurveillancePage() {
                     {data.probabilisticOutlook.distressProxyWarning}
                   </div>
                 )}
-                <div className="p-2.5 rounded border border-[#F59E0B]/35 bg-[#F59E0B]/10 text-[11px] flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
+                <div className="p-2.5 rounded border border-[var(--wt-warning)]/35 bg-[var(--wt-warning)]/10 text-[11px] flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-[var(--wt-warning)] shrink-0 mt-0.5" />
                   <span>{data.probabilisticOutlook.probabilisticDisclaimer}</span>
                 </div>
               </div>

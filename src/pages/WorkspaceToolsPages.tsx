@@ -477,7 +477,7 @@ export function JournalPage() {
                         <span>{drift.summary}</span>
                       </div>
                       {drift.invalidationAlert && (
-                        <div className="text-[#92400E] dark:text-[#E5A93B] font-medium">
+                        <div className="text-[var(--wt-warning)] font-medium">
                           Peringatan Drift/Invalidasi: {drift.invalidationAlert}
                         </div>
                       )}
@@ -955,8 +955,8 @@ function InstitutionalReportBuilderPanel() {
             </div>
 
             {generated.warnings.length > 0 && (
-              <div className="p-2.5 rounded border border-[#F59E0B]/40 bg-[#F59E0B]/10 space-y-1">
-                <div className="font-semibold text-[#92400E] dark:text-[#F59E0B] flex items-center gap-1.5">
+              <div className="p-2.5 rounded border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/10 space-y-1">
+                <div className="font-semibold text-[var(--wt-warning)] flex items-center gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5" />
                   <span>Peringatan Kelengkapan Bagian Laporan</span>
                 </div>
@@ -1269,7 +1269,7 @@ export function DataCenterPage() {
                         className={`px-3 py-2.5 font-mono font-semibold ${
                           j.status === 'SUCCESS'
                             ? 'text-[#065F46] dark:text-[#1FD195]'
-                            : 'text-[#92400E] dark:text-[#E5A93B]'
+                            : 'text-[var(--wt-warning)]'
                         }`}
                       >
                         {j.status}
@@ -1290,7 +1290,7 @@ export function DataCenterPage() {
           <div className="divide-y divide-[#E2E7F0] dark:divide-[#232A3B] text-xs">
             {ops.issues.map((iss) => (
               <div key={iss.id} className="flex items-start gap-2.5 px-4 py-3">
-                <AlertTriangle className="w-4 h-4 text-[#92400E] dark:text-[#E5A93B] shrink-0 mt-0.5" />
+                <AlertTriangle className="w-4 h-4 text-[var(--wt-warning)] shrink-0 mt-0.5" />
                 <div>
                   <span className="font-mono font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
                     {iss.symbol ?? 'MARKET'} · {iss.issueType}
@@ -1331,7 +1331,7 @@ export function DataCenterPage() {
                   </div>
                   <span
                     className={`font-mono text-[10px] font-semibold ${
-                      d.severity === 'WARNING' ? 'text-[#92400E] dark:text-[#E5A93B]' : 'text-[#475569] dark:text-[#8C95AA]'
+                      d.severity === 'WARNING' ? 'text-[var(--wt-warning)]' : 'text-[#475569] dark:text-[#8C95AA]'
                     }`}
                   >
                     {d.severity}

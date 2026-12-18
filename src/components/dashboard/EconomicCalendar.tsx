@@ -81,7 +81,7 @@ function directionMeta(direction: SectorImpactDirection): {
   }
   return {
     label: 'Netral / Campuran',
-    textClass: 'text-[#92400E] dark:text-[#E5A93B]',
+    textClass: 'text-[var(--wt-warning)]',
     Icon: Minus,
   };
 }

@@ -411,7 +411,7 @@ export function FactorAndSignalsPage() {
             />
 
             {signalSummary && (
-              <div className="p-2.5 rounded border border-[#E5A93B]/40 bg-[#E5A93B]/10 text-[11px] text-[#92400E] dark:text-[#F5D08A] flex items-start gap-2">
+              <div className="p-2.5 rounded border border-[#E5A93B]/40 bg-[#E5A93B]/10 text-[11px] text-[var(--wt-warning)] dark:text-[#F5D08A] flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{signalSummary.disclaimer}</span>
               </div>

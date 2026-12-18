@@ -80,7 +80,7 @@ export function FinancialBarChart({
     };
 
     return {
-      animationDuration: 260,
+      animationDuration: 900, animationEasing: 'cubicOut',
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'shadow' },

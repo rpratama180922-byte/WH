@@ -267,9 +267,9 @@ export function SmartMoneyBrokerL2Tab({
         />
         {!brk?.isAvailable ? (
           <div className="p-4 flex items-start gap-2.5 text-xs text-[var(--wt-muted)]">
-            <AlertCircle className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
+            <AlertCircle className="w-4 h-4 text-[var(--wt-warning)] shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <div className="font-semibold text-[#92400E] dark:text-[#F59E0B]">
+              <div className="font-semibold text-[var(--wt-warning)]">
                 Broker Flow Riil Belum Diimpor
               </div>
               <p>{brk?.explanation ?? 'Impor CSV/JSON Broker Summary di bawah jika Anda memiliki catatan transaksi broker resmi (AK, ZP, YP, BK, dll.). Seluruh metrik Top-3/5/10 Net Flow tetap null hingga data riil diimpor.'}</p>
@@ -360,9 +360,9 @@ export function SmartMoneyBrokerL2Tab({
         />
         {!l2?.isAvailable ? (
           <div className="p-4 flex items-start gap-2.5 text-xs text-[var(--wt-muted)]">
-            <AlertCircle className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
+            <AlertCircle className="w-4 h-4 text-[var(--wt-warning)] shrink-0 mt-0.5" />
             <div>
-              <div className="font-semibold text-[#92400E] dark:text-[#F59E0B]">
+              <div className="font-semibold text-[var(--wt-warning)]">
                 Order Book Level-2 Belum Diimpor
               </div>
               <p className="mt-0.5">{l2?.explanation ?? 'Metrik OBI, OFI, Aggressive Buy Ratio, dan Bid-Ask Spread bernilai null karena kedalaman L2 tidak direkonstruksi secara palsu dari OHLCV.'}</p>

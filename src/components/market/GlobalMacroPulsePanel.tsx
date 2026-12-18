@@ -285,8 +285,8 @@ export function GlobalMacroPulsePanel() {
 
       {tab === 'yields' && (
         <div className="p-3 sm:p-4 space-y-4 text-xs">
-          <div className="p-2.5 rounded border border-[#D97706]/40 bg-[#D97706]/8 flex items-start gap-2 text-[11px] text-[#0F172A] dark:text-[#F1F5F9]">
-            <AlertTriangle className="w-3.5 h-3.5 text-[#92400E] dark:text-[#E5A93B] shrink-0 mt-0.5" />
+          <div className="p-2.5 rounded border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/8 flex items-start gap-2 text-[11px] text-[#0F172A] dark:text-[#F1F5F9]">
+            <AlertTriangle className="w-3.5 h-3.5 text-[var(--wt-warning)] shrink-0 mt-0.5" />
             <span>
               <strong className="text-[var(--wt-legend-benchmark)]">Kurva Acuan (Dapat Diubah):</strong> Angka kurva SBN dan UST adalah acuan referensi yang dapat Anda sesuaikan langsung di bawah.
             </span>

@@ -332,7 +332,7 @@ export function PointInTimeView({
           <div className="p-2.5 rounded border border-[var(--wt-border)] bg-[var(--wt-bg)]/50 font-mono flex flex-wrap gap-4">
             <span>As-Of Timestamp: {result.asOfTimestamp}</span>
             <span className="text-[#166534] dark:text-[#22C55E]">Visible Versions: {result.visibleRecords.length}</span>
-            <span className="text-[#92400E] dark:text-[#F59E0B]">
+            <span className="text-[var(--wt-warning)]">
               Blocked Future Filings (Look-Ahead Guard): {result.excludedFutureCount}
             </span>
           </div>
@@ -775,7 +775,7 @@ export function BackupRecoveryView({
         />
         <div className="p-4 space-y-2 text-xs">
           {data.storageBackend === 'MOCK_MEMORY' && (
-            <div className="p-2.5 rounded border border-[#92400E]/40 bg-[#92400E]/10 text-[#F59E0B] font-mono">
+            <div className="p-2.5 rounded border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/10 text-[var(--wt-warning)] font-mono">
               Honest Environment Notice: Runtime is currently using Mock Memory fallback ({data.fallbackReason ?? 'NO_SQL_CONFIG'}). Configure DATABASE_URL / SQL_HOST to execute production PostgreSQL pg_dump backups.
             </div>
           )}

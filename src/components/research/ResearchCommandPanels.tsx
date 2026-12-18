@@ -96,7 +96,7 @@ export function QualityChecklistPanel({
       ? 'bg-[#0D946C]/12 text-[#065F46] dark:text-[#1FD195] border-[#0D946C]/35'
       : checklist.verdict === 'REJECT'
         ? 'bg-[#D63C49]/12 text-[#B91C1C] dark:text-[#F05A66] border-[#D63C49]/35'
-        : 'bg-[#D97706]/12 text-[#92400E] dark:text-[#E5A93B] border-[#D97706]/35';
+        : 'bg-[var(--wt-warning)]/12 text-[var(--wt-warning)] border-[var(--wt-warning)]/35';
 
   return (
     <Panel testId="quality-checklist-panel">
@@ -129,8 +129,8 @@ export function QualityChecklistPanel({
       />
 
       <div className="p-3 sm:p-4 space-y-3">
-        <div className="p-2.5 sm:p-3 rounded-md border border-[#D97706]/40 dark:border-[#E5A93B]/40 bg-[#D97706]/8 dark:bg-[#E5A93B]/10 flex items-start gap-2 text-[11px] sm:text-xs">
-          <ShieldAlert className="w-4 h-4 text-[#92400E] dark:text-[#E5A93B] shrink-0 mt-0.5" />
+        <div className="p-2.5 sm:p-3 rounded-md border border-[var(--wt-warning)]/40 dark:border-[#E5A93B]/40 bg-[var(--wt-warning)]/8 dark:bg-[#E5A93B]/10 flex items-start gap-2 text-[11px] sm:text-xs">
+          <ShieldAlert className="w-4 h-4 text-[var(--wt-warning)] shrink-0 mt-0.5" />
           <div>
             <strong className="text-[#0F172A] dark:text-[#F1F5F9]">Catatan Kontrarian &amp; Kehati-hatian:</strong>{' '}
             <span className="text-[#475569] dark:text-[#CBD5E1]">{checklist.contrarianWarning}</span>
@@ -172,7 +172,7 @@ export function QualityChecklistPanel({
                       </span>
                     )}
                     {c.status === 'PERLU_WASPADA' && (
-                      <span className="inline-flex items-center gap-1 text-[#92400E] dark:text-[#E5A93B]">
+                      <span className="inline-flex items-center gap-1 text-[var(--wt-warning)]">
                         <AlertTriangle className="w-3.5 h-3.5" />
                         WASPADA
                       </span>
@@ -336,7 +336,7 @@ export function MultiPerspectivePanel({
         />
         <div className="p-3 sm:p-4">
           {error && (
-            <div className="p-3 rounded-md border border-[#D97706]/50 bg-[#D97706]/10 text-[11px] sm:text-xs mb-3">
+            <div className="p-3 rounded-md border border-[var(--wt-warning)]/50 bg-[var(--wt-warning)]/10 text-[11px] sm:text-xs mb-3">
               {error}
             </div>
           )}
@@ -481,7 +481,7 @@ export function FinancialCopilotPanel({
         </form>
 
         {error && (
-          <div className="p-2.5 rounded-md border border-[#D97706]/50 bg-[#D97706]/10 text-[11px] sm:text-xs">
+          <div className="p-2.5 rounded-md border border-[var(--wt-warning)]/50 bg-[var(--wt-warning)]/10 text-[11px] sm:text-xs">
             {error}
           </div>
         )}

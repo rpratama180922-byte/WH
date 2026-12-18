@@ -144,7 +144,7 @@ export function EarningsQualityView({ payload }: { payload: ResearchWorkspacePay
           <div className="p-4 space-y-2 text-xs">
             <p className="text-[var(--wt-muted)]">{eq.sloanAccrual.explanation}</p>
             {limitations.length > 0 && (
-              <ul className="space-y-1.5 list-disc pl-4 text-[#92400E] dark:text-[#F59E0B]">
+              <ul className="space-y-1.5 list-disc pl-4 text-[var(--wt-warning)]">
                 {limitations.map((flag, i) => (
                   <li key={i}>{flag}</li>
                 ))}
@@ -222,7 +222,7 @@ export function FundamentalScoreView({
                   </div>
                 )}
                 {d.missingFields.length > 0 && (
-                  <div className="text-[11px] text-[#92400E] dark:text-[#F59E0B]">
+                  <div className="text-[11px] text-[var(--wt-warning)]">
                     Data hilang: {d.missingFields.join(', ')}
                   </div>
                 )}

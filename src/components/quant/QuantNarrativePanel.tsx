@@ -177,7 +177,7 @@ export function QuantNarrativePanel({ report, onJumpToTab }: QuantNarrativePanel
       : report.overallPosture === 'DEFENSIVE_TRIM'
         ? 'text-[#B91C1C] dark:text-[#F05A66]'
         : report.overallPosture === 'WAIT_CONFIRMATION'
-          ? 'text-[#92400E] dark:text-[#E5A93B]'
+          ? 'text-[var(--wt-warning)]'
           : 'text-[#0284C7] dark:text-[#22D3EE]';
 
   return (
@@ -328,7 +328,7 @@ export function QuantNarrativePanel({ report, onJumpToTab }: QuantNarrativePanel
                         : m.tone === 'negative'
                           ? 'text-[#B91C1C] dark:text-[#F05A66]'
                           : m.tone === 'warning'
-                            ? 'text-[#92400E] dark:text-[#E5A93B]'
+                            ? 'text-[var(--wt-warning)]'
                             : 'text-[#0F172A] dark:text-[#F1F5F9]';
                     return (
                       <div key={m.label} className="px-3 py-2 bg-white dark:bg-[#141824] min-w-0">
@@ -371,7 +371,7 @@ export function QuantNarrativePanel({ report, onJumpToTab }: QuantNarrativePanel
                 opt.suitability === 'RECOMMENDED'
                   ? 'text-[#065F46] dark:text-[#1FD195]'
                   : opt.suitability === 'CAUTIONARY'
-                    ? 'text-[#92400E] dark:text-[#E5A93B]'
+                    ? 'text-[var(--wt-warning)]'
                     : 'text-[#475569] dark:text-[#8C95AA]';
               const dVol = formatDelta(opt.impact.portfolioVolBeforePct, opt.impact.portfolioVolAfterPct);
               const dGoal = formatDelta(opt.impact.goalProbBeforePct, opt.impact.goalProbAfterPct);
@@ -424,7 +424,7 @@ export function QuantNarrativePanel({ report, onJumpToTab }: QuantNarrativePanel
                           dVol.tone === 'negative'
                             ? 'text-[#065F46] dark:text-[#1FD195]'
                             : dVol.tone === 'positive'
-                              ? 'text-[#92400E] dark:text-[#E5A93B]'
+                              ? 'text-[var(--wt-warning)]'
                               : 'text-[#0F172A] dark:text-[#F1F5F9]'
                         }
                       >
@@ -529,7 +529,7 @@ export function QuantNarrativePanel({ report, onJumpToTab }: QuantNarrativePanel
                         volDelta.tone === 'negative'
                           ? 'text-[#065F46] dark:text-[#1FD195]'
                           : volDelta.tone === 'positive'
-                            ? 'text-[#92400E] dark:text-[#E5A93B]'
+                            ? 'text-[var(--wt-warning)]'
                             : 'text-[#475569] dark:text-[#8C95AA]'
                       }`}
                     >
@@ -648,7 +648,7 @@ export function QuantNarrativePanel({ report, onJumpToTab }: QuantNarrativePanel
                 </p>
               </div>
               <div className="p-3 bg-[#F8FAFC] dark:bg-[#0F131E] space-y-1">
-                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#92400E] dark:text-[#E5A93B]">
+                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--wt-warning)]">
                   <TrendingDown className="w-3.5 h-3.5" />
                   Trade-Off &amp; Risiko Pilihan Ini
                 </div>

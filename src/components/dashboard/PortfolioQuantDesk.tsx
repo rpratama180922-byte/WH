@@ -252,7 +252,7 @@ export function PortfolioQuantDesk({
                 </label>
                 <span
                   className={`font-mono tabular-nums font-semibold ${
-                    fxShockPct <= 0 ? 'text-[#065F46] dark:text-[#1FD195]' : 'text-[#92400E] dark:text-[#E5A93B]'
+                    fxShockPct <= 0 ? 'text-[#065F46] dark:text-[#1FD195]' : 'text-[var(--wt-warning)]'
                   }`}
                 >
                   {formatPct(fxShockPct, 0)}

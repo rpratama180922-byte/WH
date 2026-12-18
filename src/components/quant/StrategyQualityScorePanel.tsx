@@ -59,7 +59,7 @@ export function StrategyQualityScorePanel({
             <p className="text-[11.5px] text-[var(--wt-text)] leading-relaxed">
               {scoreData.primaryRecommendation.reason}
             </p>
-            <p className="text-[10.5px] text-[#92400E] dark:text-[#FBBF24] leading-relaxed">
+            <p className="text-[10.5px] text-[var(--wt-warning)] dark:text-[#FBBF24] leading-relaxed">
               <strong>Konsekuensi jika diabaikan:</strong> {scoreData.primaryRecommendation.consequences}
             </p>
           </div>

@@ -342,7 +342,7 @@ export function StatusTextBadge({
       : tone === 'negative'
         ? 'text-[#DC2626] dark:text-[#EF4444] border-[#DC2626]/25 dark:border-[#EF4444]/30 bg-[#DC2626]/10 dark:bg-[#EF4444]/12'
         : tone === 'warning'
-          ? 'text-[#D97706] dark:text-[#F59E0B] border-[#D97706]/25 dark:border-[#F59E0B]/30 bg-[#D97706]/10 dark:bg-[#F59E0B]/12'
+          ? 'text-[var(--wt-warning)] dark:text-[var(--wt-warning)] border-[var(--wt-warning)]/25 dark:border-[var(--wt-warning)]/30 bg-[var(--wt-warning)]/10 dark:bg-[var(--wt-warning)]/12'
           : tone === 'info'
             ? 'text-[#0284C7] dark:text-[#38BDF8] border-[#0284C7]/25 dark:border-[#38BDF8]/30 bg-[#0284C7]/10 dark:bg-[#38BDF8]/12'
             : 'text-[var(--wt-muted)] border-[var(--wt-border-strong)] bg-[var(--wt-elevated)]';
@@ -352,7 +352,7 @@ export function StatusTextBadge({
       : tone === 'negative'
         ? 'bg-[#DC2626] dark:bg-[#EF4444]'
         : tone === 'warning'
-          ? 'bg-[#D97706] dark:bg-[#F59E0B]'
+          ? 'bg-[var(--wt-warning)] dark:bg-[var(--wt-warning)]'
           : tone === 'info'
             ? 'bg-[#0284C7] dark:bg-[#38BDF8]'
             : 'bg-[var(--wt-muted)]';
@@ -678,7 +678,7 @@ export function RangeTrackBar({
       <div className="relative h-3 flex items-center">
         <div className="w-full h-[3px] rounded-full bg-[var(--wt-border)]" />
         <div
-          className="absolute left-0 h-[3px] rounded-full bg-gradient-to-r from-[#EF4444] via-[#F59E0B] to-[#16C784]"
+          className="absolute left-0 h-[3px] rounded-full bg-gradient-to-r from-[#EF4444] via-[var(--wt-warning)] to-[#16C784]"
           style={{ width: `${pct}%` }}
         />
         <span

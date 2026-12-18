@@ -417,7 +417,7 @@ export function PortfolioSimulatorPage() {
           <span
             className={`font-mono tabular-nums ${
               Math.abs(r.weightDriftPct) >= 2.5
-                ? 'text-[#92400E] dark:text-[#F59E0B]'
+                ? 'text-[var(--wt-warning)]'
                 : 'text-[var(--wt-muted)]'
             }`}
           >

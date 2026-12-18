@@ -546,7 +546,7 @@ export function AtlasSectionWorkflows({
               </ul>
             </div>
             <div className="p-3 rounded border border-[var(--wt-border)] bg-[var(--wt-bg)] space-y-1">
-              <div className="text-[10.5px] font-semibold uppercase text-[#92400E] dark:text-[#F59E0B]">
+              <div className="text-[10.5px] font-semibold uppercase text-[var(--wt-warning)]">
                 Known Failure Modes
               </div>
               <ul className="space-y-1 text-[11.5px] text-[var(--wt-text)]">
@@ -700,7 +700,7 @@ export function AtlasSectionDependencies({
                 <span className="w-2.5 h-2.5 rounded-full bg-[#2563EB]" /> Komponen Terpilih
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#D97706]" /> Terdampak Langsung (Direct)
+                <span className="w-2.5 h-2.5 rounded-full bg-[var(--wt-warning)]" /> Terdampak Langsung (Direct)
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#475569]" /> Terdampak Transitive (Indirect)
@@ -766,8 +766,8 @@ export function AtlasSectionDependencies({
               <ImpactGroup title={`Tabel Database (${impact.affectedTables.length})`} items={impact.affectedTables} mono />
               <ImpactGroup title={`Test Suites Terkait (${impact.affectedTests.length})`} items={impact.affectedTests} mono />
 
-              <div className="p-2.5 rounded border border-[#F59E0B]/40 bg-[#F59E0B]/5 space-y-1">
-                <div className="text-[10.5px] font-semibold uppercase text-[#92400E] dark:text-[#F59E0B]">
+              <div className="p-2.5 rounded border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/5 space-y-1">
+                <div className="text-[10.5px] font-semibold uppercase text-[var(--wt-warning)]">
                   Risiko Regresi Perubahan
                 </div>
                 {impact.regressionRisks.map((rk, i) => (
@@ -802,7 +802,7 @@ export function AtlasSectionDependencies({
         <Panel className="p-3.5 space-y-2">
           <div className="flex items-center justify-between text-xs font-semibold text-[var(--wt-text)]">
             <span className="inline-flex items-center gap-1.5">
-              <AlertTriangle className="w-3.5 h-3.5 text-[#F59E0B]" aria-hidden="true" /> Broken Relative Imports
+              <AlertTriangle className="w-3.5 h-3.5 text-[var(--wt-warning)]" aria-hidden="true" /> Broken Relative Imports
             </span>
             <span className="font-mono">{snapshot.discoveryDiagnostics.brokenImports.length}</span>
           </div>

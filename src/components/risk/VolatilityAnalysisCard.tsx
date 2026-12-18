@@ -108,7 +108,7 @@ function VolatilityTooltip({
           </span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-[#92400E] dark:text-[#E5A93B] font-medium">90-Day Rolling</span>
+          <span className="text-[var(--wt-warning)] font-medium">90-Day Rolling</span>
           <span className="font-mono tabular-nums font-semibold">
             {typeof v90 === 'number' ? `${v90.toFixed(2)}%` : '—'}
           </span>
@@ -330,7 +330,7 @@ export function VolatilityAnalysisCard({
                 90-Day Volatility (Baseline)
               </div>
               <div className="mt-1 flex items-baseline gap-2">
-                <span className="font-mono tabular-nums text-lg font-bold text-[#92400E] dark:text-[#E5A93B]">
+                <span className="font-mono tabular-nums text-lg font-bold text-[var(--wt-warning)]">
                   {activeAnalysis.latestVol90d !== null ? `${activeAnalysis.latestVol90d.toFixed(2)}%` : '—'}
                 </span>
                 <span className="text-[11px] text-[#475569] dark:text-[#8C95AA] font-mono tabular-nums">

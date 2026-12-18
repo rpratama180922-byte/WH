@@ -365,7 +365,7 @@ export function SmartMoneyStock360Tab({
                     className={`p-2 rounded border text-[11px] flex items-start gap-2 ${
                       g.severity === 'BLOCK'
                         ? 'border-[#EF4444]/40 bg-[#EF4444]/10 text-[#B91C1C] dark:text-[#F87171]'
-                        : 'border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#92400E] dark:text-[#F59E0B]'
+                        : 'border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/10 text-[var(--wt-warning)]'
                     }`}
                   >
                     <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
@@ -388,7 +388,7 @@ export function SmartMoneyStock360Tab({
                 </p>
               ) : (
                 fusion.conflicts.map((c, i) => (
-                  <div key={i} className="flex items-start gap-1.5 text-[11px] text-[#92400E] dark:text-[#F59E0B]">
+                  <div key={i} className="flex items-start gap-1.5 text-[11px] text-[var(--wt-warning)]">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                     <span>{c}</span>
                   </div>

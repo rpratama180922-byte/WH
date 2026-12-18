@@ -359,7 +359,7 @@ export function ChartShell({
 
   return (
     <>
-      <div data-testid={testId} className={`space-y-2 min-w-0 ${className}`}>
+      <div data-testid={testId} className={`space-y-2 min-w-0 wt-chart-enter ${className}`}>
         {renderToolbar(false)}
         {renderContent(false)}
       </div>

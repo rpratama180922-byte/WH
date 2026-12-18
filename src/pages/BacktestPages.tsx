@@ -557,9 +557,9 @@ export function BacktestDetailPage() {
       />
 
       {/* Disclaimer & Methodology Audit */}
-      <div className="px-4 py-2.5 rounded-md border border-[#D97706]/40 dark:border-[#E5A93B]/40 bg-[#D97706]/8 dark:bg-[#E5A93B]/10 space-y-1.5 text-xs text-[#0F172A] dark:text-[#F1F5F9]">
+      <div className="px-4 py-2.5 rounded-md border border-[var(--wt-warning)]/40 dark:border-[#E5A93B]/40 bg-[var(--wt-warning)]/8 dark:bg-[#E5A93B]/10 space-y-1.5 text-xs text-[#0F172A] dark:text-[#F1F5F9]">
         <div className="flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 text-[#92400E] dark:text-[#E5A93B] shrink-0" />
+          <AlertTriangle className="w-4 h-4 text-[var(--wt-warning)] shrink-0" />
           <span>
             {data.disclaimer || 'Simulasi historis bukan jaminan kinerja masa depan. Hasil sudah memperhitungkan biaya transaksi BEI.'}
           </span>
@@ -855,7 +855,7 @@ export function BacktestDetailPage() {
           <div className="max-h-72 overflow-y-auto divide-y divide-[#E2E7F0]/70 dark:divide-[#232A3B]/70 font-mono text-[11px]">
             {data.logs.map((l, idx) => (
               <div key={idx} className="px-4 py-2">
-                <span className={l.level === 'WARN' ? 'text-[#92400E] dark:text-[#E5A93B]' : 'text-[#0891B2] dark:text-[#22D3EE]'}>
+                <span className={l.level === 'WARN' ? 'text-[var(--wt-warning)]' : 'text-[#0891B2] dark:text-[#22D3EE]'}>
                   [{l.level}]
                 </span>{' '}
                 <span className="text-[#0F172A] dark:text-[#F1F5F9]">{l.message}</span>

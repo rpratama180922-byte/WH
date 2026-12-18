@@ -42,7 +42,7 @@ export function EngineStatusIndicator() {
       : status === 'connected'
         ? 'bg-[#16A34A]'
         : status === 'degraded'
-          ? 'bg-[#F59E0B]'
+          ? 'bg-[var(--wt-warning)]'
           : 'bg-[#EF4444]';
 
   const statusText =
@@ -186,7 +186,7 @@ export function EngineStatusIndicator() {
                     </div>
                   )}
                   {health.quantMissingModules && health.quantMissingModules.length > 0 && (
-                    <div className="p-2 rounded border border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[10px] font-mono text-[#92400E] dark:text-[#FBBF24]">
+                    <div className="p-2 rounded border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/10 text-[10px] font-mono text-[var(--wt-warning)] dark:text-[#FBBF24]">
                       Modul bermasalah: {health.quantMissingModules.join(', ')}
                     </div>
                   )}

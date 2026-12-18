@@ -362,8 +362,8 @@ export function LearningAndOrchestrationPage() {
               <textarea id="m10-rc" required rows={2} value={rootCauseNote} onChange={(e) => setRootCauseNote(e.target.value)} className="wt-input !h-auto w-full py-1.5" />
             </div>
 
-            <div className="p-2 rounded border border-[#F59E0B]/35 bg-[#F59E0B]/10 text-[10.5px] flex items-start gap-1.5">
-              <ShieldAlert className="w-3.5 h-3.5 text-[#F59E0B] shrink-0 mt-0.5" />
+            <div className="p-2 rounded border border-[var(--wt-warning)]/35 bg-[var(--wt-warning)]/10 text-[10.5px] flex items-start gap-1.5">
+              <ShieldAlert className="w-3.5 h-3.5 text-[var(--wt-warning)] shrink-0 mt-0.5" />
               <span>Rekomendasi tidak pernah memodifikasi model produksi atau asumsi secara otomatis tanpa persetujuan.</span>
             </div>
 

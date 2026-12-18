@@ -254,7 +254,7 @@ export function statusTextColor(status: string): string {
     case 'STANDBY':
     case 'DEGRADED':
     case 'DISCREPANCIES_FOUND':
-      return 'text-[#92400E] dark:text-[#F59E0B]';
+      return 'text-[var(--wt-warning)]';
     case 'QUARANTINED':
     case 'INVALID':
     case 'STALE':

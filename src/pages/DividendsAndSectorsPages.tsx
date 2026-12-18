@@ -298,7 +298,7 @@ export function DividendsPage() {
                       ev.severity === 'HIGH'
                         ? 'text-[#B91C1C] dark:text-[#F05A66]'
                         : ev.severity === 'MODERATE'
-                          ? 'text-[#92400E] dark:text-[#E5A93B]'
+                          ? 'text-[var(--wt-warning)]'
                           : 'text-[#475569] dark:text-[#8C95AA]'
                     }`}
                   >

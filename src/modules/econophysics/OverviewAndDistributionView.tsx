@@ -359,7 +359,7 @@ export function OverviewAndDistributionView({ overview, report, loading }: Props
           </div>
 
           {(report.audit.sampleWarning || report.audit.issues.length > 0) && (
-            <div className="mt-3 p-2.5 rounded border border-[#D97706]/40 bg-[#D97706]/5 text-xs text-[var(--wt-text)] space-y-1">
+            <div className="mt-3 p-2.5 rounded border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/5 text-xs text-[var(--wt-text)] space-y-1">
               {report.audit.sampleWarning && <div>Peringatan Sampel: {report.audit.sampleWarning}</div>}
               {report.audit.issues.map((iss, i) => (
                 <div key={i} className="text-[var(--wt-muted)]">• {iss}</div>

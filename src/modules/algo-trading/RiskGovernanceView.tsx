@@ -447,7 +447,7 @@ export function RiskGovernanceView({
                   </div>
                   <div className="h-2 rounded-full bg-[var(--wt-elevated)] overflow-hidden">
                     <div
-                      className={`h-full rounded-full ${utilDrawdown > 75 ? 'bg-[#DC2626]' : 'bg-[#D97706]'}`}
+                      className={`h-full rounded-full ${utilDrawdown > 75 ? 'bg-[#DC2626]' : 'bg-[var(--wt-warning)]'}`}
                       style={{ width: `${utilDrawdown}%` }}
                     />
                   </div>

@@ -64,7 +64,7 @@ export function FinancialHeatmap({
 
   const option = useMemo<EChartsCoreOption>(() => {
     return {
-      animationDuration: 260,
+      animationDuration: 900, animationEasing: 'cubicOut',
       tooltip: {
         position: 'top',
         formatter: (params: unknown) => {

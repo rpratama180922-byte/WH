@@ -110,7 +110,7 @@ export function FinancialEquityCurve({
 
   const option = useMemo<EChartsCoreOption>(() => {
     return {
-      animationDuration: 280,
+      animationDuration: 900, animationEasing: 'cubicOut',
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'cross', lineStyle: { color: tokens.border } },

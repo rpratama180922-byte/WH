@@ -211,7 +211,7 @@ export function DebateView({
             </div>
 
             {deb.unsupportedClaimsJson.length > 0 && (
-              <div className="p-3 rounded border border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#92400E] dark:text-[#F59E0B]">
+              <div className="p-3 rounded border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/10 text-[var(--wt-warning)]">
                 <strong>Klaim Tanpa Dukungan Bukti Terverifikasi:</strong> {deb.unsupportedClaimsJson.join(' | ')}
               </div>
             )}

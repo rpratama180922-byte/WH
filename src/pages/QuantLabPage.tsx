@@ -1114,7 +1114,7 @@ export function QuantLabPage() {
                         <div className="p-2 rounded-lg bg-[#F5F7FA] dark:bg-[#0B0D13] border border-[#E2E7F0] dark:border-[#232A3B]">
                           <div className="flex items-center justify-between font-mono text-[11px]">
                             <span className="font-semibold">{adfLogPrice.seriesName}</span>
-                            <span className={adfLogPrice.isStationary5Pct ? 'text-[#065F46] dark:text-[#1FD195]' : 'text-[#92400E] dark:text-[#E5A93B]'}>
+                            <span className={adfLogPrice.isStationary5Pct ? 'text-[#065F46] dark:text-[#1FD195]' : 'text-[var(--wt-warning)]'}>
                               τ = {adfLogPrice.tauStatistic} (crit {adfLogPrice.critical5Pct})
                             </span>
                           </div>
@@ -1179,7 +1179,7 @@ export function QuantLabPage() {
         <div className="space-y-4">
           <div className="px-3.5 py-2.5 rounded-xl border border-[#E5A93B]/40 bg-[#E5A93B]/10 text-xs flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-[#0F172A] dark:text-[#F1F5F9]">
-              <FlaskConical className="w-4 h-4 text-[#92400E] dark:text-[#E5A93B] shrink-0" />
+              <FlaskConical className="w-4 h-4 text-[var(--wt-warning)] shrink-0" />
               <span>
                 <strong className="font-mono">SIMULATED:</strong> Jalur harga stokastik bersifat sintetis berbasis parameter SDE (bukan prediksi harga BEI aktual).
               </span>
@@ -1595,7 +1595,7 @@ export function QuantLabPage() {
                         </div>
                       </div>
                       <div className="p-2.5 rounded-lg bg-[#F5F7FA] dark:bg-[#0B0D13] border border-[#E2E7F0] dark:border-[#232A3B]">
-                        <div className="text-[10px] font-semibold text-[#92400E] dark:text-[#E5A93B]">Rezim 1: Bergejolak (High-Vol)</div>
+                        <div className="text-[10px] font-semibold text-[var(--wt-warning)]">Rezim 1: Bergejolak (High-Vol)</div>
                         <div className="mt-1">
                           μ={markovResult.highVolState.meanAnnualPct}% · σ={markovResult.highVolState.volAnnualPct}% · Stat={markovResult.highVolState.stationaryProbPct}%
                         </div>

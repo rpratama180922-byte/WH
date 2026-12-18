@@ -45,7 +45,7 @@ function StatusText({ status }: { status: DiagnosticStatus }) {
   }
   if (status === 'WATCH') {
     return (
-      <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[#92400E] dark:text-[#E5A93B]">
+      <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[var(--wt-warning)]">
         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
         Pantau
       </span>
@@ -241,7 +241,7 @@ export function ExecutiveIntelligencePanel({
                       ins.priority === 'TINGGI'
                         ? 'text-[#B91C1C] dark:text-[#F05A66]'
                         : ins.priority === 'SEDANG'
-                          ? 'text-[#92400E] dark:text-[#E5A93B]'
+                          ? 'text-[var(--wt-warning)]'
                           : 'text-[#065F46] dark:text-[#1FD195]'
                     }`}
                   >
@@ -754,7 +754,7 @@ export function WealthProjectionLab({
             </div>
             <div className="p-2.5 bg-white dark:bg-[#141824]">
               <div className="text-[10px] text-[#475569] dark:text-[#8C95AA]">Konservatif ({result.conservativeRatePct}%)</div>
-              <div className="font-mono tabular-nums text-xs font-semibold mt-0.5 text-[#92400E] dark:text-[#E5A93B]">
+              <div className="font-mono tabular-nums text-xs font-semibold mt-0.5 text-[var(--wt-warning)]">
                 {formatCompactIDR(finalCons)}
               </div>
             </div>
@@ -900,7 +900,7 @@ export function RiskIntelligenceMatrix({
                     row.tier === 'SANGAT_LIKUID' || row.tier === 'LIKUID'
                       ? 'text-[#065F46] dark:text-[#1FD195]'
                       : row.tier === 'KURANG_LIKUID'
-                        ? 'text-[#92400E] dark:text-[#E5A93B]'
+                        ? 'text-[var(--wt-warning)]'
                         : 'text-[#475569] dark:text-[#8C95AA]'
                   }`}
                 >

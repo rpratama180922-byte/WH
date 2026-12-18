@@ -372,7 +372,7 @@ export function AcademicResearchLabPage() {
                   </ul>
                 </div>
                 <div className="p-3 rounded-lg border border-[#E2E7F0] dark:border-[#232A3B]">
-                  <div className="font-semibold text-[#92400E] dark:text-[#E5A93B] mb-1">Keterbatasan &amp; Risiko Model</div>
+                  <div className="font-semibold text-[var(--wt-warning)] mb-1">Keterbatasan &amp; Risiko Model</div>
                   <ul className="list-disc pl-4 space-y-1 text-[#475569] dark:text-[#8C95AA]">
                     {activeEntry.limitations.map((l, i) => (
                       <li key={i}>{l}</li>

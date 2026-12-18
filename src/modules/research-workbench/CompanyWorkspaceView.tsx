@@ -211,7 +211,7 @@ export function CompanyWorkspaceView({
               {allWarnings.length === 0 ? (
                 <div className="text-[#166534] dark:text-[#22C55E]">Semua dimensi keuangan utama terukur tanpa celah data kritis.</div>
               ) : (
-                <ul className="space-y-1.5 text-[#92400E] dark:text-[#F59E0B] list-disc pl-4">
+                <ul className="space-y-1.5 text-[var(--wt-warning)] list-disc pl-4">
                   {allWarnings.slice(0, 5).map((w, i) => (
                     <li key={i}>{w}</li>
                   ))}
@@ -249,7 +249,7 @@ export function CompanyWorkspaceView({
                   </div>
                   <p className="text-[var(--wt-muted)] leading-relaxed">{payload.latestDebate.adjudicatorVerdictJson.summary}</p>
                   {payload.latestDebate.unsupportedClaimsJson.length > 0 && (
-                    <div className="text-[11px] text-[#92400E] dark:text-[#F59E0B]">
+                    <div className="text-[11px] text-[var(--wt-warning)]">
                       {payload.latestDebate.unsupportedClaimsJson.length} klaim belum bertumpu bukti terverifikasi.
                     </div>
                   )}

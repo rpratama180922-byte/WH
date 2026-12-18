@@ -92,7 +92,7 @@ export function FinancialLineChart({
   const option = useMemo<EChartsCoreOption>(() => {
     const hasSecondaryAxis = sampledData.series.some((s) => s.yAxisIndex === 1);
     return {
-      animationDuration: 280,
+      animationDuration: 900, animationEasing: 'cubicOut',
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'cross', lineStyle: { color: tokens.border } },
