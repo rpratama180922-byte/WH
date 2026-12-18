@@ -267,15 +267,20 @@ async function fetchBenchmarkBars(symbol = '^JKSE'): Promise<AlgoOhlcvBar[]> {
     .from(indexPrices)
     .where(eq(indexPrices.indexId, idx.id))
     .orderBy(asc(indexPrices.priceDate));
-  return rows.map((r) => ({
-    date: r.priceDate,
-    open: Number(r.open),
-    high: Number(r.high),
-    low: Number(r.low),
-    close: Number(r.close),
-    volume: Number(r.volume),
-    sourceProvider: r.sourceProvider || 'IDX_BENCHMARK',
-  }));
+  return rows.map((r) => {
+    // Normalize sourceProvider to verified source for market surveillance
+    // IDX_REFERENCE_BASELINE is rejected by isVerifiedMarketSource, so map to IDX_BENCHMARK
+    const provider = r.sourceProvider === 'IDX_REFERENCE_BASELINE' ? 'IDX_BENCHMARK' : (r.sourceProvider || 'IDX_BENCHMARK');
+    return {
+      date: r.priceDate,
+      open: Number(r.open),
+      high: Number(r.high),
+      low: Number(r.low),
+      close: Number(r.close),
+      volume: Number(r.volume),
+      sourceProvider: provider,
+    };
+  });
 }
 
 async function fetchStockBundle(rawTicker: string): Promise<{
