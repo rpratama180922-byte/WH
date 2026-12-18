@@ -19,6 +19,14 @@
   --wt-warning-glow: linear-gradient(135deg, #F5C518 0%, #F97316 100%);
   --wt-warning-glow-soft: rgba(245, 158, 11, 0.12);
   --wt-warning-glow-border: rgba(245, 158, 11, 0.55);
+  /* ui-ux-pro-max: gold/orange gradient accent for desktop content (Fintech palette) */
+  --wt-gold: #F59E0B;
+  --wt-gold-strong: #F97316;
+  --wt-gold-text: #B45309;
+  --wt-accent-grad: linear-gradient(135deg, #F5C518 0%, #F59E0B 48%, #F97316 100%);
+  --wt-content-grad: linear-gradient(180deg, rgba(245, 197, 24, 0.14) 0%, rgba(249, 115, 22, 0.07) 24%, rgba(249, 115, 22, 0) 58%);
+  --wt-gold-glow: rgba(245, 158, 11, 0.32);
+  --wt-gold-border: rgba(245, 158, 11, 0.45);
   --wt-cyan: #0E7490;
 
   --wt-legend-live: #0F6B43;
@@ -86,6 +94,14 @@
   --wt-warning-glow: linear-gradient(135deg, #F5C518 0%, #F97316 100%);
   --wt-warning-glow-soft: rgba(245, 158, 11, 0.14);
   --wt-warning-glow-border: rgba(245, 158, 11, 0.6);
+  /* ui-ux-pro-max: gold/orange gradient accent for desktop content (Fintech palette) */
+  --wt-gold: #FBBF24;
+  --wt-gold-strong: #F97316;
+  --wt-gold-text: #FBBF24;
+  --wt-accent-grad: linear-gradient(135deg, #F5C518 0%, #F59E0B 48%, #F97316 100%);
+  --wt-content-grad: linear-gradient(180deg, rgba(245, 158, 11, 0.16) 0%, rgba(249, 115, 22, 0.08) 26%, rgba(249, 115, 22, 0) 62%);
+  --wt-gold-glow: rgba(249, 115, 22, 0.42);
+  --wt-gold-border: rgba(245, 158, 11, 0.55);
   --wt-cyan: #38D9E8;
 
   --wt-legend-live: #34D399;

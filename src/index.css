@@ -25,6 +25,14 @@
     --wt-warning-glow: linear-gradient(135deg, #F5C518 0%, #F97316 100%);
     --wt-warning-glow-soft: rgba(245, 158, 11, 0.12);
     --wt-warning-glow-border: rgba(245, 158, 11, 0.55);
+    /* ui-ux-pro-max: gold/orange gradient accent for desktop content (Fintech palette) */
+    --wt-gold: #F59E0B;
+    --wt-gold-strong: #F97316;
+    --wt-gold-text: #B45309;
+    --wt-accent-grad: linear-gradient(135deg, #F5C518 0%, #F59E0B 48%, #F97316 100%);
+    --wt-content-grad: linear-gradient(180deg, rgba(245, 197, 24, 0.14) 0%, rgba(249, 115, 22, 0.07) 24%, rgba(249, 115, 22, 0) 58%);
+    --wt-gold-glow: rgba(245, 158, 11, 0.32);
+    --wt-gold-border: rgba(245, 158, 11, 0.45);
     --wt-neutral: #4E607A;
     --wt-text: #0B1320;
     --wt-muted: #4E607A;
@@ -128,6 +136,14 @@
     --wt-warning-glow: linear-gradient(135deg, #F5C518 0%, #F97316 100%);
     --wt-warning-glow-soft: rgba(245, 158, 11, 0.14);
     --wt-warning-glow-border: rgba(245, 158, 11, 0.6);
+    /* ui-ux-pro-max: gold/orange gradient accent for desktop content (Fintech palette) */
+    --wt-gold: #FBBF24;
+    --wt-gold-strong: #F97316;
+    --wt-gold-text: #FBBF24;
+    --wt-accent-grad: linear-gradient(135deg, #F5C518 0%, #F59E0B 48%, #F97316 100%);
+    --wt-content-grad: linear-gradient(180deg, rgba(245, 158, 11, 0.16) 0%, rgba(249, 115, 22, 0.08) 26%, rgba(249, 115, 22, 0) 62%);
+    --wt-gold-glow: rgba(249, 115, 22, 0.42);
+    --wt-gold-border: rgba(245, 158, 11, 0.55);
     --wt-neutral: #8C9CB2;
     --wt-text: #EEF3FA;
     --wt-muted: #94A3B8; /* ui-ux-pro-max: WCAG AA contrast fix for dark mode */
@@ -299,6 +315,7 @@
     position: relative;
     background-color: var(--wt-bg);
     background-image:
+      var(--wt-content-grad),
       radial-gradient(ellipse 70% 45% at 15% 0%, var(--wt-ambient-a), transparent 70%),
       radial-gradient(ellipse 55% 40% at 85% 10%, var(--wt-ambient-b), transparent 65%),
       radial-gradient(ellipse 60% 45% at 50% 100%, var(--wt-ambient-c), transparent 70%);
@@ -417,6 +434,27 @@
   color: #F5C518;
   text-shadow: 0 0 10px rgba(249, 115, 22, 0.85);
 }
+/* ui-ux-pro-max: gold/orange gradient accent utilities for desktop content */
+.wt-gold-text {
+  color: var(--wt-gold-text);
+}
+.wt-gold-grad-text {
+  background: var(--wt-accent-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.wt-gold-accent-bar {
+  height: 3px;
+  border-radius: 999px;
+  background: var(--wt-accent-grad);
+}
+.wt-gold-frame {
+  border: 1px solid transparent;
+  background: linear-gradient(var(--wt-surface), var(--wt-surface)) padding-box,
+    var(--wt-accent-grad) border-box;
+  box-shadow: 0 4px 18px -8px var(--wt-gold-glow);
+}
 @keyframes wt-chart-rise {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
@@ -435,6 +473,20 @@
     backdrop-filter: blur(18px) saturate(150%);
     border: 1px solid var(--wt-glass-border);
     box-shadow: var(--ui5-shell-shadow);
+  }
+
+  /* ui-ux-pro-max: gold/orange gradient hairline under the top shellbar */
+  .ui5-shellbar::after {
+    content: "";
+    position: absolute;
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: 0;
+    height: 2px;
+    border-radius: 999px;
+    background: var(--wt-accent-grad);
+    opacity: 0.9;
+    pointer-events: none;
   }
 
   /* OpenUI5 Dynamic Page Object Header */
@@ -536,6 +588,20 @@
     backdrop-filter: blur(20px) saturate(150%);
     border: 1px solid var(--wt-glass-border);
     box-shadow: var(--wt-glass-shadow);
+  }
+
+  /* ui-ux-pro-max: gold/orange gradient hairline on the sidebar right edge */
+  .wt-glass-rail::after {
+    content: "";
+    position: absolute;
+    top: 0.75rem;
+    bottom: 0.75rem;
+    right: 0;
+    width: 2px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, transparent 0%, #F5C518 25%, #F59E0B 55%, #F97316 80%, transparent 100%);
+    opacity: 0.85;
+    pointer-events: none;
   }
 
   .wt-bento-grid {

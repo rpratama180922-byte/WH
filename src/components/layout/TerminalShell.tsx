@@ -366,7 +366,7 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
             className="flex items-center gap-2.5 min-w-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wt-blue)]/40"
             aria-label="WealthRio Beranda"
           >
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#0284C7] via-[#0EA5E9] to-[#16C784] text-white flex items-center justify-center shrink-0 shadow-xs">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#F5C518] via-[#F59E0B] to-[#F97316] text-[#0F172A] flex items-center justify-center shrink-0 shadow-xs">
               <span className="font-mono font-bold text-xs tracking-tight">WR</span>
             </div>
             {!collapsed && (

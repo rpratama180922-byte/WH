@@ -154,4 +154,21 @@ The existing WealthRio v1.7.9 color system is well-constructed and aligns closel
 - New utility classes: `.wt-warning-glow` (gold→orange gradient border + soft glow shadow) and `.wt-warning-glow-icon` (gold icon with glow text-shadow).
 - Hardcoded warning hex classes (`text-[#92400E]`, `text-[#F59E0B]`, `text-[#D97706]`, `bg-[#F59E0B]`, `border-[#F59E0B]/…`) across ~66 TSX files were migrated to the token-driven `var(--wt-warning)` / new utilities; the ad-hoc warning banners in `DashboardPage` and `MarketIntelligenceSummary` now use `wt-warning-glow`.
 
+## 7. Desktop Content Gold/Orange Gradient Accent (v1.7.16)
+
+**Status**: Applied — guided by `@ui-ux-pro-max` color search (`fintech gold orange gradient`, Fintech/Crypto palette: gold `#F59E0B` primary, `#FBBF24` secondary, `#0F172A` on-primary)
+
+### 7.1 New tokens (`src/index.css` `:root` + `.dark`, mirrored in `design-system/wealthterminal/tokens.css`)
+- `--wt-gold` / `--wt-gold-strong` (`#F59E0B`/`#FBBF24` → `#F97316`), `--wt-gold-text` (AA-safe: `#B45309` light, `#FBBF24` dark)
+- `--wt-accent-grad: linear-gradient(135deg, #F5C518 0%, #F59E0B 48%, #F97316 100%)`
+- `--wt-content-grad`: subtle top-down gold→orange wash (transparent by 58–62%) layered into `.wt-ambient-canvas`
+- `--wt-gold-glow`, `--wt-gold-border` for soft shadows/borders
+
+### 7.2 Where the accent appears on the desktop shell
+- **Content canvas** (`.wt-ambient-canvas` in `TerminalShell`): gold gradient wash over the existing ambient radials
+- **Top shellbar** (`.ui5-shellbar::after`): 2px gold→orange gradient hairline along the bottom edge
+- **Sidebar rail** (`.wt-glass-rail::after`): vertical gold→orange gradient hairline on the right edge
+- **Brand logo**: blue→green gradient replaced with gold→orange (`#F5C518 → #F59E0B → #F97316`) with dark `#0F172A` "WR" text per the fintech on-primary pairing
+- New reusable utilities: `.wt-gold-text`, `.wt-gold-grad-text`, `.wt-gold-accent-bar`, `.wt-gold-frame`
+
 *Generated using the `@ui-ux-pro-max` and `@ui-styling` skill guidelines.*
