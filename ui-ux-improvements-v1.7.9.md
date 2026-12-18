@@ -139,4 +139,19 @@ The existing WealthRio v1.7.9 color system is well-constructed and aligns closel
 
 ---
 
+## 6. UI Polish Update — Flurish Chart Animations & Gold/Orange Warning Glow (v1.7.16)
+
+**Status**: Applied
+
+### 6.1 Chart flourish animations (ECharts financial charts)
+- `animationDuration` raised from 240–300 ms to **900 ms** with `animationEasing: 'cubicOut'` in all `src/components/charts/Financial*.tsx` option builders (Line, Bar, Area, Scatter, Heatmap, Waterfall, Treemap, Distribution, Correlation, Equity Curve).
+- `ChartShell` root now carries the `wt-chart-enter` class: charts fade/slide in on mount via the `wt-chart-rise` keyframe (520 ms, `cubic-bezier(0.16, 1, 0.3, 1)`), disabled under `prefers-reduced-motion`.
+
+### 6.2 Warning accent: gold → glowing orange
+- New tokens in `src/index.css` and `design-system/wealthterminal/tokens.css` (light + dark):
+  - `--wt-warning-glow: linear-gradient(135deg, #F5C518 0%, #F97316 100%)`
+  - `--wt-warning-glow-soft`, `--wt-warning-glow-border`
+- New utility classes: `.wt-warning-glow` (gold→orange gradient border + soft glow shadow) and `.wt-warning-glow-icon` (gold icon with glow text-shadow).
+- Hardcoded warning hex classes (`text-[#92400E]`, `text-[#F59E0B]`, `text-[#D97706]`, `bg-[#F59E0B]`, `border-[#F59E0B]/…`) across ~66 TSX files were migrated to the token-driven `var(--wt-warning)` / new utilities; the ad-hoc warning banners in `DashboardPage` and `MarketIntelligenceSummary` now use `wt-warning-glow`.
+
 *Generated using the `@ui-ux-pro-max` and `@ui-styling` skill guidelines.*
