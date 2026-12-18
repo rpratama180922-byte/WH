@@ -19,7 +19,7 @@ import {
   updateRiskMandateService,
 } from '../services/algoTradingService.ts';
 
-export const algoTradingRouter = Route
+export const algoTradingRouter = Router()
 // Standardized API response helper
 function apiResponse(success: boolean, data: {} | null = null, message: string | undefined = undefined, requestId?: string): { success: boolean; data: {} | null; message: string | undefined; requestId: string; timestamp: string } {
   const response = {
@@ -31,7 +31,6 @@ function apiResponse(success: boolean, data: {} | null = null, message: string |
   };
   return response;
 }
-r();
 
 function getActorName(req: AuthRequest): string {
   return req.dbUser?.displayName || req.dbUser?.email || 'Investor Utama';
