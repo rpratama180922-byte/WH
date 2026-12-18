@@ -208,7 +208,7 @@ export function NarrativeInfographicPanel({ spec }: { spec: WnieSpec }) {
 
         {/* CENTER — canvas + narrative */}
         <div className="space-y-3 min-w-0">
-          <div ref={canvasWrapRef} className="rounded-xl border border-[var(--wt-border)] bg-[var(--wt-surface)] wt-aurum-glow-bg p-2">
+          <div ref={canvasWrapRef} className="rounded-xl border border-[var(--wt-border)] bg-[var(--wt-surface)] wt-aurum-glow-bg-2 p-2">
             <InfographicCanvas syntax={syntax} height={440} editable={false} onInstance={setHandle} testId="wnie-canvas" />
           </div>
 
@@ -248,7 +248,7 @@ export function NarrativeInfographicPanel({ spec }: { spec: WnieSpec }) {
                   title={`${t.category} — ${t.description} (${t.dataRequirement})`}
                   className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] transition-colors ${
                     t.kind === kind
-                      ? 'wt-aurum-active border-transparent'
+                      ? 'wt-aurum-active-bold border-transparent'
                       : 'border-[var(--wt-border)] text-[var(--wt-muted)] hover:text-[var(--wt-text)]'
                   }`}
                 >

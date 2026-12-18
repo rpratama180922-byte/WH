@@ -28,11 +28,13 @@ test('getChartThemeTokens returns cohesive dark & light palettes', () => {
   const dark = getChartThemeTokens('dark');
   const light = getChartThemeTokens('light');
   assert.equal(dark.bg, '#101114');
-  assert.equal(dark.primary, '#E6B85C');
-  assert.equal(dark.positive, '#42B883');
-  assert.equal(dark.negative, '#E56F69');
+  assert.equal(dark.primary, '#FFBF47');
+  assert.equal(dark.positive, '#42D9A3');
+  assert.equal(dark.negative, '#FF6F6A');
   assert.equal(light.bg, '#FAF7F1');
-  assert.equal(light.primary, '#8A6526');
+  assert.equal(light.primary, '#C96A00');
+  assert.equal(dark.palette[0], '#FFBF47');
+  assert.equal(light.palette[1], '#FF7A1A');
 });
 
 test('downsampleLTTB preserves endpoints and reduces length accurately', () => {

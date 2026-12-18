@@ -20,20 +20,30 @@
   --wt-warning-glow: linear-gradient(135deg, #F5C76A 0%, #F0A23A 50%, #D97732 100%);
   --wt-warning-glow-soft: rgba(240, 162, 58, 0.12);
   --wt-warning-glow-border: rgba(217, 119, 50, 0.55);
-  /* Aurum System: metallic gold identity for desktop content */
-  --wt-gold: #B07E2B;
-  --wt-gold-strong: #D97732;
-  --wt-gold-text: #8A6526;
-  --wt-accent-grad: linear-gradient(135deg, #F2D69B 0%, #E6B85C 35%, #D98D3A 70%, #B9653B 100%);
-  --wt-content-grad: linear-gradient(180deg, rgba(230, 184, 92, 0.16) 0%, rgba(217, 119, 50, 0.07) 26%, rgba(217, 119, 50, 0) 58%);
-  --wt-gold-glow: rgba(201, 154, 67, 0.35);
-  --wt-gold-border: rgba(201, 154, 67, 0.45);
+  /* Aurum System: neon gold identity for desktop content */
+  --wt-gold: #D98A1A;
+  --wt-gold-strong: #FF7A1A;
+  --wt-gold-text: #A85D00;
+  --wt-accent-grad: linear-gradient(135deg, #FFE066 0%, #FFB224 38%, #FF7A1A 72%, #FF5A1F 100%);
+  --wt-content-grad: linear-gradient(180deg, rgba(255, 122, 26, 0.18) 0%, rgba(255, 178, 36, 0.10) 28%, rgba(255, 178, 36, 0) 62%);
+  --wt-gold-glow: rgba(255, 138, 0, 0.42);
+  --wt-gold-border: rgba(255, 150, 40, 0.58);
+  --wt-neon-gold: #FFB224;
+  --wt-neon-orange: #FF6A1A;
+  --wt-neon-glow: 0 0 10px rgba(255, 178, 36, 0.55), 0 0 24px rgba(255, 122, 26, 0.28);
+  --wt-neon-glow-soft: 0 0 12px rgba(255, 178, 36, 0.28), 0 0 30px rgba(255, 122, 26, 0.14);
   --wt-aurum-1: linear-gradient(135deg, #F2D69B 0%, #E6B85C 35%, #D98D3A 70%, #B9653B 100%);
   --wt-aurum-2: linear-gradient(120deg, #80502F 0%, #C99A43 45%, #F2D69B 100%);
-  --wt-aurum-3: linear-gradient(135deg, #F5C76A 0%, #F0A23A 50%, #D97732 100%);
+  --wt-aurum-3: linear-gradient(135deg, #FFE066 0%, #FFB224 50%, #FF7A1A 100%);
   --wt-aurum-4: linear-gradient(145deg, #282329 0%, #453225 55%, #6C452A 100%);
   --wt-aurum-5: linear-gradient(145deg, #17191D 0%, #242329 60%, #34291F 100%);
-  --wt-aurum-glow: radial-gradient(circle, rgba(230, 184, 92, 0.22) 0%, rgba(217, 119, 50, 0.08) 45%, transparent 75%);
+  --wt-aurum-glow: radial-gradient(circle, rgba(255, 178, 36, 0.28) 0%, rgba(255, 122, 26, 0.10) 45%, transparent 75%);
+  /* Aurum Ember: bolder neon gold-to-orange variants */
+  --wt-aurum-6: linear-gradient(135deg, #FFF0A6 0%, #FFD24A 28%, #FF9A1F 62%, #FF5A1F 100%);
+  --wt-aurum-7: linear-gradient(120deg, #7C2D12 0%, #D45510 30%, #FF9A1F 66%, #FFD24A 100%);
+  --wt-aurum-8: linear-gradient(90deg, #FFE066 0%, #FF9A1F 52%, #FF5A1F 100%);
+  --wt-aurum-glow-2: radial-gradient(circle at 30% 20%, rgba(255, 214, 74, 0.42) 0%, rgba(255, 122, 26, 0.18) 45%, transparent 75%);
+  --wt-aurum-10: linear-gradient(180deg, rgba(255, 138, 26, 0.22) 0%, rgba(255, 178, 36, 0.08) 32%, rgba(255, 178, 36, 0) 66%);
   --wt-cyan: #2E8CA3;
 
   --wt-legend-live: #0F6B43;
@@ -102,20 +112,29 @@
   --wt-warning-glow: linear-gradient(135deg, #F5C76A 0%, #F0A23A 50%, #D97732 100%);
   --wt-warning-glow-soft: rgba(240, 162, 58, 0.14);
   --wt-warning-glow-border: rgba(217, 119, 50, 0.6);
-  /* Aurum System: metallic gold identity for desktop content */
-  --wt-gold: #E6B85C;
-  --wt-gold-strong: #D97732;
-  --wt-gold-text: #F2D69B;
-  --wt-accent-grad: linear-gradient(135deg, #F2D69B 0%, #E6B85C 35%, #D98D3A 70%, #B9653B 100%);
-  --wt-content-grad: linear-gradient(180deg, rgba(230, 184, 92, 0.13) 0%, rgba(217, 119, 50, 0.06) 28%, rgba(217, 119, 50, 0) 62%);
-  --wt-gold-glow: rgba(230, 184, 92, 0.4);
-  --wt-gold-border: rgba(230, 184, 92, 0.5);
+  /* Aurum System: neon gold identity for desktop content */
+  --wt-gold: #FFBF47;
+  --wt-gold-strong: #FF8A2A;
+  --wt-gold-text: #FFD98A;
+  --wt-accent-grad: linear-gradient(135deg, #FFE066 0%, #FFB224 38%, #FF7A1A 72%, #FF5A1F 100%);
+  --wt-content-grad: linear-gradient(180deg, rgba(255, 138, 26, 0.20) 0%, rgba(255, 178, 36, 0.10) 30%, rgba(255, 178, 36, 0) 66%);
+  --wt-gold-glow: rgba(255, 150, 50, 0.48);
+  --wt-gold-border: rgba(255, 166, 64, 0.62);
+  --wt-neon-gold: #FFC34A;
+  --wt-neon-orange: #FF7A2A;
+  --wt-neon-glow: 0 0 12px rgba(255, 186, 60, 0.60), 0 0 28px rgba(255, 122, 26, 0.32);
+  --wt-neon-glow-soft: 0 0 14px rgba(255, 186, 60, 0.30), 0 0 34px rgba(255, 122, 26, 0.16);
   --wt-aurum-1: linear-gradient(135deg, #F2D69B 0%, #E6B85C 35%, #D98D3A 70%, #B9653B 100%);
   --wt-aurum-2: linear-gradient(120deg, #80502F 0%, #C99A43 45%, #F2D69B 100%);
-  --wt-aurum-3: linear-gradient(135deg, #F5C76A 0%, #F0A23A 50%, #D97732 100%);
+  --wt-aurum-3: linear-gradient(135deg, #FFE066 0%, #FFB224 50%, #FF7A1A 100%);
   --wt-aurum-4: linear-gradient(145deg, #282329 0%, #453225 55%, #6C452A 100%);
   --wt-aurum-5: linear-gradient(145deg, #17191D 0%, #242329 60%, #34291F 100%);
-  --wt-aurum-glow: radial-gradient(circle, rgba(230, 184, 92, 0.22) 0%, rgba(217, 119, 50, 0.08) 45%, transparent 75%);
+  --wt-aurum-glow: radial-gradient(circle, rgba(255, 186, 60, 0.30) 0%, rgba(255, 122, 26, 0.12) 45%, transparent 75%);
+  --wt-aurum-6: linear-gradient(135deg, #FFF0A6 0%, #FFD24A 28%, #FF9A1F 62%, #FF5A1F 100%);
+  --wt-aurum-7: linear-gradient(120deg, #7C2D12 0%, #D45510 30%, #FF9A1F 66%, #FFD24A 100%);
+  --wt-aurum-8: linear-gradient(90deg, #FFE066 0%, #FF9A1F 52%, #FF5A1F 100%);
+  --wt-aurum-glow-2: radial-gradient(circle at 30% 20%, rgba(255, 214, 74, 0.44) 0%, rgba(255, 122, 26, 0.20) 45%, transparent 75%);
+  --wt-aurum-10: linear-gradient(180deg, rgba(255, 138, 26, 0.24) 0%, rgba(255, 178, 36, 0.10) 32%, rgba(255, 178, 36, 0) 68%);
   --wt-cyan: #57B9CE;
 
   --wt-legend-live: #34D399;

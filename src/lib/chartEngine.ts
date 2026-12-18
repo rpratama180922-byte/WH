@@ -29,15 +29,15 @@ export function getChartThemeTokens(mode: ChartThemeMode): ChartThemeTokens {
       elevated: '#17191D',
       border: '#35383F',
       gridLine: '#26292F',
-      primary: '#E6B85C',
-      cyan: '#57B9CE',
-      positive: '#42B883',
-      negative: '#E56F69',
-      warning: '#F0A23A',
-      purple: '#A994D6',
+      primary: '#FFBF47',
+      cyan: '#57D0E6',
+      positive: '#42D9A3',
+      negative: '#FF6F6A',
+      warning: '#FF9A1F',
+      purple: '#B9A0F0',
       text: '#E8E8E8',
-      muted: '#969AA3',
-      palette: ['#E6B85C', '#D97732', '#F2D69B', '#B9653B', '#42B883', '#E56F69', '#57B9CE', '#A994D6'],
+      muted: '#A8ABB3',
+      palette: ['#FFBF47', '#FF8A2A', '#FFE08A', '#FF5A1F', '#42D9A3', '#FF6F6A', '#57D0E6', '#B9A0F0'],
     };
   }
   return {
@@ -47,15 +47,15 @@ export function getChartThemeTokens(mode: ChartThemeMode): ChartThemeTokens {
     elevated: '#F1EDE3',
     border: '#E2DCD0',
     gridLine: '#EDE8DE',
-    primary: '#8A6526',
-    cyan: '#2E8CA3',
+    primary: '#C96A00',
+    cyan: '#1F8FA8',
     positive: '#0E9F6E',
     negative: '#DC2626',
-    warning: '#D97706',
+    warning: '#E85D1A',
     purple: '#7C68B3',
     text: '#17191D',
     muted: '#5A5E66',
-    palette: ['#8A6526', '#D97732', '#C99A43', '#B9653B', '#0E9F6E', '#DC2626', '#2E8CA3', '#7C68B3'],
+    palette: ['#D97706', '#FF7A1A', '#F0A23A', '#E85D1A', '#0E9F6E', '#DC2626', '#1F8FA8', '#7C68B3'],
   };
 }
 

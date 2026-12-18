@@ -122,7 +122,7 @@ export function Panel({
 
   const emphasisClass =
     emphasis === 'blue'
-      ? 'border-t-2 border-t-[var(--wt-gold)]'
+      ? 'border-t-2 border-t-[var(--wt-neon-orange)] shadow-[0_-2px_12px_rgba(255,138,26,0.35),0_0_20px_-8px_rgba(255,122,26,0.2)]'
       : emphasis === 'positive'
         ? 'border-t-2 border-t-[var(--wt-positive)]'
         : emphasis === 'negative'
@@ -165,9 +165,12 @@ export function SectionHeader({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 wt-section-head border-b border-[var(--wt-border)]">
       <div className="min-w-0">
-        <h2 className="font-heading text-[13px] sm:text-[13.5px] font-semibold tracking-tight text-[var(--wt-text)] leading-snug">
-          {title}
-        </h2>
+        <div className="flex items-center gap-2">
+          <span className="h-3.5 w-[3px] shrink-0 rounded-full wt-aurum-grad-6 shadow-[0_0_8px_rgba(255,178,36,0.75),0_0_16px_rgba(255,122,26,0.35)]" aria-hidden="true" />
+          <h2 className="font-heading text-[13px] sm:text-[13.5px] font-semibold tracking-tight text-[var(--wt-text)] leading-snug">
+            {title}
+          </h2>
+        </div>
         {showSecondary && subtitle && (
           <p className="text-[11px] text-[var(--wt-muted)] mt-0.5 leading-snug">{subtitle}</p>
         )}
@@ -283,7 +286,7 @@ export function KpiMetric({
 
   const emphasisClass =
     emphasis === 'blue'
-      ? 'border-t-2 border-t-[var(--wt-gold)]'
+      ? 'border-t-2 border-t-[var(--wt-neon-orange)] shadow-[0_-2px_12px_rgba(255,138,26,0.35),0_0_20px_-8px_rgba(255,122,26,0.2)]'
       : emphasis === 'positive'
         ? 'border-t-2 border-t-[var(--wt-positive)]'
         : emphasis === 'negative'
@@ -954,37 +957,101 @@ function adaptEChartOptionForMobile(
     }
   }
 
-  // Aurum animation defaults (preserved when a chart sets its own)
-  if (opt.animationDuration === undefined) opt.animationDuration = 900;
-  if (opt.animationDurationUpdate === undefined) opt.animationDurationUpdate = 700;
+  // Aurum animation defaults (preserved when a chart sets its own) — flourish-like rise/draw-in
+  if (opt.animation === undefined) opt.animation = true;
+  if (opt.animationThreshold === undefined) opt.animationThreshold = 2000;
+  if (opt.animationDuration === undefined) opt.animationDuration = 1200;
+  if (opt.animationDurationUpdate === undefined) opt.animationDurationUpdate = 750;
   if (opt.animationEasing === undefined) opt.animationEasing = 'cubicOut';
-  if (opt.animationEasingUpdate === undefined) opt.animationEasingUpdate = 'cubicOut';
+  if (opt.animationEasingUpdate === undefined) opt.animationEasingUpdate = 'cubicInOut';
+
+  // Neon aurum highlight: glowing axis pointer + annotation defaults
+  const neonGold = isDark ? '#FFBF47' : '#D97706';
+  const neonOrange = '#FF7A1A';
+  const axisPointerBase = {
+    lineStyle: { color: isDark ? 'rgba(255,178,36,0.55)' : 'rgba(217,119,6,0.45)', width: 1, type: 'dashed' as const },
+    crossStyle: { color: isDark ? 'rgba(255,178,36,0.45)' : 'rgba(217,119,6,0.35)' },
+    label: { backgroundColor: isDark ? '#3A2A12' : '#FFF4D6', color: isDark ? '#FFD98A' : '#7A4A00', borderColor: neonGold, borderWidth: 1 },
+  };
+
+  const enrichSeries = (s: unknown): unknown => {
+    if (!s || typeof s !== 'object') return s;
+    const ss = { ...(s as Record<string, unknown>) };
+    const t = ss.type;
+    if (t === 'line') {
+      const ls = (ss.lineStyle && typeof ss.lineStyle === 'object') ? { ...(ss.lineStyle as Record<string, unknown>) } : {};
+      if (ls.shadowBlur === undefined) { ls.shadowBlur = 10; ls.shadowColor = isDark ? 'rgba(255,154,31,0.35)' : 'rgba(217,119,6,0.22)'; }
+      ss.lineStyle = ls;
+      // Neon vertical gradient for area fills when areaStyle is a plain color/opacity object
+      if (ss.areaStyle && typeof ss.areaStyle === 'object' && !Array.isArray(ss.areaStyle)) {
+        const as = { ...(ss.areaStyle as Record<string, unknown>) };
+        const base = typeof as.color === 'string' ? as.color : (typeof (ss.itemStyle as any)?.color === 'string' ? (ss.itemStyle as any).color : neonGold);
+        if (typeof as.color !== 'object') {
+          as.color = { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: base }, { offset: 1, color: 'rgba(255,122,26,0.02)' }] };
+        }
+        if (as.opacity === undefined) as.opacity = isDark ? 0.28 : 0.18;
+        ss.areaStyle = as;
+      }
+      // highlight emphasis
+      if (!ss.emphasis) ss.emphasis = { focus: 'series', itemStyle: { borderColor: neonGold, borderWidth: 2, shadowBlur: 12, shadowColor: 'rgba(255,154,31,0.55)' } };
+    }
+    if (t === 'bar') {
+      if (!ss.emphasis) ss.emphasis = { focus: 'series', itemStyle: { shadowBlur: 10, shadowColor: 'rgba(255,154,31,0.35)' } };
+      if (ss.animationDelay === undefined) ss.animationDelay = (idx: number) => Math.min(idx * 18, 600);
+      if (ss.animationDelayUpdate === undefined) ss.animationDelayUpdate = (idx: number) => Math.min(idx * 8, 250);
+    }
+    if (t === 'line') {
+      if (ss.animationDuration === undefined) ss.animationDuration = 1400;
+      if (ss.animationEasing === undefined) ss.animationEasing = 'cubicOut';
+    }
+    // Annotation defaults (markLine / markPoint) — neon gold highlight
+    if (ss.markLine && typeof ss.markLine === 'object') {
+      const ml = { ...(ss.markLine as Record<string, unknown>) };
+      ml.lineStyle = { color: neonOrange, type: 'dashed', width: 1.5, ...(ml.lineStyle as object || {}) };
+      ml.label = { color: isDark ? '#FFD98A' : '#7A4A00', fontSize: 10, ...(ml.label as object || {}) };
+      ss.markLine = ml;
+    }
+    if (ss.markPoint && typeof ss.markPoint === 'object') {
+      const mp = { ...(ss.markPoint as Record<string, unknown>) };
+      mp.itemStyle = { color: neonGold, shadowBlur: 12, shadowColor: 'rgba(255,154,31,0.6)', ...(mp.itemStyle as object || {}) };
+      mp.label = { color: '#1A1205', fontSize: 10, fontWeight: 700, ...(mp.label as object || {}) };
+      ss.markPoint = mp;
+    }
+    return ss;
+  };
+  if (Array.isArray(opt.series)) opt.series = (opt.series as unknown[]).map(enrichSeries);
+  else if (opt.series && typeof opt.series === 'object') opt.series = enrichSeries(opt.series);
+
+  // Default axisPointer highlight if tooltip exists/is axis
+  const tooltipMerged: Record<string, unknown> = {
+    confine: true,
+    trigger: (rawTooltip.trigger as string) || 'axis',
+    axisPointer: { ...(axisPointerBase), ...((rawTooltip.axisPointer as object) || {}) },
+    backgroundColor: isDark ? '#1E2026' : '#FFFFFF',
+    borderColor: isDark ? 'rgba(255,178,36,0.55)' : 'rgba(217,119,6,0.55)',
+    borderWidth: 1,
+    padding: isMobile ? [6, 8] : [8, 10],
+    extraCssText: 'box-shadow: 0 0 0 1px rgba(255,166,64,0.12), 0 10px 28px -8px rgba(255,122,26,0.35); border-radius: 10px; backdrop-filter: blur(6px);',
+    textStyle: {
+      color: isDark ? '#F3EBDD' : '#17191D',
+      fontFamily: 'Inter, sans-serif',
+      fontSize: isMobile ? 10.5 : 11.5,
+    },
+    ...rawTooltip,
+  };
 
   return {
     backgroundColor: 'transparent',
     color: isDark
-      ? ['#E6B85C', '#D97732', '#F2D69B', '#42B883', '#57B9CE', '#A994D6', '#E56F69', '#B9653B']
-      : ['#8A6526', '#D97732', '#C99A43', '#0E9F6E', '#2E8CA3', '#7C68B3', '#DC2626', '#B9653B'],
+      ? ['#FFBF47', '#FF8A2A', '#FFE08A', '#42D9A3', '#57D0E6', '#B9A0F0', '#FF6F6A', '#FFC34A']
+      : ['#B86A00', '#E85D1A', '#D49A1A', '#0E9F6E', '#1F8FA8', '#7C68B3', '#DC2626', '#C96A1A'],
     textStyle: {
       fontFamily: 'Inter, sans-serif',
       fontSize: isMobile ? 10 : 11,
-      color: isDark ? '#969AA3' : '#5A5E66',
+      color: isDark ? '#A8ABB3' : '#5A5E66',
     },
     ...opt,
-    tooltip: {
-      confine: true,
-      backgroundColor: isDark ? '#202329' : '#FFFFFF',
-      borderColor: isDark ? 'rgba(185, 138, 67, 0.55)' : 'rgba(185, 138, 67, 0.65)',
-      borderWidth: 1,
-      padding: isMobile ? [6, 8] : [8, 10],
-      extraCssText: 'box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.35); border-radius: 10px;',
-      textStyle: {
-        color: isDark ? '#E8E8E8' : '#17191D',
-        fontFamily: 'Inter, sans-serif',
-        fontSize: isMobile ? 10.5 : 11.5,
-      },
-      ...rawTooltip,
-    },
+    tooltip: tooltipMerged,
   };
 }
 

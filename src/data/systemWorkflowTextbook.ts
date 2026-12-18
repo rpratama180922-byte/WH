@@ -1,4 +1,5 @@
 import { SYSTEM_WORKFLOW_TEXTBOOK_EXPANDED } from './systemWorkflowTextbookExpanded.ts';
+import { SYSTEM_WORKFLOW_TEXTBOOK_ACADEMIC } from './systemWorkflowTextbookAcademic.ts';
 
 export interface TextbookSection {
   id: string;
@@ -795,4 +796,5 @@ const CORE_WORKFLOW_TEXTBOOK: TextbookChapter[] = [
 export const SYSTEM_WORKFLOW_TEXTBOOK: TextbookChapter[] = [
   ...CORE_WORKFLOW_TEXTBOOK,
   ...SYSTEM_WORKFLOW_TEXTBOOK_EXPANDED,
+  ...SYSTEM_WORKFLOW_TEXTBOOK_ACADEMIC,
 ];

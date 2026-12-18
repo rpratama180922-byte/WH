@@ -109,6 +109,43 @@ export function SystemTextbookReader({
 
   const chaptersToRender = readAllMode ? filteredChapters : [activeChapter];
 
+  const buildTextbookHtml = (chapters: typeof SYSTEM_WORKFLOW_TEXTBOOK) => {
+    const esc = (s: string) => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const body = chapters.map((ch) => {
+      const sections = ch.sections.map((s) => {
+        const paras = s.paragraphs.map((p) => `<p>${esc(p)}</p>`).join('');
+        const callout = s.calloutTitle ? `<blockquote><strong>${esc(s.calloutTitle)}</strong><br/>${esc(s.calloutBody ?? '')}</blockquote>` : '';
+        const steps = (s.workflowSteps ?? []).map((w,i)=>`<li><strong>${esc(w.step)}:</strong> ${esc(w.detail)}</li>`).join('');
+        const stepsHtml = steps ? `<ol>${steps}</ol>` : '';
+        return `<h3>${esc(s.heading)}</h3>${paras}${callout}${stepsHtml}`;
+      }).join('');
+      return `<h2>Bab ${ch.chapterNumber} — ${esc(ch.title)}</h2><p><em>${esc(ch.subtitle)}</em></p><blockquote>${esc(ch.leadQuote)}</blockquote>${sections}<p><strong>Intisari:</strong> ${esc(ch.keyTakeaway)}</p><hr/>`;
+    }).join('');
+    return `<!doctype html><html><head><meta charset="utf-8"><title>WealthRio Textbook</title>
+    <style>body{font-family:Arial,Helvetica,sans-serif;max-width:900px;margin:40px auto;padding:0 24px;line-height:1.7;color:#1a1a1a}h1{color:#8A6526}h2{margin-top:32px;color:#8A6526}h3{margin-top:20px}blockquote{border-left:4px solid #E6B85C;padding:8px 14px;background:#FFF9EE;margin:16px 0}hr{border:none;border-top:1px solid #e5e5e5;margin:28px 0}</style></head>
+    <body><h1>WealthRio — Buku Ajar Komprehensif</h1><p>Diekspor dari WealthRio Learning Hub. Total ${chapters.length} bab. Materi edukasi umum (bukan rekomendasi investasi personal).</p><hr/>${body}</body></html>`;
+  };
+
+  const handleExportGoogleDocs = async (all: boolean) => {
+    const chapters = all ? SYSTEM_WORKFLOW_TEXTBOOK : [activeChapter];
+    const html = buildTextbookHtml(chapters);
+    try {
+      const blobHtml = new Blob([html], { type: 'text/html' });
+      const blobText = new Blob([html.replace(/<[^>]+>/g, ' ')], { type: 'text/plain' });
+      await navigator.clipboard.write([new ClipboardItem({ 'text/html': blobHtml, 'text/plain': blobText })]);
+    } catch {
+      // clipboard may fail; still download/open
+    }
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = all ? 'WealthRio-Textbook-Lengkap.html' : `WealthRio-${activeChapter.id}.html`;
+    a.click();
+    URL.revokeObjectURL(url);
+    window.open('https://docs.new', '_blank', 'noopener,noreferrer');
+  };
+
   return (
     <div className="space-y-4" data-testid="system-textbook-reader">
       {/* Top Toolbar: Summary, Reading Mode Switch, Search */}
@@ -170,6 +207,25 @@ export function SystemTextbookReader({
               }`}
             >
               Baca Semua Bab
+            </button>
+          </div>
+
+          <div className="inline-flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void handleExportGoogleDocs(false)}
+              className="h-7 px-2.5 rounded border border-[var(--wt-border)] text-[11px] font-medium text-[var(--wt-muted)] hover:text-[var(--wt-text)] hover:border-[var(--wt-gold-border)] transition-colors whitespace-nowrap"
+              title="Salin + unduh HTML bab ini, lalu buka Google Docs (paste di docs.new)"
+            >
+              Ekspor Bab → GDocs
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleExportGoogleDocs(true)}
+              className="h-7 px-2.5 rounded border border-[var(--wt-gold-border)] text-[11px] font-medium text-[var(--wt-gold-text)] hover:bg-[var(--wt-elevated)] transition-colors whitespace-nowrap"
+              title="Salin + unduh HTML seluruh buku ajar, lalu buka Google Docs (paste di docs.new)"
+            >
+              Ekspor Buku Lengkap → GDocs
             </button>
           </div>
         </div>

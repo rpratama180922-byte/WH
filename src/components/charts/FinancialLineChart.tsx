@@ -92,7 +92,11 @@ export function FinancialLineChart({
   const option = useMemo<EChartsCoreOption>(() => {
     const hasSecondaryAxis = sampledData.series.some((s) => s.yAxisIndex === 1);
     return {
-      animationDuration: 900, animationEasing: 'cubicOut',
+      animation: true,
+      animationDuration: 1400,
+      animationDurationUpdate: 750,
+      animationEasing: 'cubicOut',
+      animationEasingUpdate: 'cubicInOut',
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'cross', lineStyle: { color: tokens.border } },
@@ -159,6 +163,8 @@ export function FinancialLineChart({
         : undefined,
       series: sampledData.series.map((s, idx) => {
         const clr = s.color ?? tokens.palette[idx % tokens.palette.length];
+        const lastIdx = (() => { for (let i = s.values.length - 1; i >= 0; i--) { const v = s.values[i]; if (typeof v === 'number' && Number.isFinite(v)) return i; } return -1; })();
+        const lastVal = lastIdx >= 0 ? (s.values[lastIdx] as number) : null;
         return {
           name: s.name,
           type: 'line',
@@ -167,12 +173,40 @@ export function FinancialLineChart({
           symbolSize: 5,
           smooth: false,
           lineStyle: {
-            width: 2,
+            width: 2.2,
             color: clr,
             type: s.dashed ? 'dashed' : 'solid',
+            shadowBlur: 10,
+            shadowColor: clr,
           },
           itemStyle: { color: clr },
-          areaStyle: s.areaFill ? { color: clr, opacity: 0.14 } : undefined,
+          areaStyle: s.areaFill
+            ? {
+                opacity: 0.22,
+                color: {
+                  type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+                  colorStops: [
+                    { offset: 0, color: clr },
+                    { offset: 1, color: 'rgba(255,122,26,0.02)' },
+                  ],
+                },
+              }
+            : undefined,
+          // Highlight + annotation: mark last point on primary series
+          markPoint: idx === 0 && lastVal !== null
+            ? {
+                symbol: 'circle',
+                symbolSize: 10,
+                label: {
+                  show: true,
+                  formatter: (p: any) => (yAxisFormatter ? yAxisFormatter(Number(p.value)) : `${Number(p.value).toLocaleString('id-ID')}`),
+                  position: 'top',
+                  fontSize: 10,
+                  fontWeight: 700,
+                },
+                data: [{ coord: [sampledData.labels[lastIdx], lastVal], name: 'Terakhir', value: lastVal }],
+              }
+            : undefined,
           data: s.values,
         };
       }),

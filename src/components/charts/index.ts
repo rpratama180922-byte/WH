@@ -42,3 +42,7 @@ export {
   type EquityRangeKey,
 } from './FinancialEquityCurve.tsx';
 export { AnalyticalViewsBar, type AnalyticalViewsBarProps } from './AnalyticalViewsBar.tsx';
+export { FinancialDonutChart, type FinancialDonutChartProps, type DonutSliceInput } from './FinancialDonutChart.tsx';
+export { FinancialRadarChart, type FinancialRadarChartProps, type RadarIndicator, type RadarSeriesInput } from './FinancialRadarChart.tsx';
+export { FinancialGaugeChart, type FinancialGaugeChartProps } from './FinancialGaugeChart.tsx';
+export { FinancialComboChart, type FinancialComboChartProps, type ComboSeriesInput } from './FinancialComboChart.tsx';

@@ -140,8 +140,8 @@ export function ChartShell({
             )}
             {insight && (
               <p className="flex items-start gap-2 text-[11px] leading-snug text-[var(--wt-muted)] mt-1.5 max-w-xl">
-                <span className="mt-0.5 h-3.5 w-[3px] shrink-0 rounded-full wt-aurum-grad-1" aria-hidden="true" />
-                <span>{insight}</span>
+                <span className="mt-0.5 h-3.5 w-[3px] shrink-0 rounded-full wt-aurum-grad-6 shadow-[0_0_8px_rgba(255,178,36,0.75),0_0_16px_rgba(255,122,26,0.35)]" aria-hidden="true" />
+                <span><span className="font-semibold text-[var(--wt-gold-text)] mr-1">Key insight</span>{insight}</span>
               </p>
             )}
           </div>
@@ -158,7 +158,7 @@ export function ChartShell({
                   onClick={tf.onClick}
                   className={`min-h-[32px] sm:min-h-0 sm:h-6 px-2 rounded font-mono text-[10px] transition-colors whitespace-nowrap shrink-0 ${
                     tf.active
-                      ? 'wt-aurum-active'
+                      ? 'wt-aurum-active-bold'
                       : 'text-[var(--wt-muted)] hover:text-[var(--wt-text)]'
                   }`}
                 >
@@ -178,7 +178,7 @@ export function ChartShell({
                   onClick={ct.onClick}
                   className={`min-h-[32px] sm:min-h-0 sm:h-6 px-2 rounded text-[10px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                     ct.active
-                      ? 'wt-aurum-active'
+                      ? 'wt-aurum-active-bold'
                       : 'text-[var(--wt-muted)] hover:text-[var(--wt-text)]'
                   }`}
                 >

@@ -25,24 +25,32 @@
     --wt-warning-glow: linear-gradient(135deg, #F5C76A 0%, #F0A23A 50%, #D97732 100%);
     --wt-warning-glow-soft: rgba(240, 162, 58, 0.12);
     --wt-warning-glow-border: rgba(217, 119, 50, 0.55);
-    /* Aurum System: metallic gold identity for desktop content */
-    --wt-gold: #B07E2B;
-    --wt-gold-strong: #D97732;
-    --wt-gold-text: #8A6526;
-    --wt-accent-grad: linear-gradient(135deg, #F2D69B 0%, #E6B85C 35%, #D98D3A 70%, #B9653B 100%);
-    --wt-content-grad: linear-gradient(180deg, rgba(230, 184, 92, 0.16) 0%, rgba(217, 119, 50, 0.07) 26%, rgba(217, 119, 50, 0) 58%);
-    --wt-gold-glow: rgba(201, 154, 67, 0.35);
-    --wt-gold-border: rgba(201, 154, 67, 0.45);
+    /* Aurum System: gold-to-orange identity for desktop content.
+       Neon molten ramp (emas -> oranye) is the single --wt-accent-grad definition;
+       the softer metallic ramp remains available as --wt-aurum-1. */
+    --wt-gold: #D98A1A;
+    --wt-gold-strong: #FF7A1A;
+    --wt-gold-text: #A85D00;
+    --wt-accent-grad: linear-gradient(135deg, #FFE066 0%, #FFB224 38%, #FF7A1A 72%, #FF5A1F 100%);
+    --wt-content-grad: linear-gradient(180deg, rgba(255, 122, 26, 0.18) 0%, rgba(255, 178, 36, 0.10) 28%, rgba(255, 178, 36, 0) 62%);
+    --wt-gold-glow: rgba(255, 138, 0, 0.42);
+    --wt-gold-border: rgba(255, 150, 40, 0.58);
+    --wt-neon-gold: #FFB224;
+    --wt-neon-orange: #FF6A1A;
+    --wt-neon-glow: 0 0 10px rgba(255, 178, 36, 0.55), 0 0 24px rgba(255, 122, 26, 0.28);
+    --wt-neon-glow-soft: 0 0 12px rgba(255, 178, 36, 0.28), 0 0 30px rgba(255, 122, 26, 0.14);
     --wt-aurum-1: linear-gradient(135deg, #F2D69B 0%, #E6B85C 35%, #D98D3A 70%, #B9653B 100%);
     --wt-aurum-2: linear-gradient(120deg, #80502F 0%, #C99A43 45%, #F2D69B 100%);
-    --wt-aurum-3: linear-gradient(135deg, #F5C76A 0%, #F0A23A 50%, #D97732 100%);
+    --wt-aurum-3: linear-gradient(135deg, #FFE066 0%, #FFB224 50%, #FF7A1A 100%);
     --wt-aurum-4: linear-gradient(145deg, #282329 0%, #453225 55%, #6C452A 100%);
     --wt-aurum-5: linear-gradient(145deg, #17191D 0%, #242329 60%, #34291F 100%);
-    --wt-aurum-glow: radial-gradient(circle, rgba(230, 184, 92, 0.22) 0%, rgba(217, 119, 50, 0.08) 45%, transparent 75%);
-    --wt-accent-grad: linear-gradient(135deg, #F5C518 0%, #F59E0B 48%, #F97316 100%);
-    --wt-content-grad: linear-gradient(180deg, rgba(245, 197, 24, 0.14) 0%, rgba(249, 115, 22, 0.07) 24%, rgba(249, 115, 22, 0) 58%);
-    --wt-gold-glow: rgba(245, 158, 11, 0.32);
-    --wt-gold-border: rgba(245, 158, 11, 0.45);
+    --wt-aurum-glow: radial-gradient(circle, rgba(255, 178, 36, 0.28) 0%, rgba(255, 122, 26, 0.10) 45%, transparent 75%);
+    /* Aurum Ember: bolder neon gold-to-orange variants */
+    --wt-aurum-6: linear-gradient(135deg, #FFF0A6 0%, #FFD24A 28%, #FF9A1F 62%, #FF5A1F 100%);
+    --wt-aurum-7: linear-gradient(120deg, #7C2D12 0%, #D45510 30%, #FF9A1F 66%, #FFD24A 100%);
+    --wt-aurum-8: linear-gradient(90deg, #FFE066 0%, #FF9A1F 52%, #FF5A1F 100%);
+    --wt-aurum-glow-2: radial-gradient(circle at 30% 20%, rgba(255, 214, 74, 0.42) 0%, rgba(255, 122, 26, 0.18) 45%, transparent 75%);
+    --wt-aurum-10: linear-gradient(180deg, rgba(255, 138, 26, 0.22) 0%, rgba(255, 178, 36, 0.08) 32%, rgba(255, 178, 36, 0) 66%);
     --wt-neutral: #5A5E66;
     --wt-text: #17191D;
     --wt-muted: #5A5E66;
@@ -147,14 +155,29 @@
     --wt-warning-glow: linear-gradient(135deg, #F5C76A 0%, #F0A23A 50%, #D97732 100%);
     --wt-warning-glow-soft: rgba(240, 162, 58, 0.14);
     --wt-warning-glow-border: rgba(217, 119, 50, 0.6);
-    /* Aurum System: metallic gold identity for desktop content */
-    --wt-gold: #E6B85C;
-    --wt-gold-strong: #D97732;
-    --wt-gold-text: #F2D69B;
-    --wt-accent-grad: linear-gradient(135deg, #F2D69B 0%, #E6B85C 35%, #D98D3A 70%, #B9653B 100%);
-    --wt-content-grad: linear-gradient(180deg, rgba(230, 184, 92, 0.13) 0%, rgba(217, 119, 50, 0.06) 28%, rgba(217, 119, 50, 0) 62%);
-    --wt-gold-glow: rgba(230, 184, 92, 0.4);
-    --wt-gold-border: rgba(230, 184, 92, 0.5);
+    /* Aurum System: neon gold identity for desktop content */
+    --wt-gold: #FFBF47;
+    --wt-gold-strong: #FF8A2A;
+    --wt-gold-text: #FFD98A;
+    --wt-accent-grad: linear-gradient(135deg, #FFE066 0%, #FFB224 38%, #FF7A1A 72%, #FF5A1F 100%);
+    --wt-content-grad: linear-gradient(180deg, rgba(255, 138, 26, 0.20) 0%, rgba(255, 178, 36, 0.10) 30%, rgba(255, 178, 36, 0) 66%);
+    --wt-gold-glow: rgba(255, 150, 50, 0.48);
+    --wt-gold-border: rgba(255, 166, 64, 0.62);
+    --wt-neon-gold: #FFC34A;
+    --wt-neon-orange: #FF7A2A;
+    --wt-neon-glow: 0 0 12px rgba(255, 186, 60, 0.60), 0 0 28px rgba(255, 122, 26, 0.32);
+    --wt-neon-glow-soft: 0 0 14px rgba(255, 186, 60, 0.30), 0 0 34px rgba(255, 122, 26, 0.16);
+    --wt-aurum-1: linear-gradient(135deg, #F2D69B 0%, #E6B85C 35%, #D98D3A 70%, #B9653B 100%);
+    --wt-aurum-2: linear-gradient(120deg, #80502F 0%, #C99A43 45%, #F2D69B 100%);
+    --wt-aurum-3: linear-gradient(135deg, #FFE066 0%, #FFB224 50%, #FF7A1A 100%);
+    --wt-aurum-4: linear-gradient(145deg, #282329 0%, #453225 55%, #6C452A 100%);
+    --wt-aurum-5: linear-gradient(145deg, #17191D 0%, #242329 60%, #34291F 100%);
+    --wt-aurum-glow: radial-gradient(circle, rgba(255, 186, 60, 0.30) 0%, rgba(255, 122, 26, 0.12) 45%, transparent 75%);
+    --wt-aurum-6: linear-gradient(135deg, #FFF0A6 0%, #FFD24A 28%, #FF9A1F 62%, #FF5A1F 100%);
+    --wt-aurum-7: linear-gradient(120deg, #7C2D12 0%, #D45510 30%, #FF9A1F 66%, #FFD24A 100%);
+    --wt-aurum-8: linear-gradient(90deg, #FFE066 0%, #FF9A1F 52%, #FF5A1F 100%);
+    --wt-aurum-glow-2: radial-gradient(circle at 30% 20%, rgba(255, 214, 74, 0.44) 0%, rgba(255, 122, 26, 0.20) 45%, transparent 75%);
+    --wt-aurum-10: linear-gradient(180deg, rgba(255, 138, 26, 0.24) 0%, rgba(255, 178, 36, 0.10) 32%, rgba(255, 178, 36, 0) 68%);
     --wt-border-active: #B98A43;
     --wt-neutral: #969AA3;
     --wt-text: #E8E8E8;
@@ -224,14 +247,14 @@
   }
 
   html[data-density="compact"] {
-    --density-scale: 0.86;
-    --spacing-unit: 0.25rem;
-    --card-padding: 0.6875rem;
-    --section-header-py: 0.4375rem;
-    --table-row-height: 1.875rem;
-    --table-cell-px: 0.5625rem;
-    --table-cell-py: 0.3125rem;
-    --control-height: 1.8125rem;
+    --density-scale: 0.84;
+    --spacing-unit: 0.22rem;
+    --card-padding: 0.5625rem;
+    --section-header-py: 0.375rem;
+    --table-row-height: 1.75rem;
+    --table-cell-px: 0.5rem;
+    --table-cell-py: 0.25rem;
+    --control-height: 1.75rem;
   }
 
   html[data-density="default"] {
@@ -439,14 +462,14 @@
 .wt-warning-glow {
   border: 1px solid transparent;
   background: linear-gradient(var(--wt-surface), var(--wt-surface)) padding-box,
-    linear-gradient(135deg, #F5C518 0%, #F97316 100%) border-box;
-  box-shadow: 0 0 0 1px var(--wt-warning-glow-border), 0 4px 18px -6px var(--wt-warning-glow-border);
+    var(--wt-accent-grad) border-box;
+  box-shadow: 0 0 0 1px var(--wt-gold-border), 0 0 18px -4px rgba(255, 138, 26, 0.45), 0 8px 24px -10px rgba(255, 122, 26, 0.35);
 }
 .wt-warning-glow-icon {
-  color: #F5C518;
-  text-shadow: 0 0 10px rgba(249, 115, 22, 0.85);
+  color: var(--wt-neon-gold);
+  text-shadow: 0 0 10px rgba(255, 178, 36, 0.95), 0 0 22px rgba(255, 122, 26, 0.55);
 }
-/* ui-ux-pro-max: gold/orange gradient accent utilities for desktop content */
+/* ui-ux-pro-max: neon gold/orange gradient accent utilities for desktop content */
 .wt-gold-text {
   color: var(--wt-gold-text);
 }
@@ -455,17 +478,19 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  filter: drop-shadow(0 0 10px rgba(255, 154, 31, 0.35));
 }
 .wt-gold-accent-bar {
   height: 3px;
   border-radius: 999px;
   background: var(--wt-accent-grad);
+  box-shadow: 0 0 10px rgba(255, 178, 36, 0.55), 0 0 22px rgba(255, 122, 26, 0.28);
 }
 .wt-gold-frame {
   border: 1px solid transparent;
   background: linear-gradient(var(--wt-surface), var(--wt-surface)) padding-box,
     var(--wt-accent-grad) border-box;
-  box-shadow: 0 4px 18px -8px var(--wt-gold-glow);
+  box-shadow: 0 0 0 1px rgba(255, 166, 64, 0.18), 0 0 18px -4px rgba(255, 138, 26, 0.4), 0 8px 24px -10px rgba(255, 122, 26, 0.3);
 }
 /* Aurum System: signature gradient utilities (selective use only) */
 .wt-aurum-grad-1 { background: var(--wt-aurum-1); }
@@ -480,9 +505,32 @@
   box-shadow: var(--wt-glass-shadow);
 }
 .wt-aurum-active {
-  background: var(--wt-aurum-1);
-  color: #17191D;
+  background: var(--wt-aurum-3);
+  color: #1A1205;
   font-weight: 600;
+  box-shadow: 0 0 14px -2px rgba(255, 154, 31, 0.55);
+}
+/* Aurum Ember: bolder neon gold-to-orange utilities */
+.wt-aurum-grad-6 { background: var(--wt-aurum-6); }
+.wt-aurum-grad-7 { background: var(--wt-aurum-7); }
+.wt-aurum-grad-8 { background: var(--wt-aurum-8); }
+.wt-aurum-glow-bg-2 { background: var(--wt-aurum-glow-2); }
+.wt-aurum-wash { background: var(--wt-aurum-10); }
+.wt-aurum-frame {
+  border: 1px solid transparent;
+  background: linear-gradient(var(--wt-surface), var(--wt-surface)) padding-box,
+    var(--wt-aurum-6) border-box;
+  box-shadow: 0 0 0 1px rgba(255, 166, 64, 0.2), 0 0 20px -4px rgba(255, 138, 26, 0.45), 0 8px 24px -10px rgba(255, 122, 26, 0.32);
+}
+.wt-aurum-active-bold {
+  background: var(--wt-aurum-6);
+  color: #1A1205;
+  font-weight: 600;
+  box-shadow: 0 0 12px -2px rgba(255, 154, 31, 0.6), 0 0 26px -4px rgba(255, 122, 26, 0.35);
+}
+.wt-neon-text {
+  color: var(--wt-neon-gold);
+  text-shadow: var(--wt-neon-glow-soft);
 }
 @keyframes wt-chart-rise {
   from { opacity: 0; transform: translateY(6px); }
@@ -504,7 +552,7 @@
     box-shadow: var(--ui5-shell-shadow);
   }
 
-  /* ui-ux-pro-max: gold/orange gradient hairline under the top shellbar */
+  /* ui-ux-pro-max: neon gold/orange gradient hairline under the top shellbar */
   .ui5-shellbar::after {
     content: "";
     position: absolute;
@@ -514,7 +562,8 @@
     height: 2px;
     border-radius: 999px;
     background: var(--wt-accent-grad);
-    opacity: 0.9;
+    box-shadow: 0 0 10px rgba(255, 178, 36, 0.65), 0 0 24px rgba(255, 122, 26, 0.35);
+    opacity: 1;
     pointer-events: none;
   }
 
@@ -553,7 +602,7 @@
   }
 
   .ui5-tab-active {
-    color: var(--wt-blue);
+    color: var(--wt-gold-text);
     font-weight: 600;
   }
 
@@ -565,14 +614,15 @@
     bottom: -1px;
     height: 2.5px;
     border-radius: 3px 3px 0 0;
-    background-color: var(--wt-blue);
+    background: var(--wt-accent-grad);
+    box-shadow: 0 0 8px rgba(255, 178, 36, 0.7), 0 0 18px rgba(255, 122, 26, 0.35);
   }
 
   /* OpenUI5 SideNavigation Active Indicator */
   .ui5-sidenav-item-active {
     position: relative;
-    background-color: var(--wt-blue-soft);
-    color: var(--wt-blue);
+    background: linear-gradient(90deg, rgba(255, 178, 36, 0.16) 0%, rgba(255, 122, 26, 0.06) 100%);
+    color: var(--wt-gold-text);
     font-weight: 600;
   }
 
@@ -584,7 +634,8 @@
     bottom: 0.35rem;
     width: 3px;
     border-radius: 0 3px 3px 0;
-    background-color: var(--wt-blue);
+    background: var(--wt-accent-grad);
+    box-shadow: 0 0 8px rgba(255, 178, 36, 0.75), 0 0 16px rgba(255, 122, 26, 0.4);
   }
 
   /* Liquid Glass & Bento Card Surfaces */
@@ -619,7 +670,7 @@
     box-shadow: var(--wt-glass-shadow);
   }
 
-  /* ui-ux-pro-max: gold/orange gradient hairline on the sidebar right edge */
+  /* ui-ux-pro-max: neon gold/orange gradient hairline on the sidebar right edge */
   .wt-glass-rail::after {
     content: "";
     position: absolute;
@@ -628,8 +679,9 @@
     right: 0;
     width: 2px;
     border-radius: 999px;
-    background: linear-gradient(180deg, transparent 0%, #F2D69B 22%, #E6B85C 50%, #D98D3A 75%, transparent 100%);
-    opacity: 0.85;
+    background: linear-gradient(180deg, transparent 0%, #FFE066 16%, #FFB224 42%, #FF7A1A 74%, transparent 100%);
+    box-shadow: 0 0 10px rgba(255, 178, 36, 0.55), 0 0 22px rgba(255, 122, 26, 0.28);
+    opacity: 1;
     pointer-events: none;
   }
 
@@ -664,8 +716,8 @@
   }
 
   .wt-bento-tile:hover {
-    border-color: var(--wt-border-strong);
-    box-shadow: var(--ui5-card-shadow-hover);
+    border-color: var(--wt-gold-border);
+    box-shadow: var(--ui5-card-shadow-hover), 0 0 0 1px rgba(255, 166, 64, 0.12), 0 0 18px -6px rgba(255, 138, 26, 0.28);
   }
 
   /* Form Controls */

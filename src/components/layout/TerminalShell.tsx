@@ -366,12 +366,12 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
             className="flex items-center gap-2.5 min-w-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wt-blue)]/40"
             aria-label="WealthRio Beranda"
           >
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#F2D69B] via-[#E6B85C] to-[#B9653B] text-[#17191D] flex items-center justify-center shrink-0 shadow-xs">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#FFE066] via-[#FFB224] to-[#FF6A1A] text-[#1A1205] flex items-center justify-center shrink-0 shadow-[0_0_14px_rgba(255,154,31,0.55),0_0_28px_rgba(255,122,26,0.25)] ring-1 ring-[#FFD06A]/50">
               <span className="font-mono font-bold text-xs tracking-tight">WR</span>
             </div>
             {!collapsed && (
               <div className="min-w-0">
-                <div className="font-heading font-bold text-[15px] tracking-tight leading-tight text-[var(--wt-text)] truncate">
+                <div className="font-heading font-bold text-[15px] tracking-tight leading-tight wt-gold-grad-text truncate">
                   WealthRio
                 </div>
                 <div className="text-[10.5px] font-medium text-[var(--wt-muted)] truncate">
