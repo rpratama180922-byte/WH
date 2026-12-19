@@ -1,8 +1,23 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Database, Wifi, WifiOff } from 'lucide-react';
+import { BookOpen, Database, Presentation, Wifi, WifiOff } from 'lucide-react';
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import type { UnifiedModuleSpec } from '../../lib/core/platformArchitecture.ts';
 import { KnowledgeDrawerModal } from './KnowledgeDrawerModal.tsx';
+import { DeckGeneratorModal } from './DeckGeneratorModal.tsx';
+
+export type DeckContext = {
+  moduleId: string;
+  moduleTitle: string;
+  activeTab?: string;
+  activeTabLabel?: string;
+  subject?: string;
+  summary?: string;
+  metrics?: Array<{ label: string; value: string; source?: string; period?: string }>;
+  findings?: string[];
+  risks?: string[];
+  recommendations?: string[];
+  evidence?: Array<{ label: string; value: string; source: string; period?: string; url?: string }>;
+};
 
 export function ModuleWorkspaceShell({
   module,
@@ -10,6 +25,7 @@ export function ModuleWorkspaceShell({
   onSelectTab,
   tabBadges,
   rightToolbar,
+  deckContext,
   children,
 }: {
   module: UnifiedModuleSpec;
@@ -17,9 +33,11 @@ export function ModuleWorkspaceShell({
   onSelectTab: (tabId: string) => void;
   tabBadges?: Record<string, string | number>;
   rightToolbar?: React.ReactNode;
+  deckContext?: Partial<DeckContext>;
   children: React.ReactNode;
 }) {
   const [knowledgeOpen, setKnowledgeOpen] = useState(false);
+  const [deckOpen, setDeckOpen] = useState(false);
   const [deviceOnline, setDeviceOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine);
   const { overview } = useTerminal();
 
@@ -54,6 +72,15 @@ export function ModuleWorkspaceShell({
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {rightToolbar}
+            <button
+              type="button"
+              onClick={() => setDeckOpen(true)}
+              className="wt-btn-secondary"
+              data-testid="generate-deck-button"
+            >
+              <Presentation className="w-3.5 h-3.5 text-[var(--wt-gold-500)]" />
+              <span>Generate Investment Research Deck</span>
+            </button>
             <button
               type="button"
               onClick={() => setKnowledgeOpen(true)}
@@ -136,6 +163,13 @@ export function ModuleWorkspaceShell({
         open={knowledgeOpen}
         onClose={() => setKnowledgeOpen(false)}
         activeModuleId={module.id}
+      />
+      <DeckGeneratorModal
+        open={deckOpen}
+        onClose={() => setDeckOpen(false)}
+        module={module}
+        activeTab={activeTab}
+        deckContext={deckContext}
       />
     </div>
   );
