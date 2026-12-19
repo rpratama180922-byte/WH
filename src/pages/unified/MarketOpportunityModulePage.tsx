@@ -12,6 +12,7 @@ import { DividendsPage, SectorsPage } from '../DividendsAndSectorsPages.tsx';
 import { WatchlistsPage } from '../WorkspaceToolsPages.tsx';
 import { MarketOpportunityIntelligenceHubPage } from '../MarketOpportunityIntelligenceHubPage.tsx';
 import { EconomicOpportunityIntelligenceCenterPage } from '../EconomicOpportunityIntelligenceCenterPage.tsx';
+import { CrossMarketIntelligenceCenterPage } from '../CrossMarketIntelligenceCenterPage.tsx';
 
 const MODULE_01 = UNIFIED_MODULES[0];
 
@@ -127,6 +128,7 @@ export function MarketOpportunityModulePage({ initialTab }: { initialTab?: strin
             {[
               { id: 'hub', label: 'Opportunity Hub', icon: Radar },
               { id: 'economic-intelligence', label: 'Economic Intel Center', icon: Globe },
+              { id: 'cross-market-intelligence', label: 'Cross-Market Intel', icon: Radar },
               { id: 'markets', label: 'Pasar & Heatmap', icon: Globe },
               { id: 'stocks', label: 'Direktori Tbk', icon: Building2 },
               { id: 'screener', label: 'Screener Multi-Faktor', icon: Filter },
@@ -155,6 +157,7 @@ export function MarketOpportunityModulePage({ initialTab }: { initialTab?: strin
 
       {activeTab === 'hub' && <MarketOpportunityIntelligenceHubPage />}
       {activeTab === 'economic-intelligence' && <EconomicOpportunityIntelligenceCenterPage />}
+      {activeTab === 'cross-market-intelligence' && <CrossMarketIntelligenceCenterPage />}
       {activeTab === 'markets' && <MarketsPage />}
       {activeTab === 'stocks' && <StocksListPage />}
       {activeTab === 'screener' && <ScreenerPage />}
