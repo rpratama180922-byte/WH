@@ -98,6 +98,7 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
     legacyRoutes: ['/technical', '/quant-lab', '/backtest', '/econophysics', '/derivatives-bonds'],
     subTabs: [
       { id: 'overview', label: 'Quant Command', description: 'Peta metodologi kuantitatif, Execution Core & Deployment Risk Gate' },
+      { id: 'advanced-quant-lab', label: 'Advanced Quant Intel Lab', description: 'Deep learning research, TFT/TCN/GNN/RL, calibration, EVT, causal & robustness (research workspace)' },
       { id: 'technical', label: 'Teknikal', description: 'Grafik candlestick, multi-timeframe & indikator teknikal' },
       { id: 'econometrics', label: 'Ekonometrika & MC', description: 'GARCH, PCA, stasioneritas, SDE stokastik & Monte Carlo' },
       { id: 'backtesting', label: 'Backtesting Core', description: 'Engine JS/Python terpadu, Strategy Builder & Strategy Library' },
