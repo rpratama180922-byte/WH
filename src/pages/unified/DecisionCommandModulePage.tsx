@@ -6,6 +6,7 @@ import { ModuleWorkspaceShell } from '../../components/unified/ModuleWorkspaceSh
 import { StockOpportunityPanel } from '../../components/unified/StockOpportunityPanel.tsx';
 import { DecisionIntelligencePage } from '../DecisionIntelligencePage.tsx';
 import { DecisionBehaviorAnalyticsPage } from '../DecisionBehaviorAnalyticsPage.tsx';
+import { InvestmentIntelligenceIntegrationHubPage } from '../InvestmentIntelligenceIntegrationHubPage.tsx';
 import { DigitalTwinPage } from '../phase3/DigitalTwinPage.tsx';
 import { KnowledgeGraphPage } from '../phase3/KnowledgeGraphPage.tsx';
 import { ResearchAssistantPage } from '../phase3/ResearchAssistantPage.tsx';
@@ -41,6 +42,7 @@ export function DecisionCommandModulePage({ initialTab }: { initialTab?: string 
         </div>
       )}
 
+      {activeTab === 'integration-hub' && <InvestmentIntelligenceIntegrationHubPage />}
       {activeTab === 'behavioral-analytics' && <DecisionBehaviorAnalyticsPage />}
       {activeTab === 'digital-twin' && <DigitalTwinPage />}
       {activeTab === 'knowledge-graph' && <KnowledgeGraphPage />}
