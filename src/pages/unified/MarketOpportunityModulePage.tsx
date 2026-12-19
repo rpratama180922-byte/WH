@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { TrendingUp, TrendingDown, Globe, Filter, Layers, Coins, Bookmark, Building2 } from 'lucide-react';
+import { TrendingUp, TrendingDown, Globe, Filter, Layers, Coins, Bookmark, Building2, Radar } from 'lucide-react';
 import { UNIFIED_MODULES } from '../../lib/core/platformArchitecture.ts';
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import { formatIDR, formatPct, formatCompactIDR } from '../../lib/finance.ts';
@@ -10,6 +10,7 @@ import { MarketsPage, StocksListPage } from '../MarketPages.tsx';
 import { ScreenerPage } from '../ScreenerPage.tsx';
 import { DividendsPage, SectorsPage } from '../DividendsAndSectorsPages.tsx';
 import { WatchlistsPage } from '../WorkspaceToolsPages.tsx';
+import { MarketOpportunityIntelligenceHubPage } from '../MarketOpportunityIntelligenceHubPage.tsx';
 
 const MODULE_01 = UNIFIED_MODULES[0];
 
@@ -121,8 +122,9 @@ export function MarketOpportunityModulePage({ initialTab }: { initialTab?: strin
 
           <StockOpportunityPanel perspective="MARKET_OPPORTUNITY" limit={9} />
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
             {[
+              { id: 'hub', label: 'Opportunity Hub', icon: Radar },
               { id: 'markets', label: 'Pasar & Heatmap', icon: Globe },
               { id: 'stocks', label: 'Direktori Tbk', icon: Building2 },
               { id: 'screener', label: 'Screener Multi-Faktor', icon: Filter },
@@ -149,6 +151,7 @@ export function MarketOpportunityModulePage({ initialTab }: { initialTab?: strin
         </div>
       )}
 
+      {activeTab === 'hub' && <MarketOpportunityIntelligenceHubPage />}
       {activeTab === 'markets' && <MarketsPage />}
       {activeTab === 'stocks' && <StocksListPage />}
       {activeTab === 'screener' && <ScreenerPage />}

@@ -52,7 +52,8 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
     onlineOnlyActions: ['Sinkronisasi harga BEI, indeks, FX dan profil perusahaan'],
     legacyRoutes: ['/markets', '/stocks', '/screener', '/sectors', '/dividends', '/watchlists'],
     subTabs: [
-      { id: 'overview', label: 'Opportunity Hub', description: 'Ringkasan peluang pasar, rezim IHSG & radar kandidat teratas' },
+      { id: 'overview', label: 'Ringkasan Pasar', description: 'Ringkasan peluang pasar, rezim IHSG & radar kandidat teratas' },
+      { id: 'hub', label: 'Opportunity Hub', description: 'Genealogi peluang, transmisi ekonomi, expectation gap, kompetisi & lifecycle' },
       { id: 'markets', label: 'Pasar & Heatmap', description: 'IHSG, LQ45, heatmap sektoral & makro global' },
       { id: 'stocks', label: 'Direktori Tbk', description: 'Katalog lengkap emiten Bursa Efek Indonesia' },
       { id: 'screener', label: 'Screener', description: 'Penyaring fundamental, rasio kualitas & teknikal' },
