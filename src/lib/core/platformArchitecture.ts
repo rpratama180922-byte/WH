@@ -170,6 +170,7 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
     ],
     subTabs: [
       { id: 'decision-hub', label: 'Decision Ledger', description: 'Keputusan terstruktur, komite 12-peran & scorecard 7 dimensi' },
+      { id: 'behavioral-analytics', label: 'Behavioral Analytics', description: 'Forensik regret, kalibrasi keyakinan, kontaminasi keputusan, mutasi tesis & portabilitas framework' },
       { id: 'digital-twin', label: 'Digital Twin', description: 'Simulasi skenario Base/Bull/Bear/Stress & sensitivitas Tornado' },
       { id: 'knowledge-graph', label: 'Knowledge Graph', description: 'Graf relasi emiten, sektor, pengendali, makro & risiko' },
       { id: 'research-assistant', label: 'Asisten Riset AI', description: 'Orkestrator riset otonom (read-only, tanpa auto-approve)' },
