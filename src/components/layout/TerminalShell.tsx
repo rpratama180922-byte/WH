@@ -298,6 +298,19 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
     () => computeMarketStripSnapshot(overview, stocks),
     [overview, stocks]
   );
+  const moverTicker = useMemo(() => {
+    const gainers = (overview?.topGainers ?? []).slice(0, 6).map((g: any) => ({ symbol: g.symbol as string, changePct: Number(g.changePct ?? 0), up: true }));
+    const losers = ((overview as any)?.topLosers ?? []).slice(0, 4).map((l: any) => ({ symbol: l.symbol as string, changePct: Number(l.changePct ?? 0), up: false }));
+    const merged = [...gainers, ...losers].filter((m) => m.symbol);
+    return merged.length ? merged : gainers;
+  }, [overview]);
+  const [moverIdx, setMoverIdx] = useState(0);
+  useEffect(() => {
+    if (moverTicker.length <= 1) return;
+    const t = window.setInterval(() => setMoverIdx((i) => (i + 1) % moverTicker.length), 2200);
+    return () => window.clearInterval(t);
+  }, [moverTicker.length]);
+  useEffect(() => { setMoverIdx(0); }, [moverTicker.length]);
 
   const syncedTimeShort = lastSyncedAt
     ? new Date(lastSyncedAt).toLocaleTimeString('id-ID', {
@@ -1131,7 +1144,7 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
           <div
             data-testid="market-overview-strip"
             aria-label="Strip Ringkasan Pasar BEI"
-            className="print:hidden lg:mx-4 lg:mt-2 rounded-none lg:rounded-[10px] bg-[var(--wt-glass-bg)] border-b lg:border border-[var(--wt-glass-border)] px-3 sm:px-3"
+            className="print:hidden lg:mx-4 lg:mt-2 rounded-none lg:rounded-[10px] bg-[var(--wt-glass-bg)] border-b lg:border border-[var(--wt-glass-border)] px-3 sm:px-3 wt-fade-up"
           >
             <div className="max-w-[1600px] mx-auto flex items-center justify-between gap-3 py-1.5 overflow-x-auto wt-no-scrollbar text-[10.5px] sm:text-[11px] font-mono tabular-nums whitespace-nowrap">
               <div className="flex items-center gap-2 sm:gap-3 shrink-0">
@@ -1172,11 +1185,32 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
                 </span>
               </div>
 
+              {moverTicker.length > 0 && (
+                <div className="hidden md:flex items-center gap-2 min-w-0 px-2.5 py-1 rounded-md border border-[var(--wt-border)] bg-[var(--wt-elevated)]/70 overflow-hidden">
+                  <span className="text-[9px] font-semibold uppercase tracking-[0.06em] text-[var(--wt-gold-text)] shrink-0">Pergerakan Hari Ini</span>
+                  <span className="h-3 w-px bg-[var(--wt-border)] shrink-0" aria-hidden="true" />
+                  <div className="min-w-[120px]">
+                    {(() => {
+                      const m = moverTicker[moverIdx % moverTicker.length];
+                      const up = m.up && m.changePct >= 0;
+                      return (
+                        <span key={`${m.symbol}-${moverIdx}`} className="wt-ticker-swap inline-flex items-center gap-1.5 whitespace-nowrap">
+                          <span className="font-semibold text-[var(--wt-text)]">{m.symbol}</span>
+                          <span className={up ? 'text-[var(--wt-positive)] font-semibold' : 'text-[var(--wt-negative)] font-semibold'}>
+                            {up ? '▲' : '▼'} {formatPct(m.changePct)}
+                          </span>
+                        </span>
+                      );
+                    })()}
+                  </div>
+                </div>
+              )}
+
               <div className="flex items-center gap-2.5 sm:gap-3 shrink-0 text-[var(--wt-muted)]">
                 <span className="inline-flex items-center gap-1.5">
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
-                      marketStrip.isMarketOpen ? 'bg-[var(--wt-positive)]' : 'bg-[var(--wt-muted)]'
+                      marketStrip.isMarketOpen ? 'bg-[var(--wt-positive)] wt-soft-pulse' : 'bg-[var(--wt-muted)]'
                     }`}
                     aria-hidden="true"
                   />
@@ -1204,8 +1238,10 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
 
         {/* Main Scrollable Canvas */}
         <main className="flex-1 min-w-0 p-2.5 sm:p-4 lg:p-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-4 max-w-[1600px] w-full mx-auto space-y-3 overflow-x-clip">
-          <ModuleBriefAndInsightBar />
-          {children}
+          <div key={location.pathname} className="wt-page-enter space-y-3">
+            <ModuleBriefAndInsightBar />
+            {children}
+          </div>
         </main>
 
         {/* Persistent Engine Status Bar */}

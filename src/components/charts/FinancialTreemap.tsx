@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+﻿import React, { useMemo } from 'react';
 import type { EChartsCoreOption } from '../../lib/echartsLoader.ts';
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import { exportChartDatasetCSV, getChartThemeTokens } from '../../lib/chartEngine.ts';
@@ -80,7 +80,7 @@ export function FinancialTreemap({
     };
 
     return {
-      animationDuration: 900, animationEasing: 'cubicOut',
+      animationDuration: 1600, animationDurationUpdate: 900, animationEasing: 'cubicOut',
       tooltip: {
         formatter: (params: unknown) => {
           const data = (params as { data?: { name?: string; value?: number; changePct?: number; meta?: string } })?.data;
@@ -161,3 +161,4 @@ export function FinancialTreemap({
     </ChartShell>
   );
 }
+

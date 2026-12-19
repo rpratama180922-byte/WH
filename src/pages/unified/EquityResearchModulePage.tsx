@@ -9,6 +9,7 @@ import { StockOpportunityPanel } from '../../components/unified/StockOpportunity
 import { StockDetailPage } from '../MarketPages.tsx';
 import { ValuationPage, ResearchPage } from '../ResearchAndValuationPages.tsx';
 import { ResearchWorkbenchPage } from '../ResearchWorkbenchPage.tsx';
+import { CompanyIntelligenceProfilePage } from '../CompanyIntelligenceProfilePage.tsx';
 
 const MODULE_02 = UNIFIED_MODULES[1];
 
@@ -86,9 +87,10 @@ export function EquityResearchModulePage({
     >
       {activeTab === 'workspace' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
             {[
               { id: 'workspace', label: `Company 360 (${urlSymbol})`, sub: 'Profil, rasio, laporan & tesis', icon: Building2 },
+              { id: 'intelligence', label: 'Company Intelligence', sub: 'DNA, kualitas laba, valuasi & tesis terpadu', icon: Microscope },
               { id: 'valuation', label: 'Valuation Studio', sub: 'DCF, DDM, APV, RI, Graham & Sensitivity', icon: Calculator },
               { id: 'statements', label: 'Fundamental & Moat', sub: 'Kualitas laba, Piotroski/Beneish & AI Narasi', icon: FileSpreadsheet },
               { id: 'workbench', label: 'Workbench 20-Modul', sub: 'Segmen, katalis, bukti & Bull/Bear', icon: Microscope },
@@ -129,6 +131,7 @@ export function EquityResearchModulePage({
         </div>
       )}
 
+      {activeTab === 'intelligence' && <CompanyIntelligenceProfilePage symbol={urlSymbol} />}
       {activeTab === 'valuation' && <ValuationPage />}
       {activeTab === 'statements' && <ResearchPage />}
       {activeTab === 'workbench' && <ResearchWorkbenchPage />}

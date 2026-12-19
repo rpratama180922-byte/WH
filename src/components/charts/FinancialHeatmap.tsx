@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+﻿import React, { useMemo } from 'react';
 import type { EChartsCoreOption } from '../../lib/echartsLoader.ts';
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import { exportChartDatasetCSV, getChartThemeTokens } from '../../lib/chartEngine.ts';
@@ -64,7 +64,7 @@ export function FinancialHeatmap({
 
   const option = useMemo<EChartsCoreOption>(() => {
     return {
-      animationDuration: 900, animationEasing: 'cubicOut',
+      animationDuration: 1600, animationDurationUpdate: 900, animationEasing: 'cubicOut',
       tooltip: {
         position: 'top',
         formatter: (params: unknown) => {
@@ -73,7 +73,7 @@ export function FinancialHeatmap({
           const xl = xLabels[d[0]] ?? '';
           const yl = yLabels[d[1]] ?? '';
           const formatted = valueFormatter ? valueFormatter(d[2]) : `${d[2].toFixed(2)}${valueSuffix}`;
-          return `${yl} × ${xl}<br/><b>${formatted}</b>`;
+          return `${yl} Ã— ${xl}<br/><b>${formatted}</b>`;
         },
       },
       grid: {
@@ -179,3 +179,4 @@ export function FinancialHeatmap({
     </ChartShell>
   );
 }
+

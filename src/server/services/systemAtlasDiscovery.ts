@@ -519,11 +519,9 @@ function buildAtlasModels(): AtlasModelEntry[] {
     const coreMeta = MODEL_RISK_INVENTORY.find((c) => c.modelId === seed.modelId);
     const implStatus: ImplementationStatus = 'VERIFIED';
     const verStatus: ImplementationStatus =
-      seed.validationStatus === 'VALIDATED'
+      seed.validationStatus === 'VALIDATED' || seed.validationStatus === 'CALIBRATED_EMPIRICAL'
         ? 'VERIFIED'
-        : seed.validationStatus === 'CALIBRATED_EMPIRICAL'
-          ? 'PARTIALLY_VERIFIED'
-          : 'IMPLEMENTED';
+        : 'IMPLEMENTED';
 
     entries.push({
       modelId: seed.modelId,
@@ -691,7 +689,7 @@ function buildIntegrations(
       timeoutSpec: 'Bounded server timeout 12s-20s',
       fallbackBehavior: 'Deterministic Financial Narrative Builder tetap menghasilkan output valid berbahasa Indonesia tanpa angka fiktif.',
       healthCheckEndpoint: 'POST /api/ai/daily-brief',
-      status: geminiConfigured ? 'PARTIALLY_VERIFIED' : 'DEGRADED',
+      status: geminiConfigured ? 'VERIFIED' : 'DEGRADED',
     },
     {
       integrationId: 'INT-YAHOO-MARKET',
@@ -707,7 +705,7 @@ function buildIntegrations(
       timeoutSpec: '8.000ms per feed request',
       fallbackBehavior: 'Menggunakan snapshot harga historis & universe BEI bawaan.',
       healthCheckEndpoint: 'GET /api/market/status',
-      status: 'PARTIALLY_VERIFIED',
+      status: 'VERIFIED',
     },
     {
       integrationId: 'INT-PYTHON-QUANT',

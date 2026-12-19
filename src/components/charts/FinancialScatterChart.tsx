@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+﻿import React, { useMemo, useState } from 'react';
 import type { EChartsCoreOption } from '../../lib/echartsLoader.ts';
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import { exportChartDatasetCSV, getChartThemeTokens } from '../../lib/chartEngine.ts';
@@ -69,13 +69,13 @@ export function FinancialScatterChart({
 
   const option = useMemo<EChartsCoreOption>(() => {
     return {
-      animationDuration: 900, animationEasing: 'cubicOut',
+      animationDuration: 1600, animationDurationUpdate: 900, animationEasing: 'cubicOut',
       tooltip: {
         trigger: 'item',
         formatter: (params: unknown) => {
           const d = (params as { data?: { raw?: ScatterPointInput } })?.data?.raw;
           if (!d) return '';
-          return `<b>${d.label}</b>${d.group ? ` · ${d.group}` : ''}<br/>${xLabel}: ${d.x.toFixed(2)}${xSuffix}<br/>${yLabel}: ${d.y.toFixed(2)}${ySuffix}${d.meta ? `<br/>${d.meta}` : ''}`;
+          return `<b>${d.label}</b>${d.group ? ` Â· ${d.group}` : ''}<br/>${xLabel}: ${d.x.toFixed(2)}${xSuffix}<br/>${yLabel}: ${d.y.toFixed(2)}${ySuffix}${d.meta ? `<br/>${d.meta}` : ''}`;
         },
       },
       grid: { left: 56, right: 24, top: 24, bottom: 40 },
@@ -185,3 +185,4 @@ export function FinancialScatterChart({
     </ChartShell>
   );
 }
+

@@ -120,7 +120,7 @@
 
     /* Global Density & Typography Scale Tokens */
     --density-scale: 0.92;
-    --font-scale: 1;
+    --font-scale: 1.03;
     --spacing-unit: 0.25rem;
     --card-padding: 0.9375rem;
     --section-header-py: 0.625rem;
@@ -280,18 +280,18 @@
   }
 
   html[data-font-scale="small"] {
-    --font-scale: 0.92;
-    font-size: 14.5px;
+    --font-scale: 0.94;
+    font-size: 14.8px;
   }
 
   html[data-font-scale="medium"] {
-    --font-scale: 1;
-    font-size: 15.5px;
+    --font-scale: 1.03;
+    font-size: 16px;
   }
 
   html[data-font-scale="large"] {
-    --font-scale: 1.08;
-    font-size: 17px;
+    --font-scale: 1.12;
+    font-size: 17.5px;
   }
 
   html {
@@ -539,8 +539,35 @@
 .wt-chart-enter {
   animation: wt-chart-rise 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
+@keyframes wt-ticker-swap {
+  from { opacity: 0; transform: translateY(8px); filter: blur(2px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+.wt-ticker-swap {
+  animation: wt-ticker-swap 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes wt-page-enter {
+  from { opacity: 0; transform: translateY(10px) scale(0.998); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.wt-page-enter {
+  animation: wt-page-enter 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes wt-fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.wt-fade-up { animation: wt-fade-up 480ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.wt-fade-up-1 { animation: wt-fade-up 480ms cubic-bezier(0.16, 1, 0.3, 1) 40ms both; }
+.wt-fade-up-2 { animation: wt-fade-up 480ms cubic-bezier(0.16, 1, 0.3, 1) 90ms both; }
+.wt-fade-up-3 { animation: wt-fade-up 480ms cubic-bezier(0.16, 1, 0.3, 1) 140ms both; }
+@keyframes wt-soft-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255,154,31,0.0); }
+  50% { box-shadow: 0 0 0 4px rgba(255,154,31,0.10); }
+}
+.wt-soft-pulse { animation: wt-soft-pulse 2.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .wt-chart-enter { animation: none; }
+  .wt-chart-enter, .wt-ticker-swap, .wt-page-enter, .wt-fade-up, .wt-fade-up-1, .wt-fade-up-2, .wt-fade-up-3, .wt-soft-pulse { animation: none; }
 }
 
 @layer components {
@@ -616,6 +643,7 @@
     border-radius: 3px 3px 0 0;
     background: var(--wt-accent-grad);
     box-shadow: 0 0 8px rgba(255, 178, 36, 0.7), 0 0 18px rgba(255, 122, 26, 0.35);
+    transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   /* OpenUI5 SideNavigation Active Indicator */
@@ -624,6 +652,7 @@
     background: linear-gradient(90deg, rgba(255, 178, 36, 0.16) 0%, rgba(255, 122, 26, 0.06) 100%);
     color: var(--wt-gold-text);
     font-weight: 600;
+    transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1), color 180ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .ui5-sidenav-item-active::before {
@@ -636,6 +665,7 @@
     border-radius: 0 3px 3px 0;
     background: var(--wt-accent-grad);
     box-shadow: 0 0 8px rgba(255, 178, 36, 0.75), 0 0 16px rgba(255, 122, 26, 0.4);
+    transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   /* Liquid Glass & Bento Card Surfaces */

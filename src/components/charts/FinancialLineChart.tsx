@@ -93,8 +93,8 @@ export function FinancialLineChart({
     const hasSecondaryAxis = sampledData.series.some((s) => s.yAxisIndex === 1);
     return {
       animation: true,
-      animationDuration: 1400,
-      animationDurationUpdate: 750,
+      animationDuration: 1800,
+      animationDurationUpdate: 900,
       animationEasing: 'cubicOut',
       animationEasingUpdate: 'cubicInOut',
       tooltip: {

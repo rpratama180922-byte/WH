@@ -959,9 +959,9 @@ function adaptEChartOptionForMobile(
 
   // Aurum animation defaults (preserved when a chart sets its own) — flourish-like rise/draw-in
   if (opt.animation === undefined) opt.animation = true;
-  if (opt.animationThreshold === undefined) opt.animationThreshold = 2000;
-  if (opt.animationDuration === undefined) opt.animationDuration = 1200;
-  if (opt.animationDurationUpdate === undefined) opt.animationDurationUpdate = 750;
+  if (opt.animationThreshold === undefined) opt.animationThreshold = 4000;
+  if (opt.animationDuration === undefined) opt.animationDuration = 1800;
+  if (opt.animationDurationUpdate === undefined) opt.animationDurationUpdate = 900;
   if (opt.animationEasing === undefined) opt.animationEasing = 'cubicOut';
   if (opt.animationEasingUpdate === undefined) opt.animationEasingUpdate = 'cubicInOut';
 
@@ -997,12 +997,24 @@ function adaptEChartOptionForMobile(
     }
     if (t === 'bar') {
       if (!ss.emphasis) ss.emphasis = { focus: 'series', itemStyle: { shadowBlur: 10, shadowColor: 'rgba(255,154,31,0.35)' } };
-      if (ss.animationDelay === undefined) ss.animationDelay = (idx: number) => Math.min(idx * 18, 600);
-      if (ss.animationDelayUpdate === undefined) ss.animationDelayUpdate = (idx: number) => Math.min(idx * 8, 250);
-    }
-    if (t === 'line') {
+      if (ss.animationDelay === undefined) ss.animationDelay = (idx: number) => 80 + Math.min(idx * 28, 900);
+      if (ss.animationDelayUpdate === undefined) ss.animationDelayUpdate = (idx: number) => Math.min(idx * 10, 300);
       if (ss.animationDuration === undefined) ss.animationDuration = 1400;
       if (ss.animationEasing === undefined) ss.animationEasing = 'cubicOut';
+    }
+    if (t === 'line') {
+      if (ss.animationDuration === undefined) ss.animationDuration = 1800;
+      if (ss.animationEasing === undefined) ss.animationEasing = 'cubicOut';
+      if (ss.animationDelay === undefined) ss.animationDelay = (idx: number) => idx * 12;
+    }
+    if (t === 'pie') {
+      if (ss.animationType === undefined) ss.animationType = 'scale';
+      if (ss.animationEasing === undefined) ss.animationEasing = 'cubicOut';
+      if (ss.animationDuration === undefined) ss.animationDuration = 1200;
+      if (ss.animationDelay === undefined) ss.animationDelay = (idx: number) => idx * 80;
+    }
+    if (t === 'scatter' || t === 'effectScatter') {
+      if (ss.animationDelay === undefined) ss.animationDelay = (idx: number) => idx * 10;
     }
     // Annotation defaults (markLine / markPoint) — neon gold highlight
     if (ss.markLine && typeof ss.markLine === 'object') {

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+﻿import React, { useMemo, useState } from 'react';
 import type { EChartsCoreOption } from '../../lib/echartsLoader.ts';
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import {
@@ -110,7 +110,7 @@ export function FinancialEquityCurve({
 
   const option = useMemo<EChartsCoreOption>(() => {
     return {
-      animationDuration: 900, animationEasing: 'cubicOut',
+      animationDuration: 1600, animationDurationUpdate: 900, animationEasing: 'cubicOut',
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'cross', lineStyle: { color: tokens.border } },
@@ -229,3 +229,4 @@ export function FinancialEquityCurve({
     </ChartShell>
   );
 }
+

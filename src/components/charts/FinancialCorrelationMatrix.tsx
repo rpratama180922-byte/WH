@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+﻿import React, { useMemo } from 'react';
 import type { EChartsCoreOption } from '../../lib/echartsLoader.ts';
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import { exportChartDatasetCSV, getChartThemeTokens } from '../../lib/chartEngine.ts';
@@ -64,7 +64,7 @@ export function FinancialCorrelationMatrix({
 
   const option = useMemo<EChartsCoreOption>(() => {
     return {
-      animationDuration: 900, animationEasing: 'cubicOut',
+      animationDuration: 1600, animationDurationUpdate: 900, animationEasing: 'cubicOut',
       tooltip: {
         position: 'top',
         formatter: (params: unknown) => {
@@ -72,8 +72,8 @@ export function FinancialCorrelationMatrix({
           if (!d) return '';
           const colSym = symbols[d[0]] ?? '';
           const rowSym = symbols[d[1]] ?? '';
-          const label = mode === 'CORR' ? 'Korelasi (ρ)' : 'Kovarians';
-          return `<b>${rowSym} ↔ ${colSym}</b><br/>${label}: ${mode === 'CORR' ? d[2].toFixed(2) : d[2].toFixed(4)}`;
+          const label = mode === 'CORR' ? 'Korelasi (Ï)' : 'Kovarians';
+          return `<b>${rowSym} â†” ${colSym}</b><br/>${label}: ${mode === 'CORR' ? d[2].toFixed(2) : d[2].toFixed(4)}`;
         },
       },
       grid: { left: 60, right: 20, top: 14, bottom: 48 },
@@ -166,3 +166,4 @@ export function FinancialCorrelationMatrix({
     </ChartShell>
   );
 }
+

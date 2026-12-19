@@ -7,6 +7,7 @@ import { fmtSignedPct } from '../../lib/wnie/metricEngine.ts';
 import { WNIE_TEMPLATES, templateByKind } from '../../lib/wnie/templates.ts';
 import type { InfographicKind, WnieSpec } from '../../lib/wnie/types.ts';
 import { InfographicCanvas, type InfographicHandle } from './InfographicCanvas.tsx';
+import { NarrativeMetricChart } from './NarrativeMetricChart.tsx';
 
 function kindAvailable(kind: InfographicKind, spec: WnieSpec): boolean {
   const usable = spec.metrics.filter((m) => m.value !== null);
@@ -211,6 +212,8 @@ export function NarrativeInfographicPanel({ spec }: { spec: WnieSpec }) {
           <div ref={canvasWrapRef} className="rounded-xl border border-[var(--wt-border)] bg-[var(--wt-surface)] wt-aurum-glow-bg-2 p-2">
             <InfographicCanvas syntax={syntax} height={440} editable={false} onInstance={setHandle} testId="wnie-canvas" />
           </div>
+
+          <NarrativeMetricChart spec={effectiveSpec} height={260} />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {narrativeBlocks.map((block) => (

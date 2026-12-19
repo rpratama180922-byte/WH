@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+﻿import React, { useMemo } from 'react';
 import type { EChartsCoreOption } from '../../lib/echartsLoader.ts';
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import {
@@ -86,7 +86,7 @@ export function FinancialWaterfall({
 
   const option = useMemo<EChartsCoreOption>(() => {
     return {
-      animationDuration: 900, animationEasing: 'cubicOut',
+      animationDuration: 1600, animationDurationUpdate: 900, animationEasing: 'cubicOut',
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'shadow' },
@@ -201,3 +201,4 @@ export function FinancialWaterfall({
     </ChartShell>
   );
 }
+
