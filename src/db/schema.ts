@@ -2780,3 +2780,28 @@ export const intelligenceAuditLogs = pgTable(
   (t) => [index('intel_audit_user_symbol_idx').on(t.userId, t.symbol, t.createdAt)]
 );
 
+// Financial DNA & Economic Reality Intelligence — analysis runs (Phase B
+// persistence for Module 02). One row per run: input reference + output
+// summary + confidence/limitations, so every result is re-runnable and
+// historically comparable. DNA snapshots themselves are recomputed
+// deterministically from statements; this table stores the run record.
+export const financialDnaRuns = pgTable(
+  'financial_dna_runs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    symbol: text('symbol').notNull(),
+    periodLabel: text('period_label').notNull().default('latest'),
+    engineVersion: text('engine_version').notNull().default('FDNA-CORE-v1.0.0'),
+    modelVersion: text('model_version').notNull().default('FDNA-CORE-v1.0.0'),
+    inputRefJson: jsonb('input_ref_json').$type<Record<string, unknown>>().notNull().default({}),
+    outputJson: jsonb('output_json').$type<Record<string, unknown>>().notNull().default({}),
+    confidence: text('confidence').notNull().default('LOW'),
+    limitationsJson: jsonb('limitations_json').$type<string[]>().notNull().default([]),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('financial_dna_runs_user_symbol_idx').on(t.userId, t.symbol, t.createdAt)]
+);
+

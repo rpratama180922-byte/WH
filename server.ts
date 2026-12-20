@@ -225,6 +225,7 @@ async function startServer() {
       { dataIntelligenceRouter },
       { researchWorkbenchRouter },
       { accountabilityRouter },
+      { financialDnaRouter },
       { phase2Router, experimentsRouter },
       { phase3Router },
       { securityRouter },
@@ -254,6 +255,7 @@ async function startServer() {
       import('./src/server/routes/dataIntelligence.ts'),
       import('./src/server/routes/researchWorkbench.ts'),
       import('./src/server/routes/accountability.ts'),
+      import('./src/server/routes/financialDna.ts'),
       import('./src/server/routes/phase2.ts'),
       import('./src/server/routes/phase3.ts'),
       import('./src/server/routes/security.ts'),
@@ -295,6 +297,7 @@ async function startServer() {
     apiRouter.use('/v1/data-center', dataIntelligenceRouter);
     apiRouter.use('/v1/research-workbench', researchWorkbenchRouter);
     apiRouter.use('/v1/accountability', accountabilityRouter);
+    apiRouter.use('/v1/financial-dna', financialDnaRouter);
     apiRouter.use('/v1/phase2', phase2Router);
     apiRouter.use('/v1/experiments', experimentsRouter);
     apiRouter.use('/v1', quantV1Router);
