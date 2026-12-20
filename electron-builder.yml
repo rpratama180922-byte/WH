@@ -103,6 +103,9 @@ publish:
 win:
   icon: public/icons/icon.ico
   artifactName: "${productName}-Setup-${version}-${arch}.${ext}"
+  extraResources:
+    - from: build/python-deck
+      to: python-deck
   target:
     - target: nsis
       arch:

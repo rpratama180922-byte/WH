@@ -5,7 +5,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { toHireYourMckSpec, parseHireCheckOutput } from '../../lib/deckIntelligence/hireSpec.ts';
-import { resolvePythonExecutable } from '../services/pythonQuantRunner.ts';
+import { getPythonDir, resolvePythonExecutable } from '../services/pythonQuantRunner.ts';
 
 export const deckRouter = Router();
 
@@ -72,10 +72,225 @@ function pruneJobs(): void {
   }
 }
 
+type DeckPythonSource = 'env' | 'bundled' | 'system' | 'system-provisioned';
+
+export interface DeckPython {
+  executable: string | null;
+  source?: DeckPythonSource;
+  env: NodeJS.ProcessEnv;
+  error?: string;
+}
+
+const DECK_PY_IMPORT_PROBE = "import hire_your_mck.cli, pptx, openpyxl, jsonschema; print('DECK_PY_OK')";
+let cachedDeckPython: { key: string; py: DeckPython } | null = null;
+
+/** User-writable folder used when a system Python has no hire-your-mck yet. */
+function getDeckDepTarget(): string {
+  const configured = process.env.WEALTHRIO_DATA_DIR?.trim();
+  const base = configured ? path.resolve(configured) : path.join(os.homedir(), '.wealthrio');
+  return path.join(base, 'python-deck-deps');
+}
+
+/**
+ * Environment for running the deck CLI.
+ * - bundled: hermetic embedded runtime; ignore host Python env/user site.
+ * - system: keep user site enabled so pip --user / normal installs are found.
+ */
+function deckPythonEnv(kind: 'bundled' | 'system', extraPaths: string[] = []): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', PYTHONUNBUFFERED: '1' };
+  if (kind === 'bundled') {
+    delete env.PYTHONPATH;
+    delete env.PYTHONHOME;
+    delete env.PYTHONSTARTUP;
+    env.PYTHONNOUSERSITE = '1';
+    return env;
+  }
+  const parts = extraPaths.filter(Boolean);
+  if (env.PYTHONPATH) parts.push(env.PYTHONPATH);
+  try {
+    parts.push(getPythonDir());
+  } catch {
+    /* ignore */
+  }
+  if (parts.length) env.PYTHONPATH = parts.join(path.delimiter);
+  return env;
+}
+
+function runQuick(
+  exe: string,
+  args: string[],
+  timeoutMs: number,
+  env: NodeJS.ProcessEnv
+): Promise<{ ok: boolean; stdout: string; stderr: string; error?: string }> {
+  return new Promise((resolve) => {
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(exe, args, { cwd: process.cwd(), env, windowsHide: true, shell: false });
+    } catch (err) {
+      resolve({ ok: false, stdout: '', stderr: '', error: err instanceof Error ? err.message : String(err) });
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        /* already gone */
+      }
+      resolve({ ok: false, stdout, stderr, error: `timeout ${Math.round(timeoutMs / 1000)}s` });
+    }, timeoutMs);
+    child.stdout?.setEncoding('utf8');
+    child.stderr?.setEncoding('utf8');
+    child.stdout?.on('data', (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stderr?.on('data', (chunk: string) => {
+      stderr += chunk;
+    });
+    child.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ ok: false, stdout, stderr, error: err.message });
+    });
+    child.on('close', (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ ok: code === 0, stdout, stderr, error: code === 0 ? undefined : `exit ${code ?? 'null'}` });
+    });
+  });
+}
+
+async function hasDeckModule(exe: string, env: NodeJS.ProcessEnv, timeoutMs = 20_000): Promise<{ ok: boolean; detail: string }> {
+  const res = await runQuick(exe, ['-c', DECK_PY_IMPORT_PROBE], timeoutMs, env);
+  if (res.ok && res.stdout.includes('DECK_PY_OK')) return { ok: true, detail: '' };
+  return { ok: false, detail: (res.stderr || res.error || res.stdout || 'import hire_your_mck gagal').trim().slice(-300) };
+}
+
+function bundledDeckPythonCandidates(): string[] {
+  const exeName = process.platform === 'win32' ? 'python.exe' : 'python3';
+  const out: string[] = [];
+  const push = (p?: string | null) => {
+    if (p && p.trim()) out.push(path.resolve(p.trim()));
+  };
+  push(process.env.WEALTHRIO_DECK_PYTHON);
+  if (process.env.WEALTHRIO_RESOURCES_DIR?.trim()) {
+    push(path.join(process.env.WEALTHRIO_RESOURCES_DIR.trim(), 'python-deck', exeName));
+  }
+  try {
+    push(path.join(getPythonDir(), '..', 'python-deck', exeName));
+  } catch {
+    /* ignore */
+  }
+  if (process.env.WEALTHRIO_PYTHON_DIR?.trim()) {
+    push(path.join(path.resolve(process.env.WEALTHRIO_PYTHON_DIR.trim()), '..', 'python-deck', exeName));
+  }
+  push(path.join(process.cwd(), 'build', 'python-deck', exeName));
+  push(path.join(process.cwd(), 'python-deck', exeName));
+  return [...new Set(out)];
+}
+
+/** Last-resort provisioning: install hire-your-mck into a per-user folder for a system Python. */
+async function provisionSystemDeckDeps(python: string): Promise<{ ok: boolean; detail: string; target: string }> {
+  const target = getDeckDepTarget();
+  try {
+    fs.mkdirSync(target, { recursive: true });
+  } catch (err) {
+    return { ok: false, target, detail: `tidak dapat membuat folder ${target}: ${err instanceof Error ? err.message : String(err)}` };
+  }
+  const pipEnv: NodeJS.ProcessEnv = { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', PYTHONUNBUFFERED: '1' };
+  const install = await runQuick(
+    python,
+    ['-m', 'pip', 'install', '--disable-pip-version-check', '--no-input', '--upgrade', '--target', target, 'hire-your-mck'],
+    240_000,
+    pipEnv
+  );
+  if (!install.ok) {
+    return { ok: false, target, detail: (install.stderr || install.stdout || install.error || 'pip install gagal').trim().slice(-500) };
+  }
+  const probe = await hasDeckModule(python, deckPythonEnv('system', [target]));
+  return { ok: probe.ok, target, detail: probe.detail };
+}
+
+/**
+ * Resolve which Python runs the deck engine.
+ *
+ * Priority: bundled runtime (shipped in resources/python-deck, includes
+ * hire-your-mck) -> WEALTHRIO_DECK_PYTHON -> system Python that already has
+ * hire-your-mck -> system Python with automatic per-user pip install.
+ */
+export async function resolveDeckPython(forceRefresh = false): Promise<DeckPython> {
+  const key = JSON.stringify([
+    process.env.WEALTHRIO_DECK_PYTHON || '',
+    process.env.WEALTHRIO_PYTHON_DIR || '',
+    process.env.WEALTHRIO_RESOURCES_DIR || '',
+    process.env.WEALTHRIO_DATA_DIR || '',
+    process.env.PYTHONPATH || '',
+    process.cwd(),
+  ]);
+  if (!forceRefresh && cachedDeckPython?.key === key) return cachedDeckPython.py;
+
+  const failures: string[] = [];
+  for (const candidate of bundledDeckPythonCandidates()) {
+    if (!fs.existsSync(candidate)) continue;
+    const env = deckPythonEnv('bundled');
+    const probe = await hasDeckModule(candidate, env);
+    if (probe.ok) {
+      const py: DeckPython = { executable: candidate, source: 'bundled', env };
+      cachedDeckPython = { key, py };
+      return py;
+    }
+    failures.push(`runtime bawaan ${candidate}: ${probe.detail}`);
+  }
+
+  let system: { executable: string; version: string | null; error: string | null } | null = null;
+  try {
+    system = await resolvePythonExecutable();
+  } catch (err) {
+    failures.push(`deteksi Python sistem: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  if (system?.version) {
+    const systemEnv = deckPythonEnv('system');
+    const probe = await hasDeckModule(system.executable, systemEnv);
+    if (probe.ok) {
+      const py: DeckPython = { executable: system.executable, source: 'system', env: systemEnv };
+      cachedDeckPython = { key, py };
+      return py;
+    }
+    const provisioned = await provisionSystemDeckDeps(system.executable);
+    if (provisioned.ok) {
+      const py: DeckPython = {
+        executable: system.executable,
+        source: 'system-provisioned',
+        env: deckPythonEnv('system', [provisioned.target]),
+      };
+      cachedDeckPython = { key, py };
+      return py;
+    }
+    failures.push(`Python sistem ${system.executable}: ${probe.detail}; auto-install hire-your-mck gagal: ${provisioned.detail}`);
+  } else {
+    failures.push(`Python sistem tidak ditemukan${system?.error ? `: ${system.error}` : ''}`);
+  }
+
+  return {
+    executable: null,
+    env: deckPythonEnv('system'),
+    error:
+      'Runtime Python untuk deck engine tidak tersedia. Runtime bawaan (resources/python-deck) tidak ditemukan/rusak dan penyiapan Python sistem gagal. ' +
+      `Detail: ${failures.slice(0, 3).join(' | ').slice(0, 900)}`,
+  };
+}
+
 function runHireCli(
   python: string,
   args: string[],
-  timeoutMs: number
+  timeoutMs: number,
+  env: NodeJS.ProcessEnv
 ): Promise<{ code: number | null; stdout: string; stderr: string; timedOut: boolean; spawnError?: string }> {
   return new Promise((resolve) => {
     let stdout = '';
@@ -85,7 +300,7 @@ function runHireCli(
     try {
       child = spawn(python, ['-m', 'hire_your_mck.cli', ...args], {
         cwd: process.cwd(),
-        env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', PYTHONUNBUFFERED: '1' },
+        env: { ...env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', PYTHONUNBUFFERED: '1' },
         windowsHide: true,
         shell: false,
       });
@@ -128,7 +343,7 @@ function runHireCli(
 
 function friendlyHireError(stderr: string): string | null {
   if (/No module named ['"]?hire_your_mck/i.test(stderr)) {
-    return 'hire-your-mck belum terpasang pada Python runtime yang dipakai WealthRio. Jalankan: pip install "hire-your-mck" lalu coba lagi.';
+    return 'hire-your-mck tidak dapat diimpor oleh runtime Python deck yang terdeteksi. Periksa instalasi aplikasi (resources/python-deck) lalu coba lagi.';
   }
   return null;
 }
@@ -150,9 +365,11 @@ async function renderDeckBundle(options: {
   filenameBase: string;
   saveDir: string;
   outDir: string;
-  python: string;
+  python: DeckPython;
 }): Promise<DeckBundle> {
-  const { wealthrioSpec, filenameBase, saveDir, outDir, python } = options;
+  const { wealthrioSpec, filenameBase, saveDir, outDir, python: deckPy } = options;
+  const pythonExe = deckPy.executable as string;
+  const pythonEnv = deckPy.env;
   const { hireSpec, notes } = toHireYourMckSpec(wealthrioSpec);
   fs.mkdirSync(saveDir, { recursive: true });
   fs.mkdirSync(outDir, { recursive: true });
@@ -161,7 +378,7 @@ async function renderDeckBundle(options: {
   fs.writeFileSync(hirePath, JSON.stringify(hireSpec, null, 2), 'utf8');
   fs.writeFileSync(origPath, JSON.stringify(wealthrioSpec, null, 2), 'utf8');
 
-  const checkRun = await runHireCli(python, ['check', hirePath], 120_000);
+  const checkRun = await runHireCli(pythonExe, ['check', hirePath], 120_000, pythonEnv);
   const checkLog = `${checkRun.stdout}${checkRun.stderr ? `\n${checkRun.stderr}` : ''}`.slice(-6000);
   const qa: HireQa = { ...parseHireCheckOutput(checkRun.stdout), returnCode: checkRun.code, notes };
   const bundle: DeckBundle = {
@@ -173,7 +390,7 @@ async function renderDeckBundle(options: {
   };
 
   if (checkRun.spawnError) {
-    bundle.error = friendlyHireError(checkRun.stderr) || `Gagal menjalankan Python (${python}): ${checkRun.spawnError}`;
+    bundle.error = friendlyHireError(checkRun.stderr) || `Gagal menjalankan Python deck (${pythonExe}): ${checkRun.spawnError}`;
     return bundle;
   }
   const missing = friendlyHireError(checkLog);
@@ -193,7 +410,7 @@ async function renderDeckBundle(options: {
   }
 
   const theme = String(hireSpec?.meta?.theme || 'navy');
-  const renderRun = await runHireCli(python, ['render', hirePath, '--out', outDir, '--theme', theme], 300_000);
+  const renderRun = await runHireCli(pythonExe, ['render', hirePath, '--out', outDir, '--theme', theme], 300_000, pythonEnv);
   const renderLog = `${renderRun.stdout}${renderRun.stderr ? `\n${renderRun.stderr}` : ''}`;
   bundle.renderLog = renderLog.slice(-6000);
   qa.renderWarnings = renderLog
@@ -240,10 +457,10 @@ async function processDeckJob(job: DeckJob, wealthrioSpec: Record<string, any>):
   job.status = 'rendering';
   touch(job);
   try {
-    const py = await resolvePythonExecutable();
-    if (!py.version) {
+    const py = await resolveDeckPython();
+    if (!py.executable) {
       job.status = 'failed';
-      job.error = `Python runtime tidak tersedia: ${py.error || 'tidak ditemukan'}. Deck engine memerlukan Python + hire-your-mck.`;
+      job.error = py.error || 'Runtime Python deck engine tidak tersedia.';
       touch(job);
       return;
     }
@@ -253,7 +470,7 @@ async function processDeckJob(job: DeckJob, wealthrioSpec: Record<string, any>):
       filenameBase: job.filenameBase,
       saveDir: jobDir,
       outDir: path.join(jobDir, 'out'),
-      python: py.executable,
+      python: py,
     });
     job.qa = bundle.qa;
     job.check = bundle.check;
@@ -359,9 +576,9 @@ deckRouter.post('/render', async (req, res) => {
   const filenameBase = safeName(String(req.body?.filenameBase || 'wealthrio-deck'));
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wealthrio-deck-'));
   try {
-    const py = await resolvePythonExecutable();
-    if (!py.version) {
-      res.status(503).json({ error: `Python runtime tidak tersedia: ${py.error || 'tidak ditemukan'}.` });
+    const py = await resolveDeckPython();
+    if (!py.executable) {
+      res.status(503).json({ error: py.error || 'Runtime Python deck engine tidak tersedia.' });
       return;
     }
     const bundle = await renderDeckBundle({
@@ -369,7 +586,7 @@ deckRouter.post('/render', async (req, res) => {
       filenameBase,
       saveDir: tmp,
       outDir: path.join(tmp, 'out'),
-      python: py.executable,
+      python: py,
     });
     if (bundle.blocked) {
       res.status(422).json({ error: bundle.blocked, qa: bundle.qa, check: bundle.check });

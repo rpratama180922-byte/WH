@@ -212,7 +212,13 @@ function resolveEmbeddedRuntimePaths() {
   const resourcesDir = isPackaged
     ? process.resourcesPath
     : path.resolve(__dirname, '..');
-  return { serverEntry, distDir, pythonDir, resourcesDir };
+  const deckPythonDir = isPackaged
+    ? path.join(process.resourcesPath, 'python-deck')
+    : path.resolve(__dirname, '..', 'build', 'python-deck');
+  const deckPython = process.platform === 'win32'
+    ? path.join(deckPythonDir, 'python.exe')
+    : path.join(deckPythonDir, 'bin', 'python3');
+  return { serverEntry, distDir, pythonDir, resourcesDir, deckPython };
 }
 
 function updateBackendState(patch) {
@@ -257,7 +263,7 @@ async function startEmbeddedBackend() {
 
   stopEmbeddedBackend();
 
-  const { serverEntry, distDir, pythonDir, resourcesDir } = resolveEmbeddedRuntimePaths();
+  const { serverEntry, distDir, pythonDir, resourcesDir, deckPython } = resolveEmbeddedRuntimePaths();
   if (!fs.existsSync(serverEntry)) {
     const errMsg = `Bundled desktop server tidak ditemukan (${serverEntry}). Jalankan "npm run build && npm run build:server".`;
     updateBackendState({ state: 'error', lastError: errMsg });
@@ -293,6 +299,7 @@ async function startEmbeddedBackend() {
     WEALTHRIO_DIST_DIR: distDir,
     WEALTHRIO_PYTHON_DIR: pythonDir,
     WEALTHRIO_RESOURCES_DIR: resourcesDir,
+    WEALTHRIO_DECK_PYTHON: process.env.WEALTHRIO_DECK_PYTHON || userEnv.WEALTHRIO_DECK_PYTHON || deckPython,
   };
 
   let lastStderr = '';
