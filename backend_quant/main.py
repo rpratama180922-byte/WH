@@ -1,5 +1,5 @@
 """
-WealthTerminal Quantitative Lab — Standalone FastAPI Microservice Wrapper
+WealthTerminal Quantitative Lab â€” Standalone FastAPI Microservice Wrapper
 Delegates to shared pure-Python core engines (/python) and supports async job dispatch
 when deployed alongside Redis/PostgreSQL workers.
 """
@@ -115,7 +115,78 @@ import json as _json
 import subprocess as _subprocess
 import tempfile as _tempfile
 from pathlib import Path as _Path
-from fastapi.responses import FileResponse as _FileResponse
+from fastapi.responses import FileResponse as _FileResponse, Response as _Response
+
+_DECK_JOB_STORE: Dict[str, Dict[str, Any]] = {}
+_DECK_DIR = _Path(os.getenv("WEALTHRIO_DECK_DIR", str(_Path.cwd() / "release" / "deck-jobs")))
+_DECK_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _safe_name(name: str) -> str:
+    return "".join(ch for ch in str(name or "wealthrio-deck") if ch.isalnum() or ch in ("-", "_", ".")).strip("._") or "wealthrio-deck"
+
+
+def _run_deck_job(job_id: str, spec: Dict[str, Any], filename_base: str) -> None:
+    job = _DECK_JOB_STORE[job_id]
+    job["status"] = "rendering"
+    job_dir = _DECK_DIR / job_id
+    out_dir = job_dir / "out"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    spec_path = job_dir / f"{filename_base}.storyline.json"
+    spec_path.write_text(_json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
+    job["specPath"] = str(spec_path)
+    try:
+        check = _subprocess.run(["python", "-m", "hire_your_mck", "check", str(spec_path)], capture_output=True, text=True, timeout=120)
+        job["check"] = (check.stdout + "\n" + check.stderr)[-4000:]
+        render = _subprocess.run(["python", "-m", "hire_your_mck", "render", str(spec_path), "--out", str(out_dir), "--theme", str(spec.get("presentation", {}).get("theme") or "navy")], capture_output=True, text=True, timeout=300)
+        job["renderLog"] = (render.stdout + "\n" + render.stderr)[-4000:]
+        pptx_files = sorted(out_dir.glob("*.pptx"))
+        xlsx_files = sorted(out_dir.glob("*.xlsx"))
+        if not pptx_files:
+            raise RuntimeError((render.stdout + "\n" + render.stderr)[-2000:] or "No PPTX produced")
+        job["pptxPath"] = str(pptx_files[0])
+        job["xlsxPath"] = str(xlsx_files[0]) if xlsx_files else None
+        job["status"] = "completed"
+        job["message"] = "Deck rendered"
+    except Exception as exc:
+        job["status"] = "failed"
+        job["error"] = str(exc)[-4000:]
+
+
+@app.post("/api/deck/jobs")
+def create_deck_job(body: Dict[str, Any], background_tasks: BackgroundTasks):
+    spec = body.get("spec")
+    if not isinstance(spec, dict):
+        raise HTTPException(status_code=400, detail="spec object is required")
+    filename_base = _safe_name(body.get("filenameBase") or "wealthrio-deck")
+    job_id = str(uuid.uuid4())
+    _DECK_JOB_STORE[job_id] = {"jobId": job_id, "status": "queued", "filenameBase": filename_base, "createdAt": __import__('datetime').datetime.now().isoformat()}
+    background_tasks.add_task(_run_deck_job, job_id, spec, filename_base)
+    return {"jobId": job_id, "status": "queued"}
+
+
+@app.get("/api/deck/jobs/{job_id}")
+def get_deck_job(job_id: str):
+    job = _DECK_JOB_STORE.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Deck job not found")
+    return job
+
+
+@app.get("/api/deck/jobs/{job_id}/download")
+def download_deck_job(job_id: str, type: str = "pptx"):
+    job = _DECK_JOB_STORE.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Deck job not found")
+    if job.get("status") != "completed":
+        raise HTTPException(status_code=409, detail=f"Job status is {job.get('status')}")
+    path_key = "pptxPath" if type == "pptx" else "xlsxPath" if type == "xlsx" else "specPath"
+    file_path = job.get(path_key)
+    if not file_path or not _Path(file_path).exists():
+        raise HTTPException(status_code=404, detail=f"{type} not available")
+    media = "application/vnd.openxmlformats-officedocument.presentationml.presentation" if type == "pptx" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" if type == "xlsx" else "application/json"
+    name = _Path(file_path).name
+    return _FileResponse(file_path, media_type=media, filename=name)
 
 
 @app.post("/api/deck/render")
@@ -123,27 +194,17 @@ def render_deck(body: Dict[str, Any]):
     spec = body.get("spec")
     if not isinstance(spec, dict):
         raise HTTPException(status_code=400, detail="spec object is required")
-    filename_base = str(body.get("filenameBase") or "wealthrio-deck").replace("/", "_").replace("\\", "_")
+    filename_base = _safe_name(body.get("filenameBase") or "wealthrio-deck")
     with _tempfile.TemporaryDirectory(prefix="wealthrio-deck-") as td:
         td_path = _Path(td)
         spec_path = td_path / f"{filename_base}.json"
         out_dir = td_path / "out"
         out_dir.mkdir(parents=True, exist_ok=True)
         spec_path.write_text(_json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
-
-        # Validate spec first (best-effort; do not fake success)
-        check = _subprocess.run(["python", "-m", "hire_your_mck", "check", str(spec_path)], capture_output=True, text=True)
-        # Render regardless? No - if check fails badly, still try render but report; hire-your-mck render may work.
-        render = _subprocess.run(["python", "-m", "hire_your_mck", "render", str(spec_path), "--out", str(out_dir), "--theme", str(spec.get("presentation", {}).get("theme") or "navy")], capture_output=True, text=True)
+        check = _subprocess.run(["python", "-m", "hire_your_mck", "check", str(spec_path)], capture_output=True, text=True, timeout=120)
+        render = _subprocess.run(["python", "-m", "hire_your_mck", "render", str(spec_path), "--out", str(out_dir), "--theme", str(spec.get("presentation", {}).get("theme") or "navy")], capture_output=True, text=True, timeout=300)
         pptx_files = list(out_dir.glob("*.pptx"))
         if not pptx_files:
-            # fallback: try direct CLI name
-            render2 = _subprocess.run(["hire-your-mck", "render", str(spec_path), "--out", str(out_dir)], capture_output=True, text=True)
-            pptx_files = list(out_dir.glob("*.pptx"))
-            if not pptx_files:
-                raise HTTPException(status_code=500, detail={"message": "Render failed", "check": (check.stdout + check.stderr)[-4000:], "render": (render.stdout + render.stderr + render2.stdout + render2.stderr)[-4000:]})
-        pptx = pptx_files[0]
-        # copy to stable temp path outside context? FileResponse needs file to exist; return bytes instead
-        data = pptx.read_bytes()
-    from fastapi.responses import Response as _Response
+            raise HTTPException(status_code=500, detail={"message": "Render failed", "check": (check.stdout + check.stderr)[-4000:], "render": (render.stdout + render.stderr)[-4000:]})
+        data = pptx_files[0].read_bytes()
     return _Response(content=data, media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation", headers={"Content-Disposition": f'attachment; filename="{filename_base}.pptx"'})

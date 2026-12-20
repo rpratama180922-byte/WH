@@ -57,20 +57,40 @@ export function DeckGeneratorModal({
 
   const renderViaBackend = async () => {
     setBusy(true); setStatus(null);
+    const filenameBase = specFilename(module.code, context.subject || module.title).replace(/\.storyline\.json$/, '');
     try {
-      const res = await fetch('/api/deck/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ spec, filenameBase: specFilename(module.code, context.subject || module.title).replace(/\.storyline\.json$/, '') }) });
-      if (!res.ok) {
-        const text = await res.text();
-        throw new Error(text || `HTTP ${res.status}`);
+      // Prefer async job API
+      const jobRes = await fetch('/api/deck/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ spec, filenameBase }) });
+      if (jobRes.ok) {
+        const job = await jobRes.json();
+        const jobId = job.jobId || job.id;
+        if (jobId) {
+          setStatus(`Job ${jobId} queued. Waiting for render...`);
+          for (let i = 0; i < 60; i++) {
+            await new Promise((r) => setTimeout(r, 1500));
+            const s = await fetch(`/api/deck/jobs/${encodeURIComponent(jobId)}`);
+            if (!s.ok) break;
+            const js = await s.json();
+            setStatus(`Job ${jobId}: ${js.status || 'running'}${js.message ? ` — ${js.message}` : ''}`);
+            if (js.status === 'completed') {
+              const d = await fetch(`/api/deck/jobs/${encodeURIComponent(jobId)}/download?type=pptx`);
+              if (!d.ok) throw new Error('Download failed');
+              const blob = await d.blob();
+              const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `${filenameBase}.pptx`; a.click(); URL.revokeObjectURL(url);
+              setStatus(`Deck rendered and downloaded (${jobId}).`);
+              return;
+            }
+            if (js.status === 'failed') throw new Error(js.error || 'Render failed');
+          }
+          throw new Error('Timed out waiting for render job');
+        }
       }
+      // Fallback direct render
+      const res = await fetch('/api/deck/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ spec, filenameBase }) });
+      if (!res.ok) throw new Error((await res.text()) || `HTTP ${res.status}`);
       const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = specFilename(module.code, context.subject || module.title).replace(/\.storyline\.json$/, '.pptx');
-      a.click();
-      URL.revokeObjectURL(url);
-      setStatus('PPTX render requested from backend and downloaded (when backend renderer is available).');
+      const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `${filenameBase}.pptx`; a.click(); URL.revokeObjectURL(url);
+      setStatus('PPTX rendered and downloaded.');
     } catch (e: any) {
       setStatus(`Backend PPTX render unavailable (${e?.message ?? 'error'}). Spec JSON can still be downloaded and rendered with hire-your-mck CLI.`);
     } finally {
