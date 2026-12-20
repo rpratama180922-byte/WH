@@ -2,11 +2,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
+  ClipboardCheck,
+  FileSearch,
   FlaskConical,
+  GitCompareArrows,
   LineChart,
   Network,
   Plus,
   RefreshCw,
+  Save,
   Scale,
   Search,
   ShieldCheck,
@@ -21,6 +25,8 @@ import {
   buildInvestmentAccountabilityCenter,
   buildRealityMetrics,
   buildSimulatedAccountabilityDataset,
+  driverSupport,
+  SOURCE_REGISTRY,
   type CommitmentCategory,
   type CommitmentType,
   type EvidenceInput,
@@ -148,6 +154,19 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
   const [driverDraft, setDriverDraft] = useState({ name: '', metricCode: 'OPERATING_MARGIN', direction: 'UP' as 'UP' | 'DOWN', target: '', sensitivity: '0.7' });
   const [driverDrafts, setDriverDrafts] = useState<Array<ThesisDriver & { metricCode?: string }>>([]);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
+  const [apiCommitments, setApiCommitments] = useState<ManagementCommitment[]>([]);
+  const [snapshots, setSnapshots] = useState<any[]>([]);
+  const [auditRows, setAuditRows] = useState<any[]>([]);
+  const [pythonState, setPythonState] = useState<{ status: 'idle' | 'loading' | 'done' | 'error'; message?: string; data?: any }>({ status: 'idle' });
+  const [extractForm, setExtractForm] = useState({ title: '', url: '', publishedAt: new Date().toISOString().slice(0, 10), text: '' });
+  const [drafts, setDrafts] = useState<any[]>([]);
+  const [extracting, setExtracting] = useState(false);
+  const [extractEngine, setExtractEngine] = useState<string | null>(null);
+  const [compareInput, setCompareInput] = useState('');
+  const [compareRows, setCompareRows] = useState<any[]>([]);
+  const [compareLoading, setCompareLoading] = useState(false);
+  const [selectedThesisId, setSelectedThesisId] = useState<string | null>(null);
+  const [drawerNote, setDrawerNote] = useState('');
 
   useEffect(() => {
     try { window.localStorage.setItem(COMMITMENTS_KEY, JSON.stringify(localCommitments)); } catch { /* ignore */ }
@@ -203,6 +222,21 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
         setNewsItems(arr);
       })
       .catch(() => { if (alive) setNewsItems([]); });
+    return () => { alive = false; };
+  }, [symbol, isSim, refreshTick, apiFetch]);
+
+  useEffect(() => {
+    if (isSim) return;
+    let alive = true;
+    apiFetch<any>(`/api/v1/accountability/commitments/${encodeURIComponent(symbol)}`)
+      .then((d) => { if (alive) setApiCommitments(Array.isArray(d?.commitments) ? d.commitments : []); })
+      .catch(() => { if (alive) setApiCommitments([]); });
+    apiFetch<any>(`/api/v1/accountability/snapshots/${encodeURIComponent(symbol)}?limit=30`)
+      .then((d) => { if (alive) setSnapshots(Array.isArray(d?.snapshots) ? d.snapshots : []); })
+      .catch(() => { if (alive) setSnapshots([]); });
+    apiFetch<any>(`/api/v1/accountability/audit/${encodeURIComponent(symbol)}?limit=30`)
+      .then((d) => { if (alive) setAuditRows(Array.isArray(d?.audit) ? d.audit : []); })
+      .catch(() => { if (alive) setAuditRows([]); });
     return () => { alive = false; };
   }, [symbol, isSim, refreshTick, apiFetch]);
 
@@ -282,9 +316,12 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
 
     const notesCommitments: ManagementCommitment[] = localCommitments.filter((c) => c.symbol === effectiveSymbol);
     const seen = new Set<string>();
-    const commitments = [...serverCommitments, ...notesCommitments].filter((c) => {
-      if (seen.has(c.id)) return false;
+    const seenStatements = new Set<string>();
+    const commitments = [...apiCommitments, ...serverCommitments, ...notesCommitments].filter((c) => {
+      const key = (c.statement ?? '').trim().toLowerCase().slice(0, 160);
+      if (seen.has(c.id) || (key && seenStatements.has(key))) return false;
       seen.add(c.id);
+      if (key) seenStatements.add(key);
       return true;
     });
 
@@ -386,10 +423,11 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
         reality: assembled.reality,
         evidence: periodFilteredEvidence,
         theses: assembled.theses,
+        previousKpis: isSim ? null : (snapshots[0]?.kpisJson ?? null),
         dataClassification: assembled.classification,
         now: new Date().toISOString(),
       }),
-    [effectiveSymbol, assembled, periodFilteredEvidence]
+    [effectiveSymbol, assembled, periodFilteredEvidence, isSim, snapshots]
   );
 
   useEffect(() => {
@@ -399,6 +437,10 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
   const kpis = result.kpis;
   const credTrend = useMemo(() => {
     if (isSim) return assembled.credibilityHistory;
+    const scored = snapshots.filter((s) => s.credibilityScore != null);
+    if (scored.length >= 2) {
+      return [...scored].reverse().map((s) => ({ period: String(s.calculatedAt ?? '').slice(0, 10), score: Number(s.credibilityScore) }));
+    }
     const byDeadline = new Map<string, number[]>();
     for (const v of result.engine1.verdicts) {
       if (v.achievementRatio == null) continue;
@@ -407,7 +449,7 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
       byDeadline.set(yr, [...(byDeadline.get(yr) ?? []), Math.min(1, v.achievementRatio) * 100]);
     }
     return [...byDeadline.entries()].sort().map(([period, vals]) => ({ period, score: Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10 }));
-  }, [isSim, assembled, result.engine1.verdicts]);
+  }, [isSim, assembled, result.engine1.verdicts, snapshots]);
 
   const achievementChart = useMemo(() => {
     const items = result.engine1.verdicts.filter((v) => v.achievementRatio != null);
@@ -463,35 +505,262 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
     let serverNote = 'Tersimpan lokal (mode offline/dev).';
     if (!isSim) {
       try {
-        const compact = JSON.stringify({
-          v: 1, id: commitment.id, cat: commitment.category, type: commitment.commitmentType,
-          m: commitment.targetMetric, base: commitment.baselineValue, tgt: commitment.targetValue,
-          unit: commitment.targetUnit, dl: commitment.targetDeadline, spk: commitment.speaker,
-          url: commitment.sourceUrl, rev: 0, pd: commitment.publicationDate, sd: commitment.sourceDocument,
-        });
-        await apiFetch(`/api/v1/research-workbench/workspace/${encodeURIComponent(effectiveSymbol)}/evidence`, {
+        await apiFetch(`/api/v1/accountability/commitments/${encodeURIComponent(effectiveSymbol)}`, {
           method: 'POST',
           body: JSON.stringify({
-            claim: commitment.statement.slice(0, 1000),
-            source: commitment.sourceDocument.slice(0, 200),
+            companyName: commitment.companyName ?? null,
+            statement: commitment.statement,
+            sourceDocument: commitment.sourceDocument,
+            sourceUrl: commitment.sourceUrl,
             publicationDate: commitment.publicationDate,
-            dataPeriod: commitment.targetDeadline ? `target s.d. ${commitment.targetDeadline}` : 'lanjutan',
-            referencePage: commitment.speaker?.slice(0, 60) ?? '—',
-            evidenceCategory: 'ANALYST_ASSUMPTION',
-            confidence: 'MEDIUM',
-            verificationStatus: 'PENDING',
-            linkedSectionKey: 'commitment',
-            notes: compact.slice(0, 600),
+            speaker: commitment.speaker,
+            category: commitment.category,
+            commitmentType: commitment.commitmentType,
+            targetMetric: commitment.targetMetric,
+            baselineValue: commitment.baselineValue,
+            targetValue: commitment.targetValue,
+            targetUnit: commitment.targetUnit,
+            targetDeadline: commitment.targetDeadline,
+            revisionCount: 0,
+            sourceType: 'MANUAL',
           }),
         });
-        serverNote = 'Tersimpan ke Research Workbench (status PENDING — perlu review) + salinan lokal.';
+        serverNote = 'Tersimpan ke database (management_commitments, CONFIRMED oleh input manual) + salinan lokal.';
         setRefreshTick((t) => t + 1);
       } catch {
-        serverNote = 'Tersimpan lokal; sinkronisasi ke Research Workbench belum berhasil (workspace tidak ditemukan/offline).';
+        serverNote = 'Tersimpan lokal; penyimpanan ke database belum berhasil (offline/dev).';
       }
     }
     setSaveStatus(serverNote);
-    notify('success', 'Commitment record disimpan sebagai draft UNVERIFIED.');
+    notify('success', 'Commitment record disimpan.');
+  }
+
+  async function handleReviewCommitment(c: ManagementCommitment, action: 'CONFIRM' | 'REJECT') {
+    if (isSim) return;
+    const isServerRow = /^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(c.id);
+    if (isServerRow) {
+      try {
+        await apiFetch(`/api/v1/accountability/commitments/${encodeURIComponent(effectiveSymbol)}/${c.id}/review`, {
+          method: 'POST',
+          body: JSON.stringify({ action, note: `Manual review dari Accountability Center (${action})` }),
+        });
+        setSaveStatus(action === 'CONFIRM' ? 'Commitment dikonfirmasi (audit trail tercatat).' : 'Commitment ditolak/dibatalkan (audit trail tercatat).');
+        setRefreshTick((t) => t + 1);
+      } catch {
+        setSaveStatus('Review commitment gagal disimpan ke server; coba lagi saat backend tersedia.');
+      }
+      return;
+    }
+    if (action === 'REJECT') {
+      setLocalCommitments((prev) => prev.filter((x) => x.id !== c.id));
+      setApiCommitments((prev) => prev.filter((x) => x.id !== c.id));
+      setSaveStatus('Commitment lokal ditolak dan dihapus dari daftar aktif.');
+    } else {
+      setSaveStatus('Commitment lokal dikonfirmasi untuk siklus analisis ini.');
+    }
+  }
+
+  async function handleEvidenceReview(aId: string, status: 'VERIFIED' | 'DISPUTED') {
+    const isServerEvidence = serverEvidenceRows.some((r) => String(r.id) === aId);
+    try {
+      if (isServerEvidence) {
+        await apiFetch(`/api/v1/research-workbench/workspace/${encodeURIComponent(effectiveSymbol)}/evidence/${aId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ verificationStatus: status }),
+        });
+      } else {
+        await apiFetch(`/api/v1/accountability/audit/${encodeURIComponent(effectiveSymbol)}`, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'EVIDENCE_REVIEWED', entityType: 'EVIDENCE', entityId: aId, detail: { decision: status } }),
+        });
+      }
+      setSaveStatus(`Review evidence disimpan: ${status}.`);
+      setRefreshTick((t) => t + 1);
+    } catch {
+      setSaveStatus('Review evidence belum dapat disimpan (backend tidak tersedia); status lokal tidak diubah.');
+    }
+  }
+
+  async function handleSaveSnapshot() {
+    if (isSim) { setSaveStatus('Snapshot hanya untuk mode data aktual.'); return; }
+    try {
+      await apiFetch(`/api/v1/accountability/snapshots/${encodeURIComponent(effectiveSymbol)}`, {
+        method: 'POST',
+        body: JSON.stringify({
+          credibilityScore: result.kpis.credibilityIndex,
+          credibilityStatus: result.engine1.credibility.status,
+          components: result.engine1.credibility.components,
+          kpis: result.kpis,
+          engineSummary: {
+            engine1: { resultStatus: result.engine1.result_status, findings: result.engine1.findings },
+            engine2: { resultStatus: result.engine2.result_status, contradictions: result.kpis.evidenceContradictions },
+            engine3: { evaluations: result.engine3.evaluations.map((e) => ({ thesisId: e.thesisId, status: e.status, strengthScore: e.strengthScore })) },
+            integrations: result.integrations.map((f) => ({ id: f.id, integration: f.integration, severity: f.severity })),
+          },
+          methodologyVersion: result.methodologyVersion,
+          dataClassification: result.dataClassification,
+          verifiableCount: result.engine1.credibility.verifiableCount,
+        }),
+      });
+      setSaveStatus('Snapshot analisis disimpan — KPI delta & trend credibility kini dibandingkan terhadap snapshot ini.');
+      setRefreshTick((t) => t + 1);
+    } catch {
+      setSaveStatus('Gagal menyimpan snapshot (backend/database tidak tersedia).');
+    }
+  }
+
+  async function handleRunPython() {
+    setPythonState({ status: 'loading' });
+    const realityMap: Record<string, number | null> = {};
+    for (const m of assembled.reality) realityMap[m.code] = m.value;
+    try {
+      const data = await apiFetch<any>(`/api/v1/accountability/evaluate-python`, {
+        method: 'POST',
+        body: JSON.stringify({
+          commitments: assembled.commitments,
+          reality: realityMap,
+          theses: assembled.theses,
+          now: new Date().toISOString(),
+        }),
+      });
+      setPythonState({ status: 'done', data, message: `Python selesai (${data?.methodologyVersion ?? ''}).` });
+      if (!isSim) {
+        void apiFetch(`/api/v1/accountability/audit/${encodeURIComponent(effectiveSymbol)}`, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'PYTHON_EVALUATED', entityType: 'EVALUATION', detail: { credibilityScore: data?.credibility?.score ?? null, credibilityStatus: data?.credibility?.status ?? null } }),
+        }).catch(() => undefined);
+      }
+    } catch (e: any) {
+      setPythonState({ status: 'error', message: e?.message ?? 'Evaluasi Python tidak tersedia — perhitungan TypeScript tetap dipakai.' });
+    }
+  }
+
+  async function handleExtract(ev: React.FormEvent) {
+    ev.preventDefault();
+    if (!extractForm.title.trim() || extractForm.text.trim().length < 20) {
+      setSaveStatus('Judul dokumen dan teks (minimal 20 karakter) wajib untuk ekstraksi.');
+      return;
+    }
+    setExtracting(true);
+    try {
+      const data = await apiFetch<any>(`/api/v1/accountability/extract`, {
+        method: 'POST',
+        body: JSON.stringify({
+          symbol: effectiveSymbol,
+          documents: [{ title: extractForm.title, url: extractForm.url || null, publishedAt: extractForm.publishedAt || null, text: extractForm.text }],
+        }),
+      });
+      setDrafts(Array.isArray(data?.drafts) ? data.drafts : []);
+      setExtractEngine(`${data?.engine ?? 'heuristic'} · ${data?.model ?? ''}`);
+      setSaveStatus('Draft ekstraksi diterima — periksa setiap kutipan sebelum menyimpan sebagai commitment.');
+    } catch {
+      setSaveStatus('Pipeline ekstraksi tidak tersedia (backend/AI offline). Tempel teks tetap dapat dipakai sebagai commitment manual.');
+      setDrafts([]);
+    } finally {
+      setExtracting(false);
+    }
+  }
+
+  async function handleSaveDraft(draft: any) {
+    const commitment: ManagementCommitment = {
+      id: `USER-${Date.now().toString(36)}`,
+      symbol: effectiveSymbol,
+      companyName: assembled.companyName,
+      statement: String(draft.statement ?? ''),
+      sourceDocument: String(draft.sourceDocument ?? extractForm.title),
+      sourceUrl: draft.sourceUrl ?? null,
+      publicationDate: String(draft.publicationDate ?? extractForm.publishedAt ?? new Date().toISOString().slice(0, 10)),
+      speaker: draft.speaker ?? null,
+      category: (CATEGORIES.includes(draft.category) ? draft.category : 'OTHER_STRATEGIC') as CommitmentCategory,
+      commitmentType: (TYPES.includes(draft.commitmentType) ? draft.commitmentType : 'GUIDANCE') as CommitmentType,
+      targetMetric: draft.targetMetric ?? null,
+      baselineValue: draft.baselineValue ?? null,
+      targetValue: draft.targetValue ?? null,
+      targetUnit: draft.targetUnit ?? null,
+      targetDeadline: draft.targetDeadline ?? null,
+      confidenceLanguage: draft.confidenceLanguage ?? null,
+      revisionCount: 0,
+      dataClassification: 'UNVERIFIED',
+    };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(commitment.publicationDate)) commitment.publicationDate = new Date().toISOString().slice(0, 10);
+    setLocalCommitments((prev) => [commitment, ...prev]);
+    if (!isSim) {
+      try {
+        await apiFetch(`/api/v1/accountability/commitments/${encodeURIComponent(effectiveSymbol)}`, {
+          method: 'POST',
+          body: JSON.stringify({
+            companyName: commitment.companyName, statement: commitment.statement, sourceDocument: commitment.sourceDocument,
+            sourceUrl: commitment.sourceUrl, publicationDate: commitment.publicationDate, speaker: commitment.speaker,
+            category: commitment.category, commitmentType: commitment.commitmentType, targetMetric: commitment.targetMetric,
+            baselineValue: commitment.baselineValue, targetValue: commitment.targetValue, targetUnit: commitment.targetUnit,
+            targetDeadline: commitment.targetDeadline, confidenceLanguage: commitment.confidenceLanguage,
+            revisionCount: 0, sourceType: 'AI_EXTRACTED_DRAFT', rawExtractJson: draft,
+          }),
+        });
+        setSaveStatus('Draft ekstraksi disimpan sebagai AI_EXTRACTED_DRAFT (NEEDS_REVIEW) — konfirmasi manual sebelum dihitung penuh.');
+        setRefreshTick((t) => t + 1);
+      } catch {
+        setSaveStatus('Draft disimpan lokal sebagai NEEDS_REVIEW; sinkronisasi database belum berhasil.');
+      }
+    }
+    setDrafts((prev) => prev.filter((d) => d !== draft));
+  }
+
+  async function handleCompare() {
+    const symbols = compareInput.split(/[,\s]+/).map((s) => s.trim().toUpperCase().replace(/\.JK$/i, '')).filter(Boolean).slice(0, 4);
+    if (!symbols.length) return;
+    setCompareLoading(true);
+    const rows: any[] = [];
+    for (const sym of symbols) {
+      const snap = stocks.find((s) => s.symbol === sym);
+      let metrics: RealityMetric[] = [];
+      try {
+        const d = await fetchJson<any>(`/api/market/stocks/${encodeURIComponent(sym)}`);
+        const stmts = d?.financials?.statements ?? d?.statements ?? [];
+        const ratios = d?.financials?.ratios ?? d?.ratios ?? [];
+        metrics = buildRealityMetrics({ statements: stmts, ratios });
+      } catch { /* snapshot fallback below */ }
+      if (!metrics.length && snap?.ratios) {
+        const r = snap.ratios;
+        metrics = [
+          { code: 'REVENUE_GROWTH', label: 'Revenue growth', value: r.revenueGrowthPct, unit: '%', source: 'snapshot', classification: 'LIVE' },
+          { code: 'OPERATING_MARGIN', label: 'Operating margin', value: r.operatingMarginPct, unit: '%', source: 'snapshot', classification: 'LIVE' },
+          { code: 'ROE', label: 'ROE', value: r.roePct, unit: '%', source: 'snapshot', classification: 'LIVE' },
+          { code: 'DER', label: 'DER', value: r.der, unit: 'x', source: 'snapshot', classification: 'LIVE' },
+        ];
+      }
+      const byCode = new Map(metrics.map((m) => [m.code, m.value]));
+      rows.push({
+        symbol: sym, name: snap?.name ?? sym, sector: snap?.sectorName ?? '—',
+        changePct: snap?.changePct ?? null,
+        revenueGrowth: byCode.get('REVENUE_GROWTH') ?? null,
+        operatingMargin: byCode.get('OPERATING_MARGIN') ?? null,
+        roe: byCode.get('ROE') ?? null,
+        der: byCode.get('DER') ?? null,
+      });
+    }
+    setCompareRows(rows);
+    setCompareLoading(false);
+  }
+
+  async function handleSaveDrawerNote() {
+    const note = drawerNote.trim();
+    if (!note || !drawer) return;
+    if (!isSim) {
+      try {
+        await apiFetch(`/api/v1/accountability/audit/${encodeURIComponent(effectiveSymbol)}`, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'ANALYST_NOTE', entityType: 'EVIDENCE', entityId: drawer.title.slice(0, 120), detail: { note } }),
+        });
+        setSaveStatus('Catatan analis tersimpan ke audit trail.');
+        setRefreshTick((t) => t + 1);
+      } catch {
+        setSaveStatus('Catatan belum tersimpan ke server (offline).');
+      }
+    } else {
+      setSaveStatus('Catatan analis (mode demo tidak disimpan ke database).');
+    }
+    setDrawerNote('');
   }
 
   function handleAddDriverDraft() {
@@ -668,6 +937,37 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
             ))}
           </select>
         </div>
+
+        <div className="mt-3 flex flex-wrap items-end gap-2">
+          <div>
+            <label className="text-[11px] font-mono text-[var(--wt-muted)] block">Bandingkan emiten lain (maks 4, pisahkan koma)</label>
+            <input className="wt-input !py-1.5 !px-2.5 !text-xs font-mono min-w-[240px]" placeholder="mis. BBCA, TLKM, ANTM" value={compareInput} onChange={(e) => setCompareInput(e.target.value)} disabled={isSim} />
+          </div>
+          <button type="button" onClick={handleCompare} disabled={isSim || compareLoading} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--wt-border)] text-[11px] text-[var(--wt-text)] hover:bg-[var(--wt-blue-soft)] disabled:opacity-50">
+            <GitCompareArrows className="w-3.5 h-3.5" /> {compareLoading ? 'Memuat…' : 'Bandingkan'}
+          </button>
+        </div>
+        {compareRows.length > 0 && (
+          <div className="mt-3 overflow-auto">
+            <table className="w-full text-[11px]">
+              <thead><tr className="text-[var(--wt-muted)] border-b border-[var(--wt-border)]"><th className="p-2 text-left">Emiten</th><th className="p-2 text-left">Sektor</th><th className="p-2 text-right">Δ Harga</th><th className="p-2 text-right">Revenue Growth</th><th className="p-2 text-right">Operating Margin</th><th className="p-2 text-right">ROE</th><th className="p-2 text-right">DER</th></tr></thead>
+              <tbody>
+                {compareRows.map((r) => (
+                  <tr key={r.symbol} className="border-b border-[var(--wt-border)] cursor-pointer hover:bg-[var(--wt-blue-soft)]" onClick={() => selectSymbol(r.symbol)}>
+                    <td className="p-2 font-mono font-semibold text-[var(--wt-text)]">{r.symbol}</td>
+                    <td className="p-2 text-[var(--wt-muted)]">{r.sector}</td>
+                    <td className="p-2 font-mono text-right">{fmtVal(r.changePct, '%')}</td>
+                    <td className="p-2 font-mono text-right">{fmtVal(r.revenueGrowth, '%')}</td>
+                    <td className="p-2 font-mono text-right">{fmtVal(r.operatingMargin, '%')}</td>
+                    <td className="p-2 font-mono text-right">{fmtVal(r.roe, '%')}</td>
+                    <td className="p-2 font-mono text-right">{fmtVal(r.der, 'x')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="text-[10px] text-[var(--wt-muted)] mt-1">Klik baris untuk menjadikan emiten aktif. Metrik dari laporan keuangan/snapshot per emiten — bukan skor gabungan.</div>
+          </div>
+        )}
       </Panel>
 
       {isSim && (
@@ -691,7 +991,7 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
       <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-2.5">
         <button type="button" className="text-left" onClick={() => setPanel('accountability')} title="Klik untuk membuka Management Accountability evidence">
           <KpiMetric label="Management Credibility Index" value={kpis.credibilityIndex != null ? `${kpis.credibilityIndex}/100` : 'INSUFFICIENT EVIDENCE'}
-            subValue={isSim && credTrend.length >= 2 ? `Δ periode ${credTrend[credTrend.length - 1].score - credTrend[credTrend.length - 2].score >= 0 ? '+' : ''}${(credTrend[credTrend.length - 1].score - credTrend[credTrend.length - 2].score).toFixed(0)} poin (simulasi)` : 'Δ periode: INSUFFICIENT DATA'}
+            subValue={result.kpiDeltas.credibilityIndex != null ? `Δ ${result.kpiDeltas.credibilityIndex >= 0 ? '+' : ''}${result.kpiDeltas.credibilityIndex} vs snapshot sebelumnya` : 'Δ periode: INSUFFICIENT DATA (belum ada snapshot)'}
             tone={kpis.credibilityIndex == null ? 'warning' : kpis.credibilityIndex >= 70 ? 'positive' : kpis.credibilityIndex >= 45 ? 'warning' : 'negative'} />
         </button>
         <button type="button" className="text-left" onClick={() => setPanel('accountability')} title="Klik untuk bukti fulfilled commitments">
@@ -790,6 +1090,7 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
                   <th className="p-2 text-left">Commitment (kutipan asli)</th><th className="p-2 text-left">Kategori / Tipe</th>
                   <th className="p-2 text-left">Target</th><th className="p-2 text-left">Aktual</th><th className="p-2 text-left">Achievement</th>
                   <th className="p-2 text-left">Status</th><th className="p-2 text-left">Deadline</th><th className="p-2 text-left">Sumber</th>
+                  {!isSim && <th className="p-2 text-left">Manual Review</th>}
                 </tr></thead>
                 <tbody>
                   {assembled.commitments.length === 0 && (
@@ -807,6 +1108,14 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
                         <td className="p-2">{v && <StatusTextBadge label={v.status} tone={commitmentStatusTone(v.status)} />}</td>
                         <td className="p-2 font-mono text-[var(--wt-muted)]">{c.targetDeadline ?? '—'}</td>
                         <td className="p-2 text-[var(--wt-muted)] max-w-[180px] truncate" title={c.sourceUrl ?? c.sourceDocument}>{c.sourceDocument}</td>
+                        {!isSim && (
+                          <td className="p-2 whitespace-nowrap">
+                            <button type="button" className="px-2 py-1 rounded-md border border-[var(--wt-border)] text-[10px] text-[var(--wt-text)] hover:bg-[var(--wt-blue-soft)] mr-1"
+                              onClick={(e) => { e.stopPropagation(); void handleReviewCommitment(c, 'CONFIRM'); }}>Confirm</button>
+                            <button type="button" className="px-2 py-1 rounded-md border border-[var(--wt-border)] text-[10px] text-[var(--wt-muted)] hover:bg-[var(--wt-negative)]/10"
+                              onClick={(e) => { e.stopPropagation(); void handleReviewCommitment(c, 'REJECT'); }}>Reject</button>
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
@@ -820,6 +1129,130 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
                 return n > 0 ? <StatusTextBadge key={s} label={`${s} · ${n}`} tone={commitmentStatusTone(s)} /> : null;
               })}
             </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <button type="button" onClick={handleSaveSnapshot} disabled={isSim} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--wt-blue-soft)] border border-[var(--wt-gold-border)] text-[11px] text-[var(--wt-text)] disabled:opacity-50">
+                <Save className="w-3.5 h-3.5" /> Simpan snapshot analisis
+              </button>
+              <button type="button" onClick={handleRunPython} disabled={pythonState.status === 'loading'} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--wt-border)] text-[11px] text-[var(--wt-text)] hover:bg-[var(--wt-blue-soft)] disabled:opacity-50">
+                <ClipboardCheck className="w-3.5 h-3.5" /> {pythonState.status === 'loading' ? 'Python menghitung…' : 'Verifikasi via Python (deterministik)'}
+              </button>
+              {saveStatus && <span className="text-[10px] text-[var(--wt-muted)]">{saveStatus}</span>}
+            </div>
+            {pythonState.status === 'done' && pythonState.data && (
+              <div className="mt-2 rounded-xl border border-[var(--wt-border)] px-3 py-2 text-[11px] text-[var(--wt-text)]">
+                <span className="font-mono text-[10px] text-[var(--wt-muted)]">PYTHON · {pythonState.data.methodologyVersion} · </span>
+                Credibility: {pythonState.data.credibility?.score != null ? `${pythonState.data.credibility.score}/100` : pythonState.data.credibility?.status} ·{' '}
+                {Array.isArray(pythonState.data.verdicts) ? `${pythonState.data.verdicts.filter((v: any) => v.status === 'FULFILLED').length} fulfilled / ${pythonState.data.verdicts.length} commitment` : ''}
+                <span className="text-[var(--wt-muted)]"> — hasil Python dibandingkan dengan perhitungan TypeScript di atas (paritas metodologi IAC-CORE-v1).</span>
+              </div>
+            )}
+            {pythonState.status === 'error' && <div className="mt-2 text-[10px] text-[var(--wt-warning)]">{pythonState.message}</div>}
+
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mt-4">
+              <FinancialBarChart
+                title="Management Guidance Accuracy by Type"
+                subtitle="Rata-rata achievement per tipe komitmen (EXPLICIT/GUIDANCE/…). Aspirational tidak terukur dan tidak dihitung."
+                categories={result.guidanceByType.map((g) => g.type)}
+                series={[{ name: 'Mean achievement %', values: result.guidanceByType.map((g) => g.meanAchievementPct) }]}
+                valueSuffix="%"
+                emptyMessage="INSUFFICIENT DATA — belum ada komitmen terukur per tipe."
+                height={200}
+              />
+              <div>
+                <div className="text-[11px] font-semibold text-[var(--wt-text)] mb-2">Commitment Performance by Category</div>
+                <table className="w-full text-[11px]">
+                  <thead><tr className="text-[var(--wt-muted)] border-b border-[var(--wt-border)]"><th className="p-2 text-left">Kategori</th><th className="p-2 text-right">N</th><th className="p-2 text-right">Terukur</th><th className="p-2 text-right">Mean Achievement</th><th className="p-2 text-right">Fulfilled</th><th className="p-2 text-right">Missed/Partial</th></tr></thead>
+                  <tbody>
+                    {result.categoryPerformance.length === 0 && <tr><td colSpan={6} className="p-2 text-[var(--wt-muted)]">INSUFFICIENT DATA</td></tr>}
+                    {result.categoryPerformance.map((c) => (
+                      <tr key={c.category} className="border-b border-[var(--wt-border)]">
+                        <td className="p-2 font-mono text-[10px]">{c.category}</td>
+                        <td className="p-2 font-mono text-right">{c.commitments}</td>
+                        <td className="p-2 font-mono text-right">{c.measurable}</td>
+                        <td className="p-2 font-mono text-right">{c.meanAchievementPct != null ? `${c.meanAchievementPct}%` : '—'}</td>
+                        <td className="p-2 font-mono text-right text-[var(--wt-positive)]">{c.fulfilled}</td>
+                        <td className="p-2 font-mono text-right text-[var(--wt-negative)]">{c.missedOrPartial}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mt-4">
+              <div>
+                <div className="text-[11px] font-semibold text-[var(--wt-text)] mb-2">Management Accountability Heatmap (kategori × status)</div>
+                <table className="w-full text-[11px]">
+                  <thead><tr className="text-[var(--wt-muted)] border-b border-[var(--wt-border)]"><th className="p-2 text-left">Kategori</th><th className="p-2 text-center">Fulfilled</th><th className="p-2 text-center">On Track / Belum Jatuh Tempo</th><th className="p-2 text-center">Missed / Partial</th><th className="p-2 text-center">Unverifiable</th></tr></thead>
+                  <tbody>
+                    {result.categoryPerformance.length === 0 && <tr><td colSpan={5} className="p-2 text-[var(--wt-muted)]">INSUFFICIENT DATA</td></tr>}
+                    {result.categoryPerformance.map((c) => {
+                      const vs = result.engine1.verdicts.filter((v) => assembled.commitments.find((x) => x.id === v.commitmentId)?.category === c.category);
+                      const cell = (n: number, positive = false) => (
+                        <td className="p-2 text-center font-mono" style={{ background: n === 0 ? 'transparent' : positive ? 'rgba(16,185,129,0.18)' : 'rgba(245,158,11,0.16)' }}>{n > 0 ? n : '—'}</td>
+                      );
+                      return (
+                        <tr key={c.category} className="border-b border-[var(--wt-border)]">
+                          <td className="p-2 font-mono text-[10px]">{c.category}</td>
+                          {cell(vs.filter((v) => v.status === 'FULFILLED').length, true)}
+                          {cell(vs.filter((v) => v.status === 'ON_TRACK' || v.status === 'NOT_YET_DUE').length, true)}
+                          {cell(vs.filter((v) => v.status === 'MISSED' || v.status === 'PARTIALLY_FULFILLED' || v.status === 'DELAYED').length)}
+                          {cell(vs.filter((v) => v.status === 'UNVERIFIABLE' || v.status === 'NEEDS_REVIEW').length)}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div>
+                <div className="text-[11px] font-semibold text-[var(--wt-text)] mb-2">Fulfillment Gap (100% − achievement per komitmen terukur)</div>
+                <div className="space-y-1.5">
+                  {result.engine1.verdicts.filter((v) => v.achievementRatio != null).sort((a, b) => (b.achievementRatio ?? 0) - (a.achievementRatio ?? 0)).slice(0, 8).map((v) => {
+                    const gap = Math.max(0, 100 - Math.round(Math.min(1, v.achievementRatio as number) * 100));
+                    const c = assembled.commitments.find((x) => x.id === v.commitmentId);
+                    return (
+                      <div key={v.commitmentId} className="flex items-center gap-2 text-[10px]">
+                        <span className="w-36 shrink-0 font-mono text-[var(--wt-muted)] truncate">{c?.targetMetric ?? v.commitmentId}</span>
+                        <span className="flex-1 h-2 rounded-full bg-[var(--wt-elevated)] overflow-hidden"><span className="block h-full bg-[var(--wt-warning)]" style={{ width: `${gap}%` }} /></span>
+                        <span className="font-mono w-14 text-right text-[var(--wt-text)]">gap {gap}%</span>
+                      </div>
+                    );
+                  })}
+                  {result.engine1.verdicts.filter((v) => v.achievementRatio != null).length === 0 && <div className="text-[10px] text-[var(--wt-muted)]">INSUFFICIENT DATA</div>}
+                </div>
+                <div className="text-[11px] font-semibold text-[var(--wt-text)] mt-4 mb-2">Commitment Timeline</div>
+                <div className="space-y-1">
+                  {[...assembled.commitments].sort((a, b) => String(a.targetDeadline ?? a.publicationDate).localeCompare(String(b.targetDeadline ?? b.publicationDate))).slice(0, 10).map((c) => {
+                    const v = result.engine1.verdicts.find((x) => x.commitmentId === c.id);
+                    return (
+                      <div key={c.id} className="flex items-center gap-2 text-[10px] text-[var(--wt-muted)] cursor-pointer" onClick={() => openCommitmentDrawer(c)}>
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${v?.status === 'FULFILLED' ? 'bg-[var(--wt-positive)]' : v?.status === 'MISSED' ? 'bg-[var(--wt-negative)]' : 'bg-[var(--wt-warning)]'}`} />
+                        <span className="font-mono shrink-0">{c.targetDeadline ?? c.publicationDate}</span>
+                        <span className="truncate text-[var(--wt-text)]">{c.statement}</span>
+                        {v && <StatusTextBadge label={v.status} tone={commitmentStatusTone(v.status)} />}
+                      </div>
+                    );
+                  })}
+                  {assembled.commitments.length === 0 && <div className="text-[10px] text-[var(--wt-muted)]">Belum ada komitmen.</div>}
+                </div>
+              </div>
+            </div>
+
+            {!isSim && auditRows.length > 0 && (
+              <div className="mt-4">
+                <div className="text-[11px] font-semibold text-[var(--wt-text)] mb-1.5">Audit Trail (terbaru)</div>
+                <div className="space-y-1">
+                  {auditRows.slice(0, 8).map((r) => (
+                    <div key={r.id} className="flex items-center gap-2 text-[10px] text-[var(--wt-muted)]">
+                      <span className="font-mono shrink-0">{String(r.createdAt ?? '').slice(0, 19).replace('T', ' ')}</span>
+                      <span className="font-semibold text-[var(--wt-text)] shrink-0">{r.action}</span>
+                      <span className="truncate">{r.detailJson?.note ?? r.detailJson?.action ?? r.entityType ?? ''}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </Panel>
 
           {!isSim && (
@@ -842,6 +1275,42 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
                   {saveStatus && <span className="text-[10px] text-[var(--wt-muted)]">{saveStatus}</span>}
                 </div>
               </form>
+            </Panel>
+          )}
+
+          {!isSim && (
+            <Panel title="AI Extraction Pipeline — Draft Commitment dari Dokumen" subtitle="Tempel teks public expose / earnings release / keterbukaan informasi. AI (bila provider aktif) atau ekstraksi heuristik deterministik hanya menghasilkan DRAFT verbatim berstatus NEEDS_REVIEW — tidak ada target yang dikarang, dan draft wajib Anda review sebelum disimpan.">
+              <form onSubmit={handleExtract} className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-[11px]">
+                <label>Judul dokumen<input required className="wt-input w-full mt-1 !text-xs" value={extractForm.title} onChange={(e) => setExtractForm({ ...extractForm, title: e.target.value })} placeholder="mis. Public expose FY2026 / Earnings release Q3" /></label>
+                <label>URL sumber (opsional)<input className="wt-input w-full mt-1 !text-xs" value={extractForm.url} onChange={(e) => setExtractForm({ ...extractForm, url: e.target.value })} placeholder="https://…" /></label>
+                <label>Tanggal publikasi<input type="date" className="wt-input w-full mt-1 !text-xs" value={extractForm.publishedAt} onChange={(e) => setExtractForm({ ...extractForm, publishedAt: e.target.value })} /></label>
+                <label className="md:col-span-3">Teks dokumen<textarea required rows={6} className="wt-input w-full mt-1 !text-xs" value={extractForm.text} onChange={(e) => setExtractForm({ ...extractForm, text: e.target.value })} placeholder="Tempel teks dokumen di sini. Contoh kalimat yang terdeteksi: 'Manajemen menargetkan pertumbuhan pendapatan sebesar 20% pada tahun 2027.'" /></label>
+                <div className="md:col-span-3 flex items-center gap-3">
+                  <button type="submit" disabled={extracting} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--wt-blue-soft)] border border-[var(--wt-gold-border)] text-[11px] text-[var(--wt-text)] disabled:opacity-50">
+                    <FileSearch className="w-3.5 h-3.5" /> {extracting ? 'Mengekstrak…' : 'Jalankan ekstraksi'}
+                  </button>
+                  {extractEngine && <span className="text-[10px] font-mono text-[var(--wt-muted)]">engine: {extractEngine}</span>}
+                </div>
+              </form>
+              {drafts.length > 0 && (
+                <div className="mt-3 space-y-2">
+                  <div className="text-[11px] font-semibold text-[var(--wt-text)]">Draft hasil ekstraksi ({drafts.length}) — review sebelum simpan</div>
+                  {drafts.map((d, i) => (
+                    <div key={i} className="rounded-xl border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/5 px-3 py-2.5 text-[11px]">
+                      <div className="text-[var(--wt-text)]">“{String(d.statement)}”</div>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                        <StatusTextBadge label={String(d.category ?? 'OTHER_STRATEGIC')} tone="info" />
+                        <StatusTextBadge label={String(d.commitmentType ?? 'GUIDANCE')} tone="neutral" />
+                        <StatusTextBadge label="NEEDS REVIEW" tone="warning" />
+                        <span className="font-mono text-[10px] text-[var(--wt-muted)]">
+                          {d.targetValue != null ? `target ${d.targetValue} ${d.targetUnit ?? ''}` : 'target numerik: tidak ditemukan di teks'} · deadline {String(d.targetDeadline ?? '—')} · method {String(d.extractionMethod ?? 'HEURISTIC')}
+                        </span>
+                        <button type="button" onClick={() => void handleSaveDraft(d)} className="ml-auto px-2.5 py-1 rounded-md bg-[var(--wt-blue-soft)] border border-[var(--wt-gold-border)] text-[10px] text-[var(--wt-text)]">Simpan sebagai draft commitment</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </Panel>
           )}
         </div>
@@ -897,6 +1366,7 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
                 <thead><tr className="text-[var(--wt-muted)] border-b border-[var(--wt-border)]">
                   <th className="p-2 text-left">Evidence</th><th className="p-2 text-left">Jenis</th><th className="p-2 text-left">Sumber</th>
                   <th className="p-2 text-left">Tanggal</th><th className="p-2 text-left">Klasifikasi</th><th className="p-2 text-right">Impact</th><th className="p-2 text-right">Materiality</th>
+                  {!isSim && <th className="p-2 text-left">Manual Review</th>}
                 </tr></thead>
                 <tbody>
                   {filteredAssessments.length === 0 && <tr><td colSpan={7} className="p-3 text-[var(--wt-muted)]">INSUFFICIENT DATA — tidak ada evidence pada filter/periode ini. Evidence tersedia dari laporan keuangan, Research Workbench, dan news feed existing.</td></tr>}
@@ -909,10 +1379,35 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
                       <td className="p-2"><StatusTextBadge label={a.classification} tone={evidenceTone(a.classification)} /></td>
                       <td className="p-2 font-mono text-right">{a.impactScore != null ? `${a.impactScore}` : '—'}</td>
                       <td className="p-2 font-mono text-right">{a.materiality != null ? `${a.materiality}/100` : '—'}</td>
+                      {!isSim && (
+                        <td className="p-2 whitespace-nowrap">
+                          <button type="button" className="px-2 py-1 rounded-md border border-[var(--wt-border)] text-[10px] text-[var(--wt-text)] hover:bg-[var(--wt-blue-soft)] mr-1"
+                            onClick={(e) => { e.stopPropagation(); void handleEvidenceReview(a.id, 'VERIFIED'); }}>Confirm</button>
+                          <button type="button" className="px-2 py-1 rounded-md border border-[var(--wt-border)] text-[10px] text-[var(--wt-muted)] hover:bg-[var(--wt-negative)]/10"
+                            onClick={(e) => { e.stopPropagation(); void handleEvidenceReview(a.id, 'DISPUTED'); }}>Dispute</button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
               </table>
+            </div>
+
+            <div className="mt-4">
+              <div className="text-[11px] font-semibold text-[var(--wt-text)] mb-2">Intelligence Source Registry (reliability per sumber)</div>
+              <table className="w-full text-[11px]">
+                <thead><tr className="text-[var(--wt-muted)] border-b border-[var(--wt-border)]"><th className="p-2 text-left">Sumber</th><th className="p-2 text-left">Reliability</th><th className="p-2 text-left">Contoh / catatan</th></tr></thead>
+                <tbody>
+                  {SOURCE_REGISTRY.map((s) => (
+                    <tr key={s.key} className="border-b border-[var(--wt-border)]">
+                      <td className="p-2 text-[var(--wt-text)]">{s.label} <span className="font-mono text-[10px] text-[var(--wt-muted)]">{s.key}</span></td>
+                      <td className="p-2"><StatusTextBadge label={s.reliability} tone={s.reliability === 'HIGH' ? 'positive' : s.reliability === 'MEDIUM' ? 'info' : 'warning'} /></td>
+                      <td className="p-2 text-[var(--wt-muted)]">{s.example}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="text-[10px] text-[var(--wt-muted)] mt-1">Feed berita/komoditas langsung yang belum terhubung ditandai INSUFFICIENT DATA pada evidence terkait — tidak pernah diisi angka proksi sebagai data aktual.</div>
             </div>
           </Panel>
         </div>
@@ -922,6 +1417,45 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
       {panel === 'thesis' && (
         <div className="space-y-4">
           <Panel title="Panel 03 — Investment Thesis Intelligence" subtitle="Thesis Decay & Resurrection: status berubah mengikuti driver terukur. Satu indikator membaik tidak otomatis memulihkan thesis.">
+            {assembled.theses.length > 0 && (() => {
+              const t = assembled.theses.find((x) => x.id === selectedThesisId) ?? assembled.theses[0];
+              const ev = result.engine3.evaluations.find((e) => e.thesisId === t.id);
+              const trajLabels = [...(t.history ?? []).map((h) => String(h.date).slice(0, 10)), 'Kini'];
+              const trajValues = [...(t.history ?? []).map((h) => h.score), ev?.strengthScore ?? null];
+              return (
+                <div className="mb-4">
+                  {assembled.theses.length > 1 && (
+                    <div className="flex flex-wrap gap-1.5 mb-2">
+                      {assembled.theses.map((x) => (
+                        <button key={x.id} type="button" onClick={() => setSelectedThesisId(x.id)}
+                          className={`px-2.5 py-1 rounded-lg border text-[10px] ${x.id === t.id ? 'bg-[var(--wt-blue-soft)] border-[var(--wt-gold-border)] text-[var(--wt-text)]' : 'border-[var(--wt-border)] text-[var(--wt-muted)]'}`}>
+                          {x.title.slice(0, 48)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                    <FinancialLineChart
+                      title="Thesis Strength Trajectory"
+                      subtitle="Skor historis thesis terpilih + evaluasi kini. Bukan probabilitas keberhasilan."
+                      labels={trajLabels}
+                      series={[{ name: 'Strength', values: trajValues }]}
+                      emptyMessage="INSUFFICIENT DATA — thesis belum memiliki histori skor."
+                      height={200}
+                    />
+                    <FinancialBarChart
+                      title="Thesis Driver Contribution (support %)"
+                      subtitle={`Kontribusi driver "${t.title.slice(0, 40)}" terhadap thesis. Di bawah 35 memicu alert.`}
+                      categories={t.drivers.map((d) => d.name.slice(0, 26))}
+                      series={[{ name: 'Support %', values: t.drivers.map((d) => { const s = driverSupport(d); return s != null ? Math.round(s * 10) / 10 : null; }) }]}
+                      valueSuffix="%"
+                      emptyMessage="INSUFFICIENT DATA — belum ada driver terstruktur."
+                      height={200}
+                    />
+                  </div>
+                </div>
+              );
+            })()}
             {assembled.theses.length === 0 && (
               <div className="text-[11px] text-[var(--wt-muted)] border border-[var(--wt-border)] rounded-xl px-3 py-3">
                 Belum ada investment thesis untuk {effectiveSymbol}. Buat thesis manual di bawah dengan driver terukur (mis. operating margin, revenue growth — nilai aktual diambil otomatis dari laporan keuangan).
@@ -1027,6 +1561,26 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
         </div>
       )}
 
+      {/* ---------- Cross-Engine Integrations ---------- */}
+      <Panel title="CROSS-ENGINE INTEGRATIONS" subtitle="Temuan eksplisit antar-engine (A: promise→thesis · B: evidence→accountability · C: evidence→thesis). Semua berupa prompt review, bukan kesimpulan otomatis.">
+        {result.integrations.length === 0 ? (
+          <div className="text-[11px] text-[var(--wt-muted)]">Tidak ditemukan tautan lintas-engine pada data saat ini. Integrasi muncul bila (A) komitmen gagal menyentuh metrik driver thesis, (B) evidence kontradiktif terhubung ke komitmen, atau (C) evidence material/emerging terhubung ke metrik thesis.</div>
+        ) : (
+          <div className="space-y-2">
+            {result.integrations.map((f) => (
+              <div key={f.id} className="rounded-xl border border-[var(--wt-border)] px-3 py-2.5 text-[11px]">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <StatusTextBadge label={f.integration.replace(/_/g, ' ')} tone={f.severity === 'HIGH' ? 'negative' : f.severity === 'MEDIUM' ? 'warning' : 'info'} />
+                  <span className="font-semibold text-[var(--wt-text)]">{f.title}</span>
+                </div>
+                <div className="text-[var(--wt-muted)] mt-1">{f.detail}</div>
+                <div className="text-[10px] text-[var(--wt-muted)] mt-1">Suggested review: {f.suggestedAction}</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+
       {/* ---------- Unified Verdict ---------- */}
       <Panel title="INVESTMENT INTELLIGENCE VERDICT" subtitle="Integrasi lintas-engine: apa yang diketahui, belum diketahui, dan perlu diverifikasi. Bukan rekomendasi beli/jual.">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 text-[11px]">
@@ -1079,6 +1633,14 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
                   <div className="text-[11px] text-[var(--wt-text)] mt-0.5 break-words">{v}</div>
                 </div>
               ))}
+            </div>
+            <div className="mt-3 rounded-lg border border-[var(--wt-border)] p-2.5">
+              <label className="text-[10px] font-mono uppercase text-[var(--wt-muted)]">Catatan analis (audit trail)</label>
+              <textarea className="wt-input w-full mt-1 !text-xs" rows={3} value={drawerNote} onChange={(e) => setDrawerNote(e.target.value)} placeholder="Tulis catatan review untuk bukti ini…" />
+              <button type="button" onClick={() => void handleSaveDrawerNote()} disabled={!drawerNote.trim()} className="mt-2 px-2.5 py-1.5 rounded-lg border border-[var(--wt-border)] text-[11px] text-[var(--wt-text)] hover:bg-[var(--wt-blue-soft)] disabled:opacity-50">
+                Simpan catatan ke audit trail
+              </button>
+              {saveStatus && <div className="text-[10px] text-[var(--wt-muted)] mt-1.5">{saveStatus}</div>}
             </div>
           </div>
         </div>

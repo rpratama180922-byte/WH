@@ -2692,3 +2692,91 @@ export const analystReportVersions = pgTable(
   (t) => [index('analyst_report_versions_ws_idx').on(t.workspaceId, t.createdAt)]
 );
 
+// ============================================================================
+// INVESTMENT INTELLIGENCE & ACCOUNTABILITY CENTER (Phase B persistence)
+// Reuse-first: evidence links live in thesisEvidence / knowledgeEdges;
+// thesis registry lives in investmentTheses. These tables only add what has
+// no analogue: management commitment records, accountability score
+// snapshots (historical, traceable), and a user-scoped audit trail.
+// ============================================================================
+
+export const managementCommitments = pgTable(
+  'management_commitments',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    symbol: text('symbol').notNull(),
+    companyName: text('company_name'),
+    statement: text('statement').notNull(),
+    sourceDocument: text('source_document').notNull(),
+    sourceUrl: text('source_url'),
+    publicationDate: date('publication_date').notNull(),
+    statementDate: date('statement_date'),
+    speaker: text('speaker'),
+    category: text('category').notNull().default('OTHER_STRATEGIC'),
+    commitmentType: text('commitment_type').notNull().default('GUIDANCE'), // EXPLICIT | GUIDANCE | STRATEGIC_INTENTION | CONDITIONAL | ASPIRATIONAL
+    targetMetric: text('target_metric'),
+    baselineValue: numeric('baseline_value', { precision: 24, scale: 6 }),
+    targetValue: numeric('target_value', { precision: 24, scale: 6 }),
+    targetUnit: text('target_unit'),
+    targetDeadline: date('target_deadline'),
+    confidenceLanguage: text('confidence_language'),
+    verificationMethod: text('verification_method'),
+    expectedImpact: text('expected_impact'),
+    revisionCount: integer('revision_count').notNull().default(0),
+    status: text('status').notNull().default('NEEDS_REVIEW'), // NOT_YET_DUE | ON_TRACK | PARTIALLY_FULFILLED | FULFILLED | MISSED | DELAYED | REVISED | CANCELLED | UNVERIFIABLE | NEEDS_REVIEW
+    fulfillmentPct: numeric('fulfillment_pct', { precision: 6, scale: 2 }),
+    evidenceStatus: text('evidence_status').notNull().default('MISSING'), // VERIFIED | PARTIAL | MISSING | UNVERIFIABLE
+    sourceType: text('source_type').notNull().default('MANUAL'), // MANUAL | AI_EXTRACTED_DRAFT | WORKBENCH_EVIDENCE
+    needsReview: boolean('needs_review').notNull().default(true),
+    reviewStatus: text('review_status').notNull().default('PENDING'), // PENDING | CONFIRMED | REJECTED | CORRECTED
+    rawExtractJson: jsonb('raw_extract_json').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index('mgmt_commitments_user_symbol_idx').on(t.userId, t.symbol, t.createdAt),
+    index('mgmt_commitments_deadline_idx').on(t.targetDeadline),
+  ]
+);
+
+export const accountabilitySnapshots = pgTable(
+  'accountability_snapshots',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    symbol: text('symbol').notNull(),
+    credibilityScore: numeric('credibility_score', { precision: 6, scale: 2 }),
+    credibilityStatus: text('credibility_status').notNull().default('INSUFFICIENT_EVIDENCE'), // OK | INSUFFICIENT_EVIDENCE
+    componentsJson: jsonb('components_json').$type<Array<Record<string, unknown>>>().notNull().default([]),
+    kpisJson: jsonb('kpis_json').$type<Record<string, unknown>>().notNull().default({}),
+    engineSummaryJson: jsonb('engine_summary_json').$type<Record<string, unknown>>().notNull().default({}),
+    methodologyVersion: text('methodology_version').notNull().default('IAC-CORE-v1.0.0'),
+    dataClassification: text('data_classification').notNull().default('UNVERIFIED'),
+    verifiableCount: integer('verifiable_count').notNull().default(0),
+    calculatedAt: timestamp('calculated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('accountability_snapshots_user_symbol_idx').on(t.userId, t.symbol, t.calculatedAt)]
+);
+
+export const intelligenceAuditLogs = pgTable(
+  'intelligence_audit_logs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    symbol: text('symbol').notNull(),
+    action: text('action').notNull(), // COMMITMENT_CREATED | COMMITMENT_REVIEWED | SNAPSHOT_SAVED | EXTRACTION_RUN | ANALYST_NOTE | PYTHON_EVALUATED ...
+    entityType: text('entity_type').notNull().default('GENERAL'),
+    entityId: text('entity_id'),
+    detailJson: jsonb('detail_json').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('intel_audit_user_symbol_idx').on(t.userId, t.symbol, t.createdAt)]
+);
+

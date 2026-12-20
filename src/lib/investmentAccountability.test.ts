@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   achievementRatio,
   assessEvidence,
+  buildCrossEngineIntegrations,
   buildEvidenceGraph,
   buildInvestmentAccountabilityCenter,
   buildRealityMetrics,
@@ -211,4 +212,93 @@ test('orchestrator wires the three engines into one contract with KPIs and no bu
   assert.equal(result.kpis.credibilityIndex, 74);
   const verdictJson = JSON.stringify(result.verdict).toLowerCase();
   assert.ok(!verdictJson.includes('buy') && !verdictJson.includes('sell'));
+});
+
+test('cross-engine integration A links a missed margin promise to the matching thesis driver', () => {
+  const result = buildInvestmentAccountabilityCenter({
+    symbol: 'BBCA',
+    commitments: [commitment({ id: 'C-MISS', targetMetric: 'OPERATING_MARGIN', baselineValue: 0, targetValue: 15, targetDeadline: '2025-12-31', category: 'MARGIN_IMPROVEMENT' })],
+    reality: [ { code: 'OPERATING_MARGIN', label: 'Operating margin', value: 6, unit: '%', source: 'test', classification: 'DERIVED' } ],
+    evidence: [],
+    theses: [{
+      id: 'T-M.Z',
+      title: 'Margin membaik',
+      statement: 'Margin naik karena efisiensi.',
+      drivers: [
+        { id: 'D-M', name: 'Operating margin', category: 'FINANCIAL', currentValue: 6, previousValue: 10, baselineValue: 0, targetValue: 15, expectedDirection: 'UP', sensitivity: 0.9, source: 'test' },
+        { id: 'D-R', name: 'Revenue growth', category: 'FINANCIAL', currentValue: 8, previousValue: 10, baselineValue: 0, targetValue: 12, expectedDirection: 'UP', sensitivity: 0.7, source: 'test' },
+      ],
+    }],
+    now: NOW,
+  });
+  const a = result.integrations.filter((f) => f.integration === 'A_PROMISE_TO_THESIS');
+  assert.ok(a.length >= 1);
+  assert.equal(a[0].relatedCommitmentIds[0], 'C-MISS');
+});
+
+test('cross-engine integration B flags contradictory evidence tied to a commitment (simulated dataset)', () => {
+  const demo = buildSimulatedAccountabilityDataset();
+  const result = buildInvestmentAccountabilityCenter({
+    symbol: 'NME',
+    commitments: demo.commitments,
+    reality: demo.reality,
+    evidence: demo.evidence,
+    theses: demo.theses,
+    dataClassification: 'SIMULATED',
+    now: NOW,
+  });
+  const b = result.integrations.filter((f) => f.integration === 'B_EVIDENCE_TO_ACCOUNTABILITY');
+  assert.ok(b.length >= 1);
+  assert.ok(b.some((f) => f.relatedCommitmentIds.includes('SIM-C3')));
+});
+
+test('cross-engine integration C routes material emerging evidence into thesis survival', () => {
+  const ev: EvidenceInput = {
+    id: 'E-NEW', label: 'Guidance margin direvisi turun (uji)', kind: 'NEWS', source: 'test feed',
+    publishedAt: '2026-11-18', topic: 'OPERATING_MARGIN', stance: 'UNKNOWN', verificationStatus: 'PENDING',
+    confidence: 0.8, materiality: 90, reliability: 0.8, novelty: 0.9,
+  };
+  const assessed = assessEvidence(ev, [ev], NOW);
+  assert.equal(assessed.classification, 'EMERGING');
+  const findings = buildCrossEngineIntegrations({
+    commitments: [],
+    verdicts: [],
+    assessments: [assessed],
+    contradictions: [],
+    theses: [{
+      id: 'T-C', title: 'Margin thesis', statement: 'x',
+      drivers: [{ id: 'D1', name: 'Operating margin', category: 'FINANCIAL', currentValue: 9, baselineValue: 0, targetValue: 15, expectedDirection: 'UP', sensitivity: 0.9, source: 'test' }],
+    }],
+    evaluations: [],
+  });
+  assert.ok(findings.some((f) => f.integration === 'C_EVIDENCE_TO_THESIS'));
+});
+
+test('kpi deltas compare against the previous snapshot without inventing a baseline', () => {
+  const demo = buildSimulatedAccountabilityDataset();
+  const now = buildInvestmentAccountabilityCenter({
+    symbol: 'NME', commitments: demo.commitments, reality: demo.reality, evidence: demo.evidence, theses: demo.theses,
+    dataClassification: 'SIMULATED', now: NOW,
+    previousKpis: { credibilityIndex: 61, verifiedCommitments: 0, unfulfilledCommitments: 1, evidenceContradictions: 0, activeTheses: 1, thesisAtRisk: 1, thesisResurrected: 0 },
+  });
+  assert.equal(now.kpiDeltas.credibilityIndex, 13);
+  assert.equal(now.kpiDeltas.evidenceContradictions, 1);
+
+  const noPrev = buildInvestmentAccountabilityCenter({
+    symbol: 'NME', commitments: demo.commitments, reality: demo.reality, evidence: demo.evidence, theses: demo.theses,
+    dataClassification: 'SIMULATED', now: NOW,
+  });
+  assert.equal(noPrev.kpiDeltas.credibilityIndex, null);
+});
+
+test('category performance aggregates achievement per commitment category', () => {
+  const demo = buildSimulatedAccountabilityDataset();
+  const result = buildInvestmentAccountabilityCenter({
+    symbol: 'NME', commitments: demo.commitments, reality: demo.reality, evidence: demo.evidence, theses: demo.theses,
+    dataClassification: 'SIMULATED', now: NOW,
+  });
+  const rev = result.categoryPerformance.find((c) => c.category === 'REVENUE_GROWTH_TARGET');
+  assert.ok(rev);
+  assert.equal(rev.measurable, 1);
+  assert.equal(rev.meanAchievementPct, 80);
 });

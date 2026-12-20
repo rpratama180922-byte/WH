@@ -137,6 +137,9 @@ const PERSISTED_TABLES = new Set([
   'research_debates',
   'research_versions',
   'analyst_report_versions',
+  'management_commitments',
+  'accountability_snapshots',
+  'intelligence_audit_logs',
 ]);
 
 function serializeSnapshotValue(val: unknown): unknown {
@@ -373,6 +376,9 @@ const UNIQUE_KEY_GROUPS: Record<string, string[][]> = {
   research_debates: [['id']],
   research_versions: [['id'], ['workspaceId', 'versionNumber']],
   analyst_report_versions: [['id']],
+  management_commitments: [['id']],
+  accountability_snapshots: [['id']],
+  intelligence_audit_logs: [['id']],
 };
 
 declare global {

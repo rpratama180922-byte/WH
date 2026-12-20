@@ -26,6 +26,7 @@ from smart_money_lab import (
     analyze_universe_smart_money,
     run_event_study,
 )
+from investment_intelligence import evaluate_accountability
 from narrative_intelligence import analyze_narrative_intelligence, validate_narrative_output
 from physics_surge_engine import (
     analyze_stock_physics,
@@ -121,6 +122,8 @@ def dispatch(action: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         if not validate_narrative_output(result):
             raise ValueError("Narrative Intelligence output failed its Python contract validation.")
         return result
+    if act == "accountability_evaluate":
+        return evaluate_accountability(payload)
     raise ValueError(f"Aksi quant_cli tidak dikenal: {action}")
 
 

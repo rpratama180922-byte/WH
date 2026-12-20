@@ -981,6 +981,10 @@ export interface AccountabilityCenterResult {
   engine2: EngineResult & { assessments: EvidenceAssessment[]; graph: ReturnType<typeof buildEvidenceGraph> };
   engine3: EngineResult & { evaluations: ThesisEvaluation[] };
   verdict: InvestmentVerdict;
+  integrations: CrossEngineFinding[];
+  categoryPerformance: CategoryPerformance[];
+  guidanceByType: ReturnType<typeof guidanceAccuracyByType>;
+  kpiDeltas: Record<string, number | null>;
   kpis: {
     credibilityIndex: number | null;
     verifiedCommitments: number;
@@ -1000,6 +1004,7 @@ export function buildInvestmentAccountabilityCenter(input: {
   evidence?: EvidenceInput[];
   theses?: ThesisInput[];
   credibilityWeights?: Partial<Record<CredibilityComponentKey, number>>;
+  previousKpis?: AccountabilityCenterResult['kpis'] | null;
   dataClassification?: DataClassification;
   now?: string;
 }): AccountabilityCenterResult {
@@ -1027,6 +1032,16 @@ export function buildInvestmentAccountabilityCenter(input: {
   });
   const evaluations = theses.map((t) => evaluateThesis(t));
   const verdict = buildInvestmentVerdict({ credibility, contradictions: graph.contradictions, thesisEvaluations: evaluations, verdicts, commitments });
+  const integrations = buildCrossEngineIntegrations({
+    commitments,
+    verdicts,
+    assessments,
+    contradictions: graph.contradictions,
+    theses,
+    evaluations,
+  });
+  const categoryPerformance = commitmentPerformanceByCategory(commitments, verdicts);
+  const guidanceByType = guidanceAccuracyByType(commitments, verdicts);
 
   const verified = verdicts.filter((v) => v.status === 'FULFILLED').length;
   const unfulfilled = verdicts.filter((v) => v.status === 'MISSED' || v.status === 'PARTIALLY_FULFILLED' || v.status === 'DELAYED').length;
@@ -1116,6 +1131,21 @@ export function buildInvestmentAccountabilityCenter(input: {
       evaluations,
     },
     verdict,
+    integrations,
+    categoryPerformance,
+    guidanceByType,
+    kpiDeltas: kpiDeltas(
+      {
+        credibilityIndex: credibility.score,
+        verifiedCommitments: verified,
+        unfulfilledCommitments: unfulfilled,
+        evidenceContradictions: graph.contradictions.length,
+        activeTheses: evaluations.filter((e) => e.status !== 'INVALIDATED' && e.status !== (IAC_INSUFFICIENT as ThesisStatus)).length,
+        thesisAtRisk: atRisk,
+        thesisResurrected: resurrected,
+      },
+      input.previousKpis ?? null
+    ),
     kpis: {
       credibilityIndex: credibility.score,
       verifiedCommitments: verified,
@@ -1127,6 +1157,202 @@ export function buildInvestmentAccountabilityCenter(input: {
     },
   };
 }
+
+export interface CrossEngineFinding {
+  id: string;
+  integration: 'A_PROMISE_TO_THESIS' | 'B_EVIDENCE_TO_ACCOUNTABILITY' | 'C_EVIDENCE_TO_THESIS';
+  severity: 'HIGH' | 'MEDIUM' | 'LOW';
+  title: string;
+  detail: string;
+  suggestedAction: string;
+  relatedCommitmentIds: string[];
+  relatedThesisIds: string[];
+  relatedEvidenceIds: string[];
+}
+
+function normalizeKey(s: string): string {
+  return s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function driverMatchesMetric(d: ThesisDriver, metricCode: string): boolean {
+  const code = normalizeKey(metricCode);
+  const mc = normalizeKey(String((d as any).metricCode ?? ''));
+  if (mc && mc === code) return true;
+  const name = normalizeKey(d.name ?? '');
+  return !!code && (name.includes(code) || code.includes(name) && name.length >= 6);
+}
+
+/**
+ * Explicit cross-engine integrations (blueprint §6):
+ * A — missed/revised promises reaching thesis drivers on the same metric;
+ * B — contradictory evidence tied to a management commitment;
+ * C — material emerging/contradicting evidence tied to thesis drivers.
+ * Findings are review prompts, never automated conclusions.
+ */
+export function buildCrossEngineIntegrations(input: {
+  commitments: ManagementCommitment[];
+  verdicts: CommitmentVerdict[];
+  assessments: EvidenceAssessment[];
+  contradictions: Array<{ a: string; b: string; topic: string; explanation: string }>;
+  theses: ThesisInput[];
+  evaluations: ThesisEvaluation[];
+}): CrossEngineFinding[] {
+  const findings: CrossEngineFinding[] = [];
+  const commitmentById = new Map(input.commitments.map((c) => [c.id, c]));
+  const evaluationById = new Map(input.evaluations.map((e) => [e.thesisId, e]));
+
+  // A — Promise -> Thesis
+  for (const v of input.verdicts) {
+    if (!['MISSED', 'PARTIALLY_FULFILLED', 'DELAYED', 'REVISED'].includes(v.status)) continue;
+    const c = commitmentById.get(v.commitmentId);
+    if (!c?.targetMetric) continue;
+    for (const t of input.theses) {
+      const matched = t.drivers.filter((d) => driverMatchesMetric(d, c.targetMetric!));
+      if (!matched.length) continue;
+      const ev = evaluationById.get(t.id);
+      findings.push({
+        id: `A-${c.id}-${t.id}`,
+        integration: 'A_PROMISE_TO_THESIS',
+        severity: v.status === 'MISSED' ? 'HIGH' : 'MEDIUM',
+        title: `Komitmen ${v.status} menyentuh driver thesis "${t.title}"`,
+        detail: `Komitmen ${c.id} (${v.status}, achievement ${v.achievementRatio != null ? `${Math.round(v.achievementRatio * 100)}%` : 'INSUFFICIENT DATA'}) memengaruhi asumsi thesis melalui driver ${matched.map((d) => d.name).join(', ')}. Status thesis kini ${ev?.status ?? 'INSUFFICIENT DATA'}.`,
+        suggestedAction: 'Tinjau ulang asumsi thesis pada driver terkait; jangan ubah status thesis hanya dari satu komitmen.',
+        relatedCommitmentIds: [c.id],
+        relatedThesisIds: [t.id],
+        relatedEvidenceIds: [],
+      });
+    }
+  }
+
+  // B — Evidence discovery -> Accountability
+  const contradictedIds = new Set<string>();
+  for (const con of input.contradictions) { contradictedIds.add(con.a); contradictedIds.add(con.b); }
+  for (const a of input.assessments) {
+    const linkedCommitmentId = a.relatedId?.startsWith('COMMITMENT:') ? a.relatedId.slice('COMMITMENT:'.length) : null;
+    const topicCommitment = !linkedCommitmentId && a.topic
+      ? input.commitments.find((c) => c.targetMetric && normalizeKey(c.targetMetric) === normalizeKey(a.topic!))
+      : undefined;
+    const cid = linkedCommitmentId ?? topicCommitment?.id;
+    if (!cid) continue;
+    if (!(a.classification === 'CONTRADICTED' || contradictedIds.has(a.id))) continue;
+    findings.push({
+      id: `B-${a.id}-${cid}`,
+      integration: 'B_EVIDENCE_TO_ACCOUNTABILITY',
+      severity: (a.impactScore ?? 0) >= 70 ? 'HIGH' : 'MEDIUM',
+      title: `Evidence bertentangan terkait komitmen ${cid}`,
+      detail: `"${a.label}" (${a.classification}) terhubung ke komitmen "${commitmentById.get(cid)?.statement.slice(0, 120) ?? cid}". Periksa sumber primer kedua belah pihak.`,
+      suggestedAction: 'Buka dokumen sumber commitment & evidence; tetapkan CONFIRMED/DISPUTED secara manual.',
+      relatedCommitmentIds: [cid],
+      relatedThesisIds: [],
+      relatedEvidenceIds: [a.id],
+    });
+  }
+
+  // C — Evidence discovery -> Thesis survival
+  for (const a of input.assessments) {
+    if (a.impactScore == null || a.impactScore < 70) continue;
+    if (!['EMERGING', 'CONTRADICTED'].includes(a.classification)) continue;
+    const metricCode = a.relatedId?.startsWith('METRIC:') ? a.relatedId.slice('METRIC:'.length) : a.topic;
+    if (!metricCode) continue;
+    for (const t of input.theses) {
+      if (!t.drivers.some((d) => driverMatchesMetric(d, metricCode))) continue;
+      findings.push({
+        id: `C-${a.id}-${t.id}`,
+        integration: 'C_EVIDENCE_TO_THESIS',
+        severity: a.impactScore >= 85 ? 'HIGH' : 'MEDIUM',
+        title: `Evidence material berdampak pada thesis "${t.title}"`,
+        detail: `"${a.label}" (impact ${a.impactScore}/100, ${a.classification}) terhubung ke metrik thesis ${metricCode}. Masukkan ke evaluasi thesis survival berikutnya.`,
+        suggestedAction: 'Evaluasi ulang driver terkait pada siklus monitoring thesis berikutnya.',
+        relatedCommitmentIds: [],
+        relatedThesisIds: [t.id],
+        relatedEvidenceIds: [a.id],
+      });
+    }
+  }
+  return findings;
+}
+
+export interface CategoryPerformance {
+  category: string;
+  commitments: number;
+  measurable: number;
+  meanAchievementPct: number | null;
+  fulfilled: number;
+  missedOrPartial: number;
+}
+
+export function commitmentPerformanceByCategory(
+  commitments: ManagementCommitment[],
+  verdicts: CommitmentVerdict[]
+): CategoryPerformance[] {
+  const byId = new Map(verdicts.map((v) => [v.commitmentId, v]));
+  const groups = new Map<string, ManagementCommitment[]>();
+  for (const c of commitments) groups.set(c.category, [...(groups.get(c.category) ?? []), c]);
+  return [...groups.entries()]
+    .map(([category, cs]) => {
+      const vs = cs.map((c) => byId.get(c.id)).filter((v): v is CommitmentVerdict => !!v);
+      const ratios = vs.filter((v) => v.achievementRatio != null).map((v) => Math.min(1, v.achievementRatio as number) * 100);
+      return {
+        category,
+        commitments: cs.length,
+        measurable: ratios.length,
+        meanAchievementPct: round1(mean(ratios)),
+        fulfilled: vs.filter((v) => v.status === 'FULFILLED').length,
+        missedOrPartial: vs.filter((v) => v.status === 'MISSED' || v.status === 'PARTIALLY_FULFILLED').length,
+      };
+    })
+    .sort((a, b) => b.commitments - a.commitments);
+}
+
+export function guidanceAccuracyByType(
+  commitments: ManagementCommitment[],
+  verdicts: CommitmentVerdict[]
+): Array<{ type: string; measurable: number; meanAchievementPct: number | null }> {
+  const byId = new Map(verdicts.map((v) => [v.commitmentId, v]));
+  const groups = new Map<string, number[]>();
+  for (const c of commitments) {
+    const v = byId.get(c.id);
+    if (v?.achievementRatio != null) groups.set(c.commitmentType, [...(groups.get(c.commitmentType) ?? []), Math.min(1, v.achievementRatio) * 100]);
+  }
+  return [...groups.entries()].map(([type, vals]) => ({
+    type,
+    measurable: vals.length,
+    meanAchievementPct: round1(mean(vals)),
+  }));
+}
+
+export type AccountabilityKpis = AccountabilityCenterResult['kpis'];
+
+export function kpiDeltas(
+  current: AccountabilityKpis,
+  previous: AccountabilityKpis | null | undefined
+): Record<keyof AccountabilityKpis, number | null> {
+  const keys = Object.keys(current) as Array<keyof AccountabilityKpis>;
+  const out = {} as Record<keyof AccountabilityKpis, number | null>;
+  for (const k of keys) {
+    const cur = current[k];
+    const prev = previous?.[k];
+    out[k] = cur != null && prev != null ? round1(cur - prev) : null;
+  }
+  return out;
+}
+
+export const SOURCE_REGISTRY: Array<{
+  key: string;
+  label: string;
+  reliability: 'HIGH' | 'MEDIUM' | 'LOW';
+  example: string;
+}> = [
+  { key: 'IDX_DISCLOSURE', label: 'Keterbukaan informasi BEI', reliability: 'HIGH', example: 'Disclosure emiten via BEI/OJK' },
+  { key: 'FINANCIAL_STATEMENTS', label: 'Laporan keuangan (audited bila tersedia)', reliability: 'HIGH', example: 'Statements + sourceProvider pada API pasar' },
+  { key: 'COMPANY_PROFILE', label: 'Profil & aksi korporasi emiten', reliability: 'HIGH', example: 'companyProfiles / corporateActions' },
+  { key: 'MARKET_SNAPSHOT', label: 'Snapshot harga & rasio terminal', reliability: 'MEDIUM', example: 'OHLCV snapshot, rasio agregat provider' },
+  { key: 'WORKBENCH_EVIDENCE', label: 'Evidence Research Workbench (user-scoped)', reliability: 'MEDIUM', example: 'thesisEvidence terverifikasi pengguna' },
+  { key: 'RSS_NEWS', label: 'News RSS (belum diverifikasi)', reliability: 'LOW', example: 'Feed media ekonomi; wajib cek sumber primer' },
+  { key: 'MACRO_PROXY', label: 'Proxy makro (IHSG/USD-IDR)', reliability: 'LOW', example: 'Bukan seri BI/BPS resmi' },
+  { key: 'USER_INPUT', label: 'Input manual pengguna', reliability: 'LOW', example: 'Commitment record & thesis buatan pengguna' },
+  { key: 'SIMULATED', label: 'Simulasi demo', reliability: 'LOW', example: 'PT Nusantara Mineral Energi (fiktif)' },
+];
 
 /* ------------------------------------------------------------------ */
 /* Simulated demonstration dataset (fictional company only)            */
