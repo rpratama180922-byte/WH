@@ -1377,6 +1377,86 @@ let globalCorrCache: {
   };
 } | null = null;
 
+const crossAssetsCache = new Map<string, { expiresAt: number; payload: Record<string, unknown> }>();
+
+/**
+ * Cross-asset daily close series for lead-lag analytics.
+ * IDX indices come from the existing index_prices table; global assets
+ * reuse the same Yahoo fetch pattern as /global-correlations.
+ * Response is cached 10 minutes per range.
+ */
+marketRouter.get('/cross-assets', async (req, res) => {
+  try {
+    const rangeParam = String(req.query.range ?? '1y');
+    const range = ['6mo', '1y', '2y'].includes(rangeParam) ? rangeParam : '1y';
+    const cached = crossAssetsCache.get(range);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.setHeader('Cache-Control', 'private, max-age=300, stale-while-revalidate=600');
+      return res.json(cached.payload);
+    }
+    await ensureLivePricesFresh();
+
+    const indexRows = await db.select().from(marketIndices).orderBy(asc(marketIndices.symbol));
+    const idxSeries = await Promise.all(indexRows.map(async (idx) => {
+      const bars = await db
+        .select()
+        .from(indexPrices)
+        .where(eq(indexPrices.indexId, idx.id))
+        .orderBy(asc(indexPrices.priceDate));
+      return {
+        symbol: idx.symbol,
+        label: idx.name,
+        source: 'DB index_prices',
+        bars: bars.slice(-800).map((b) => ({ date: String(b.priceDate).slice(0, 10), close: Number(b.close) })),
+      };
+    }));
+
+    const globalTargets = [
+      { symbol: '^GSPC', label: 'S&P 500 (AS)' },
+      { symbol: '^HSI', label: 'Hang Seng (HK)' },
+      { symbol: 'USDIDR=X', label: 'USD / IDR' },
+      { symbol: 'GC=F', label: 'Emas (Gold)' },
+      { symbol: 'CL=F', label: 'Minyak WTI' },
+      { symbol: 'BZ=F', label: 'Minyak Brent' },
+      { symbol: 'HG=F', label: 'Tembaga (Copper)' },
+    ];
+    const globalSeries = await Promise.all(globalTargets.map(async (t) => {
+      try {
+        const r = await yahooChartFetch(`/v8/finance/chart/${encodeURIComponent(t.symbol)}?range=${range}&interval=1d`, 4500);
+        if (!r.ok) return { symbol: t.symbol, label: t.label, source: 'YAHOO_FINANCE', bars: [] as Array<{ date: string; close: number }> };
+        const json = (await r.json()) as {
+          chart?: { result?: Array<{ timestamp?: number[]; indicators?: { quote?: Array<{ close?: Array<number | null> }> } }> };
+        };
+        const row = json.chart?.result?.[0];
+        const ts = row?.timestamp ?? [];
+        const cls = row?.indicators?.quote?.[0]?.close ?? [];
+        const bars: Array<{ date: string; close: number }> = [];
+        for (let i = 0; i < ts.length; i++) {
+          const c = cls[i];
+          if (typeof c !== 'number' || !Number.isFinite(c) || c <= 0) continue;
+          bars.push({ date: new Date(ts[i] * 1000).toISOString().slice(0, 10), close: c });
+        }
+        return { symbol: t.symbol, label: t.label, source: 'YAHOO_FINANCE', bars: bars.slice(-800) };
+      } catch {
+        return { symbol: t.symbol, label: t.label, source: 'YAHOO_FINANCE', bars: [] as Array<{ date: string; close: number }> };
+      }
+    }));
+
+    const payload = {
+      benchmark: '^JKSE',
+      range,
+      fetchedAt: new Date().toISOString(),
+      series: [...idxSeries, ...globalSeries],
+    };
+    crossAssetsCache.set(range, { expiresAt: Date.now() + 10 * 60 * 1000, payload: payload as unknown as Record<string, unknown> });
+    res.setHeader('Cache-Control', 'private, max-age=300, stale-while-revalidate=600');
+    res.json(payload);
+  } catch (error) {
+    console.error('Error in GET /api/market/cross-assets:', error);
+    res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal mengambil seri lintas aset.' });
+  }
+});
+
 marketRouter.get('/global-correlations', async (_req, res) => {
   try {
     if (globalCorrCache && globalCorrCache.expiresAt > Date.now()) {
