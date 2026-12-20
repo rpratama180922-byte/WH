@@ -79,12 +79,31 @@ export function EquityResearchModulePage({
     </div>
   );
 
+  const selected = stocks.find((s) => s.symbol.toUpperCase() === urlSymbol);
+  const deckContext = {
+    subject: `${urlSymbol} — ${activeTab}`,
+    summary: `Equity research context for ${urlSymbol} (${activeTab}).`,
+    metrics: [
+      { label: 'Symbol', value: urlSymbol, source: 'Active equity workspace' },
+      { label: 'Price', value: selected?.close != null ? String(selected.close) : 'INSUFFICIENT DATA', source: 'Stock snapshot' },
+      { label: 'Change %', value: selected?.changePct != null ? `${selected.changePct.toFixed(2)}%` : 'INSUFFICIENT DATA', source: 'Stock snapshot' },
+      { label: 'PER', value: (selected as any)?.ratios?.per != null ? String((selected as any).ratios.per) : 'INSUFFICIENT DATA', source: 'Ratios snapshot' },
+      { label: 'PBV', value: (selected as any)?.ratios?.pbv != null ? String((selected as any).ratios.pbv) : 'INSUFFICIENT DATA', source: 'Ratios snapshot' },
+      { label: 'ROE %', value: (selected as any)?.ratios?.roePct != null ? String((selected as any).ratios.roePct) : 'INSUFFICIENT DATA', source: 'Ratios snapshot' },
+    ],
+    findings: [`${urlSymbol} dianalisis pada tab ${activeTab} dengan data snapshot yang tersedia.`],
+    risks: ['Data laporan keuangan lengkap/time-series mungkin belum termuat; validasi sebelum keputusan.'],
+    recommendations: ['Gunakan Valuation/Financial statements/Company Intelligence untuk bukti tambahan.'],
+    evidence: [{ label: 'Sector', value: selected?.sectorName ?? 'INSUFFICIENT DATA', source: 'Stock snapshot' }],
+  };
+
   return (
     <ModuleWorkspaceShell
       module={MODULE_02}
       activeTab={activeTab}
       onSelectTab={handleTabChange}
       rightToolbar={tickerToolbar}
+      deckContext={deckContext}
     >
       {activeTab === 'workspace' && (
         <div className="space-y-4">

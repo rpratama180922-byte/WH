@@ -57,8 +57,29 @@ export function MarketOpportunityModulePage({ initialTab }: { initialTab?: strin
     return { ihsg, lq45, advancers, decliners, topSectors };
   }, [overview, stocks]);
 
+  const deckContext = useMemo(() => {
+    const ihsg = marketPulse.ihsg;
+    return {
+      subject: activeTab === 'overview' ? 'Market Opportunity Overview' : activeTab,
+      summary: `Ringkasan peluang pasar modul 01 (${activeTab}).`,
+      metrics: [
+        { label: 'IHSG', value: ihsg ? ihsg.close.toLocaleString('id-ID', { maximumFractionDigits: 2 }) : 'INSUFFICIENT DATA', source: 'Market overview snapshot' },
+        { label: 'IHSG Change %', value: ihsg ? formatPct(ihsg.changePct) : 'INSUFFICIENT DATA', source: 'Market overview snapshot' },
+        { label: 'Advancers / Decliners', value: `${marketPulse.advancers} / ${marketPulse.decliners}`, source: 'Stock snapshot' },
+        { label: 'Stocks tracked', value: String(stocks.length), source: 'Stock snapshot' },
+      ],
+      findings: [
+        `IHSG ${ihsg ? formatPct(ihsg.changePct) : 'INSUFFICIENT DATA'} dengan breadth ${marketPulse.advancers} advancers vs ${marketPulse.decliners} decliners.`,
+        marketPulse.topSectors[0] ? `Sektor momentum teratas (proxy): ${marketPulse.topSectors[0].name}.` : 'Sektor momentum belum tersedia.',
+      ],
+      risks: ['Data adalah snapshot; proxy bukan sinyal kausal.', 'Feed makro/komoditas/konsensus mungkin belum terhubung.'],
+      recommendations: ['Validasi kandidat dengan bukti fundamental/flow sebelum keputusan.', 'Gunakan Cross-Market/Economic/Macro Transmission untuk konteks tambahan.'],
+      evidence: marketPulse.topSectors.map((s) => ({ label: `Sector ${s.name} avg change`, value: formatPct(s.avgChg), source: 'Sector aggregation (stock snapshot)' })),
+    };
+  }, [activeTab, marketPulse, stocks.length]);
+
   return (
-    <ModuleWorkspaceShell module={MODULE_01} activeTab={activeTab} onSelectTab={handleTabChange}>
+    <ModuleWorkspaceShell module={MODULE_01} activeTab={activeTab} onSelectTab={handleTabChange} deckContext={deckContext}>
       {activeTab === 'overview' && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">

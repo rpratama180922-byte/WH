@@ -36,8 +36,9 @@ def _execute_backtest_job(run_id: str, payload: Dict[str, Any]):
 
 
 @app.get("/api/v1/health")
+@app.get("/api/health")
 def health():
-    return {"status": "ok", "engine": "py-quant-2.0.0"}
+    return {"status": "ok", "engine": "py-quant-2.0.0", "deckApi": ["/api/deck/jobs", "/api/deck/render"]}
 
 
 @app.get("/api/v1/indicators/catalog")

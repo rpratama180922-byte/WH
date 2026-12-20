@@ -1,4 +1,4 @@
-import type { DeckAdapter } from '../types.ts';
+import type { DeckAdapter, DeckContextInput } from '../types.ts';
 
 const generic: DeckAdapter = (ctx) => ctx;
 

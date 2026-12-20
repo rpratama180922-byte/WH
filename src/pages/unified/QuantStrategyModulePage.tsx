@@ -135,12 +135,26 @@ export function QuantStrategyModulePage({
     </div>
   );
 
+  const deckContext = {
+    subject: `${activeSymbol} — ${activeTab}`,
+    summary: `Quant strategy workspace context (${activeTab}) for ${activeSymbol}.`,
+    metrics: [
+      { label: 'Symbol', value: activeSymbol, source: 'Quant workspace selection' },
+      { label: 'Active tab', value: activeTab, source: 'Module navigation' },
+      { label: 'Data mode', value: 'Backtest/forecast outputs must be labeled as historical/simulated/OOS as applicable', source: 'WealthRio quant governance' },
+    ],
+    findings: [`${activeTab} dipilih untuk ${activeSymbol}. Gunakan hasil yang tervalidasi sebelum keputusan.`],
+    risks: ['Overfitting, leakage, dan degradasi model.', 'Hasil backtest bukan jaminan kinerja masa depan.'],
+    recommendations: ['Validasi OOS/walk-forward dan risk gate sebelum deployment.'],
+  };
+
   return (
     <ModuleWorkspaceShell
       module={MODULE_03}
       activeTab={activeTab}
       onSelectTab={handleTabChange}
       rightToolbar={symbolToolbar}
+      deckContext={deckContext}
     >
       {activeTab === 'overview' && (
         <div className="space-y-4">
