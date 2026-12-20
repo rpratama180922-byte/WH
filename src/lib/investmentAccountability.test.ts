@@ -3,11 +3,17 @@ import { test } from 'node:test';
 import {
   achievementRatio,
   assessEvidence,
+  buildCommitmentVarianceWaterfall,
+  buildContradictionMatrix,
   buildCrossEngineIntegrations,
   buildEvidenceGraph,
+  buildForensicInsight,
   buildInvestmentAccountabilityCenter,
+  buildKaplanMeier,
   buildRealityMetrics,
   buildSimulatedAccountabilityDataset,
+  buildSimulatedThesisCohort,
+  buildThesisAttributionNetwork,
   classifyEvidence,
   computeManagementCredibility,
   evaluateThesis,
@@ -301,4 +307,83 @@ test('category performance aggregates achievement per commitment category', () =
   assert.ok(rev);
   assert.equal(rev.measurable, 1);
   assert.equal(rev.meanAchievementPct, 80);
+});
+
+test('variance waterfall separates quantitative commitments and excludes aspirational statements', () => {
+  const demo = buildSimulatedAccountabilityDataset();
+  const byCode = new Map(demo.reality.map((m) => [m.code, m]));
+  const verdicts = demo.commitments.map((c) => verifyCommitment(c, byCode, NOW));
+  const wf = buildCommitmentVarianceWaterfall({ commitments: demo.commitments, verdicts });
+  assert.ok(wf);
+  assert.equal(wf!.steps.length, 3);
+  assert.equal(wf!.steps[0].kind, 'start');
+  assert.equal(wf!.steps[2].kind, 'total');
+  assert.equal(wf!.steps[2].value, wf!.achievementPct);
+  assert.ok(wf!.excludedAspirational >= 1);
+  assert.ok(wf!.byType.some((t) => t.type === 'EXPLICIT' && t.measurable >= 1));
+});
+
+test('contradiction matrix classifies cells from evidence assessments without mixing states', () => {
+  const demo = buildSimulatedAccountabilityDataset();
+  const assessments = demo.evidence.map((e) => assessEvidence(e, demo.evidence, NOW));
+  const matrix = buildContradictionMatrix({ commitments: demo.commitments, assessments });
+  assert.equal(matrix.rows.length, 6);
+  assert.equal(matrix.columns.length, 6);
+  assert.equal(matrix.cells.length, 36);
+  assert.ok(matrix.cells.some((c) => c.state === 'CONTRADICTION'));
+  assert.ok(matrix.cells.some((c) => c.state === 'VERIFIED SUPPORT'));
+  assert.ok(matrix.cells.some((c) => c.state === 'NOT AVAILABLE'));
+  const contra = matrix.cells.find((c) => c.state === 'CONTRADICTION')!;
+  assert.ok(contra.evidenceIds.length > 0);
+});
+
+test('Kaplan-Meier refuses inadequate cohorts and computes the simulated cohort', () => {
+  const small = buildKaplanMeier({
+    subjects: [
+      { id: 'a', createdAt: '2026-01-01', eventAt: '2026-06-01', censoredAt: null },
+      { id: 'b', createdAt: '2026-02-01', eventAt: null, censoredAt: NOW },
+    ],
+    now: NOW,
+  });
+  assert.equal(small.status, 'INSUFFICIENT DATA');
+  assert.equal(small.points.length, 0);
+
+  const sim = buildKaplanMeier({ subjects: buildSimulatedThesisCohort(NOW), now: NOW });
+  assert.equal(sim.status, 'OK');
+  assert.equal(sim.sampleSize, 12);
+  assert.equal(sim.eventCount, 5);
+  assert.equal(sim.censoredCount, 7);
+  assert.ok(sim.points.length >= 4);
+  assert.ok(sim.points.every((p) => p.survival >= 0 && p.survival <= 1 && p.ciLow <= p.survival && p.survival <= p.ciHigh + 1e-9));
+  assert.ok(sim.points[sim.points.length - 1].survival < 1);
+});
+
+test('thesis attribution network only weights measurable edges', () => {
+  const demo = buildSimulatedAccountabilityDataset();
+  const assessments = demo.evidence.map((e) => assessEvidence(e, demo.evidence, NOW));
+  const thesis = demo.theses[0];
+  const evaluation = evaluateThesis(thesis);
+  const net = buildThesisAttributionNetwork({ thesis, evaluation, assessments });
+  assert.ok(net.nodes.some((n) => n.type === 'THESIS'));
+  assert.ok(net.nodes.some((n) => n.type === 'DRIVER'));
+  assert.ok(net.nodes.some((n) => n.type === 'METRIC'));
+  const evidenceEdges = net.edges.filter((e) => e.label.includes('tanpa bobot'));
+  assert.ok(evidenceEdges.every((e) => e.weight === null));
+  assert.ok(net.edges.some((e) => e.weight != null));
+});
+
+test('forensic insight aggregates credibility change, failures and unresolved risks', () => {
+  const demo = buildSimulatedAccountabilityDataset();
+  const byCode = new Map(demo.reality.map((m) => [m.code, m]));
+  const verdicts = demo.commitments.map((c) => verifyCommitment(c, byCode, NOW));
+  const insight = buildForensicInsight({
+    credibilityHistory: demo.credibilityHistory,
+    verdicts,
+    commitments: demo.commitments,
+    contradictionCount: 1,
+    thesisEvaluations: [],
+  });
+  assert.ok(insight.credibilityChange.includes('+'));
+  assert.ok(insight.unresolvedRisks.length >= 1);
+  assert.equal(insight.contradictions, 1);
 });

@@ -1494,3 +1494,334 @@ export function buildSimulatedAccountabilityDataset(): {
     ],
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* Forensic visualization builders                                     */
+/* ------------------------------------------------------------------ */
+
+export interface CommitmentVarianceWaterfall {
+  steps: Array<{ label: string; value: number; kind: 'start' | 'delta' | 'total'; meta?: string }>;
+  commitment: ManagementCommitment;
+  verdict: CommitmentVerdict;
+  achievementPct: number;
+  variancePct: number;
+  unresolvedVariancePct: number;
+  identifiedExplanation: string;
+  byType: Array<{ type: CommitmentType; measurable: number; meanAchievementPct: number | null }>;
+  excludedAspirational: number;
+  excludedNonQuantitative: number;
+}
+
+export function buildCommitmentVarianceWaterfall(input: {
+  commitments: ManagementCommitment[];
+  verdicts: CommitmentVerdict[];
+  selectedId?: string | null;
+}): CommitmentVarianceWaterfall | null {
+  const verdictById = new Map(input.verdicts.map((v) => [v.commitmentId, v]));
+  const measurable = input.commitments.filter((c) => {
+    const v = verdictById.get(c.id);
+    return v && v.achievementRatio != null && c.commitmentType !== 'ASPIRATIONAL';
+  });
+  const selected = measurable.find((c) => c.id === input.selectedId) ?? measurable[0] ?? null;
+  if (!selected) return null;
+  const verdict = verdictById.get(selected.id)!;
+  const achievementPct = Math.round(Math.min(1.25, verdict.achievementRatio as number) * 1000) / 10;
+  const variancePct = Math.round((achievementPct - 100) * 10) / 10;
+  const byType = (['EXPLICIT', 'GUIDANCE', 'CONDITIONAL'] as CommitmentType[]).map((type) => {
+    const ratios = measurable.filter((c) => c.commitmentType === type).map((c) => Math.min(1, verdictById.get(c.id)!.achievementRatio as number) * 100);
+    return { type, measurable: ratios.length, meanAchievementPct: ratios.length ? Math.round((ratios.reduce((a, b) => a + b, 0) / ratios.length) * 10) / 10 : null };
+  });
+  return {
+    steps: [
+      { label: 'Original commitment (target = 100)', value: 100, kind: 'start', meta: `${selected.targetMetric ?? ''} target ${selected.targetValue ?? '—'} ${selected.targetUnit ?? ''}` },
+      { label: 'Variance vs actual', value: variancePct, kind: 'delta', meta: verdict.explanation },
+      { label: 'Achievement', value: achievementPct, kind: 'total', meta: `Aktual ${verdict.actualValue ?? 'INSUFFICIENT DATA'} vs target ${verdict.targetValue ?? '—'}` },
+    ],
+    commitment: selected,
+    verdict,
+    achievementPct,
+    variancePct,
+    unresolvedVariancePct: Math.max(0, Math.round((100 - achievementPct) * 10) / 10),
+    identifiedExplanation: verdict.explanation,
+    byType,
+    excludedAspirational: input.commitments.filter((c) => c.commitmentType === 'ASPIRATIONAL').length,
+    excludedNonQuantitative: input.commitments.filter((c) => c.targetValue == null || !c.targetMetric).length,
+  };
+}
+
+export type MatrixCellState = 'VERIFIED SUPPORT' | 'PARTIAL SUPPORT' | 'CONTRADICTION' | 'NOT AVAILABLE' | 'PENDING REVIEW';
+
+export interface ContradictionMatrix {
+  rows: Array<{ id: string; label: string }>;
+  columns: Array<{ id: string; label: string }>;
+  cells: Array<{ rowId: string; columnId: string; state: MatrixCellState; evidenceIds: string[]; summary: string }>;
+}
+
+const MATRIX_ROWS: Array<{ id: string; label: string; commitmentMatch: (c: ManagementCommitment) => boolean; evidenceMatch: (a: EvidenceAssessment, commitmentIds: Set<string>) => boolean }> = [
+  {
+    id: 'management-statements', label: 'Management Statements',
+    commitmentMatch: (c) => c.commitmentType === 'EXPLICIT' || c.commitmentType === 'GUIDANCE',
+    evidenceMatch: (a, ids) => a.kind === 'MANAGEMENT_STATEMENT' || a.kind === 'COMMITMENT' || linkedTo(a, ids),
+  },
+  {
+    id: 'revenue-claims', label: 'Revenue Claims',
+    commitmentMatch: (c) => (c.targetMetric ?? '').includes('REVENUE') && !(c.targetMetric ?? '').includes('GROWTH'),
+    evidenceMatch: (a, ids) => linkedTo(a, ids) || /revenue|pendapatan/i.test(`${a.topic ?? ''} ${a.label}`),
+  },
+  {
+    id: 'margin-claims', label: 'Margin Claims',
+    commitmentMatch: (c) => (c.targetMetric ?? '').includes('MARGIN') || c.category === 'MARGIN_IMPROVEMENT',
+    evidenceMatch: (a, ids) => linkedTo(a, ids) || /margin/i.test(`${a.topic ?? ''} ${a.label}`),
+  },
+  {
+    id: 'capex-claims', label: 'Capital Expenditure Claims',
+    commitmentMatch: (c) => c.targetMetric === 'CAPEX' || c.category === 'CAPEX_COMMITMENT',
+    evidenceMatch: (a, ids) => linkedTo(a, ids) || /capex|belanja modal/i.test(`${a.topic ?? ''} ${a.label}`),
+  },
+  {
+    id: 'growth-commitments', label: 'Growth Commitments',
+    commitmentMatch: (c) => (c.targetMetric ?? '').includes('GROWTH') || c.category === 'REVENUE_GROWTH_TARGET',
+    evidenceMatch: (a, ids) => linkedTo(a, ids) || /growth|pertumbuhan/i.test(`${a.topic ?? ''} ${a.label}`),
+  },
+  {
+    id: 'operational-milestones', label: 'Operational Milestones',
+    commitmentMatch: (c) => ['CAPACITY_EXPANSION', 'PRODUCTION_EXPANSION', 'OPERATIONAL_EFFICIENCY'].includes(c.category),
+    evidenceMatch: (a, ids) => linkedTo(a, ids) || /expansion|ekspansi|capacity|kapasitas|production|produksi/i.test(`${a.topic ?? ''} ${a.label}`),
+  },
+];
+
+function linkedTo(a: EvidenceAssessment, ids: Set<string>): boolean {
+  if (!a.relatedId) return false;
+  const rid = a.relatedId.includes(':') ? a.relatedId.split(':').pop() as string : a.relatedId;
+  return ids.has(rid) || ids.has(a.relatedId);
+}
+
+const MATRIX_COLUMNS: Array<{ id: string; label: string; match: (a: EvidenceAssessment) => boolean }> = [
+  { id: 'annual-reports', label: 'Annual Reports', match: (a) => a.kind === 'FILING' && /annual|laporan tahunan/i.test(a.source) },
+  { id: 'financial-statements', label: 'Financial Statements', match: (a) => a.kind === 'FINANCIAL_METRIC' },
+  { id: 'public-expose', label: 'Public Expose', match: (a) => /expose/i.test(a.source) },
+  { id: 'corporate-disclosures', label: 'Corporate Disclosures', match: (a) => a.kind === 'FILING' && !/annual|laporan tahunan/i.test(a.source) },
+  { id: 'news-sources', label: 'News Sources', match: (a) => a.kind === 'NEWS' },
+  { id: 'market-data', label: 'Market Data', match: (a) => a.kind === 'MARKET' },
+];
+
+export function buildContradictionMatrix(input: {
+  commitments: ManagementCommitment[];
+  assessments: EvidenceAssessment[];
+}): ContradictionMatrix {
+  const cells: ContradictionMatrix['cells'] = [];
+  for (const row of MATRIX_ROWS) {
+    const rowCommitments = input.commitments.filter(row.commitmentMatch);
+    const ids = new Set(rowCommitments.map((c) => c.id));
+    const rowEvidence = input.assessments.filter((a) => row.evidenceMatch(a, ids));
+    for (const col of MATRIX_COLUMNS) {
+      const items = rowEvidence.filter(col.match);
+      let state: MatrixCellState = 'NOT AVAILABLE';
+      let summary = 'Tidak ada evidence pada sumber ini untuk baris klaim ini.';
+      if (items.some((a) => a.classification === 'CONTRADICTED')) {
+        state = 'CONTRADICTION';
+        summary = items.filter((a) => a.classification === 'CONTRADICTED').map((a) => a.label).join(' · ');
+      } else if (items.some((a) => a.classification === 'VERIFIED')) {
+        state = 'VERIFIED SUPPORT';
+        summary = items.filter((a) => a.classification === 'VERIFIED').map((a) => `${a.label} (${a.source})`).join(' · ');
+      } else if (items.some((a) => a.classification === 'SUPPORTED')) {
+        state = 'PARTIAL SUPPORT';
+        summary = items.filter((a) => a.classification === 'SUPPORTED').map((a) => a.label).join(' · ');
+      } else if (items.length) {
+        state = 'PENDING REVIEW';
+        summary = items.map((a) => `${a.label} — ${a.classification}`).join(' · ');
+      }
+      cells.push({ rowId: row.id, columnId: col.id, state, evidenceIds: items.map((a) => a.id), summary });
+    }
+  }
+  return {
+    rows: MATRIX_ROWS.map((r) => ({ id: r.id, label: r.label })),
+    columns: MATRIX_COLUMNS.map((c) => ({ id: c.id, label: c.label })),
+    cells,
+  };
+}
+
+export interface KaplanMeierSubject {
+  id: string;
+  createdAt: string;
+  eventAt: string | null;
+  censoredAt: string | null;
+}
+
+export interface KaplanMeierResult {
+  status: 'OK' | 'INSUFFICIENT DATA';
+  points: Array<{ days: number; survival: number; ciLow: number; ciHigh: number; atRisk: number; events: number; censoredHere: number }>;
+  sampleSize: number;
+  eventCount: number;
+  censoredCount: number;
+  reason: string;
+}
+
+export function buildKaplanMeier(input: { subjects: KaplanMeierSubject[]; now: string }): KaplanMeierResult {
+  const nowMs = Date.parse(input.now);
+  const subs = input.subjects.map((s) => {
+    const start = Date.parse(s.createdAt);
+    const eventMs = s.eventAt ? Date.parse(s.eventAt) : null;
+    const censMs = s.censoredAt ? Date.parse(s.censoredAt) : nowMs;
+    const isEvent = eventMs != null && Number.isFinite(eventMs) && eventMs >= start && eventMs <= nowMs;
+    const end = isEvent ? (eventMs as number) : (Number.isFinite(censMs) ? Math.min(censMs, nowMs) : nowMs);
+    return {
+      id: s.id,
+      failed: isEvent,
+      days: Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, Math.round((end - start) / 86_400_000)) : null,
+    };
+  }).filter((s) => s.days != null);
+  const events = subs.filter((s) => s.failed).length;
+  const censored = subs.length - events;
+  if (subs.length < 8 || events < 3) {
+    return {
+      status: 'INSUFFICIENT DATA',
+      points: [],
+      sampleSize: subs.length,
+      eventCount: events,
+      censoredCount: censored,
+      reason: `Kurva Kaplan-Meier ditahan: kohort n=${subs.length} (minimum 8) dengan ${events} event invalidasi (minimum 3). Analisis survival tidak diimplementasikan pada sampel tidak memadai.`,
+    };
+  }
+  const eventTimes = [...new Set(subs.filter((s) => s.failed).map((s) => s.days as number))].sort((a, b) => a - b);
+  let survival = 1;
+  let greenwood = 0;
+  const points: KaplanMeierResult['points'] = [{ days: 0, survival: 1, ciLow: 1, ciHigh: 1, atRisk: subs.length, events: 0, censoredHere: 0 }];
+  for (const t of eventTimes) {
+    const atRisk = subs.filter((s) => (s.days as number) >= t).length;
+    const d = subs.filter((s) => s.failed && s.days === t).length;
+    const censoredHere = subs.filter((s) => !s.failed && s.days === t).length;
+    if (atRisk > 0 && d > 0) {
+      survival *= 1 - d / atRisk;
+      if (atRisk > d) greenwood += d / (atRisk * (atRisk - d));
+    }
+    const se = survival * Math.sqrt(Math.max(0, greenwood));
+    points.push({
+      days: t,
+      survival: Math.round(survival * 1000) / 1000,
+      ciLow: Math.round(clamp(survival - 1.96 * se, 0, 1) * 1000) / 1000,
+      ciHigh: Math.round(clamp(survival + 1.96 * se, 0, 1) * 1000) / 1000,
+      atRisk,
+      events: d,
+      censoredHere,
+    });
+  }
+  return {
+    status: 'OK',
+    points,
+    sampleSize: subs.length,
+    eventCount: events,
+    censoredCount: censored,
+    reason: `Event = thesis pertama berstatus INVALIDATED pada histori tercatatnya; censoring = thesis masih aktif / akhir observasi (${input.now.slice(0, 10)}). Interval memakai Greenwood plain (bukan log-log).`,
+  };
+}
+
+export function buildSimulatedThesisCohort(now: string): KaplanMeierSubject[] {
+  const base = Date.parse('2024-01-15');
+  const day = 86_400_000;
+  const mk = (i: number, eventDays: number | null): KaplanMeierSubject => ({
+    id: `SIM-KM-${i + 1}`,
+    createdAt: new Date(base + i * 45 * day).toISOString(),
+    eventAt: eventDays != null ? new Date(base + i * 45 * day + eventDays * day).toISOString() : null,
+    censoredAt: now,
+  });
+  return [
+    mk(0, 210), mk(1, 320), mk(2, null), mk(3, 540), mk(4, null), mk(5, 150),
+    mk(6, null), mk(7, 430), mk(8, null), mk(9, null), mk(10, 610), mk(11, null),
+  ];
+}
+
+export interface AttributionNetworkData {
+  nodes: Array<{ id: string; label: string; type: 'THESIS' | 'DRIVER' | 'METRIC' | 'SUPPORTING' | 'CONTRADICTING' | 'INVALIDATION' }>;
+  edges: Array<{ source: string; target: string; weight: number | null; label: string }>;
+}
+
+export function buildThesisAttributionNetwork(input: {
+  thesis: ThesisInput;
+  evaluation: ThesisEvaluation;
+  assessments: EvidenceAssessment[];
+}): AttributionNetworkData {
+  const nodes: AttributionNetworkData['nodes'] = [{ id: 'thesis', label: input.thesis.title, type: 'THESIS' }];
+  const edges: AttributionNetworkData['edges'] = [];
+  const driverSupportById = new Map<string, number | null>();
+  for (const d of input.thesis.drivers) {
+    const support = driverSupport(d);
+    driverSupportById.set(d.id, support);
+    const driverId = `driver-${d.id}`;
+    nodes.push({ id: driverId, label: d.name, type: 'DRIVER' });
+    edges.push({
+      source: 'thesis', target: driverId,
+      weight: d.sensitivity != null ? Math.round(d.sensitivity * 100) / 100 : null,
+      label: `sensitivity ${d.sensitivity ?? 'INSUFFICIENT DATA'}`,
+    });
+    const metricId = `metric-${d.id}`;
+    nodes.push({ id: metricId, label: `${d.name} = ${d.currentValue ?? 'INSUFFICIENT DATA'}`, type: 'METRIC' });
+    edges.push({
+      source: driverId, target: metricId,
+      weight: support != null ? Math.round(support) / 100 : null,
+      label: support != null ? `support ${Math.round(support)}/100` : 'support tidak terukur',
+    });
+    // Evidence matched to this driver by topic/label tokens.
+    const tokens = d.name.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 4);
+    const matched = input.assessments.filter((a) =>
+      (a.topic && (d as any).metricCode && a.topic.toLowerCase().includes(String((d as any).metricCode).toLowerCase())) ||
+      tokens.some((tok) => a.label.toLowerCase().includes(tok))
+    );
+    matched.slice(0, 3).forEach((a, i) => {
+      const contra = a.classification === 'CONTRADICTED';
+      const eid = `ev-${d.id}-${i}`;
+      nodes.push({ id: eid, label: a.label.slice(0, 60), type: contra ? 'CONTRADICTING' : 'SUPPORTING' });
+      edges.push({ source: eid, target: driverId, weight: null, label: contra ? 'contradicts (tanpa bobot terukur)' : 'supports (tanpa bobot terukur)' });
+    });
+  }
+  // Invalidation conditions from evaluation (triggered or all conditions if evaluation lacks detail).
+  const triggeredInv = (input.evaluation as any).invalidationTriggered as string[] | undefined;
+  const invLabels: string[] = triggeredInv?.length
+    ? triggeredInv
+    : input.evaluation.driverAlerts.filter((a) => a.severity === 'HIGH').map((a) => a.trigger).length
+      ? input.evaluation.driverAlerts.filter((a) => a.severity === 'HIGH').map((a) => a.trigger)
+      : ((input.thesis as any).conditions ?? []).filter((c: any) => c.kind === 'INVALIDATION').map((c: any) => c.label);
+  invLabels.slice(0, 3).forEach((label, i) => {
+    const id = `inv-${i}`;
+    nodes.push({ id, label, type: 'INVALIDATION' });
+    edges.push({ source: 'thesis', target: id, weight: null, label: 'invalidation condition' });
+  });
+  return { nodes, edges };
+}
+
+export interface ForensicInsight {
+  credibilityChange: string;
+  materialFailures: string[];
+  contradictions: number;
+  thesisDecay: string[];
+  thesisResurrected: string[];
+  unresolvedRisks: string[];
+}
+
+export function buildForensicInsight(input: {
+  credibilityHistory: Array<{ period: string; score: number }>;
+  verdicts: CommitmentVerdict[];
+  commitments: ManagementCommitment[];
+  contradictionCount: number;
+  thesisEvaluations: ThesisEvaluation[];
+}): ForensicInsight {
+  const hist = input.credibilityHistory;
+  const credChange = hist.length >= 2
+    ? `${hist[hist.length - 1].score - hist[0].score >= 0 ? '+' : ''}${Math.round((hist[hist.length - 1].score - hist[0].score) * 10) / 10} poin (${hist[0].period} → ${hist[hist.length - 1].period})`
+    : 'INSUFFICIENT DATA — histori credibility < 2 titik';
+  const byId = new Map(input.commitments.map((c) => [c.id, c]));
+  const materialFailures = input.verdicts
+    .filter((v) => v.status === 'MISSED')
+    .map((v) => `${v.commitmentId} (${byId.get(v.commitmentId)?.targetMetric ?? '—'}): ${v.explanation}`);
+  return {
+    credibilityChange: credChange,
+    materialFailures,
+    contradictions: input.contradictionCount,
+    thesisDecay: input.thesisEvaluations.filter((e) => ['WEAKENING', 'AT_RISK', 'INVALIDATED'].includes(e.status)).map((e) => `${e.thesisId}: ${e.status}`),
+    thesisResurrected: input.thesisEvaluations.filter((e) => ['RESURRECTED', 'POTENTIAL_RESURRECTION'].includes(e.status)).map((e) => `${e.thesisId}: ${e.status}`),
+    unresolvedRisks: [
+      ...input.verdicts.filter((v) => v.status === 'UNVERIFIABLE' || v.status === 'NEEDS_REVIEW').map((v) => `${v.commitmentId}: ${v.status}`),
+      ...input.commitments.filter((c) => c.commitmentType === 'ASPIRATIONAL').map((c) => `Aspirational (tidak terukur): ${c.id}`),
+    ].slice(0, 8),
+  };
+}

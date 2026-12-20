@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ClipboardCheck,
+  Download,
   FileSearch,
   FlaskConical,
   GitCompareArrows,
@@ -20,11 +21,17 @@ import { useTerminal } from '../context/TerminalContext.tsx';
 import { useQuantLab } from '../context/QuantLabContext.tsx';
 import { fetchJson } from '../lib/apiClient.ts';
 import { Panel, KpiMetric, StatusTextBadge } from '../components/ui/TerminalPrimitives.tsx';
-import { FinancialBarChart, FinancialLineChart } from '../components/charts/index.ts';
+import { FinancialBarChart, FinancialLineChart, FinancialWaterfall } from '../components/charts/index.ts';
 import {
+  buildCommitmentVarianceWaterfall,
+  buildContradictionMatrix,
+  buildForensicInsight,
   buildInvestmentAccountabilityCenter,
+  buildKaplanMeier,
   buildRealityMetrics,
   buildSimulatedAccountabilityDataset,
+  buildSimulatedThesisCohort,
+  buildThesisAttributionNetwork,
   driverSupport,
   SOURCE_REGISTRY,
   type CommitmentCategory,
@@ -166,6 +173,7 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
   const [compareRows, setCompareRows] = useState<any[]>([]);
   const [compareLoading, setCompareLoading] = useState(false);
   const [selectedThesisId, setSelectedThesisId] = useState<string | null>(null);
+  const [forensicCommitmentId, setForensicCommitmentId] = useState<string | null>(null);
   const [drawerNote, setDrawerNote] = useState('');
 
   useEffect(() => {
@@ -472,6 +480,67 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
   }, [detail, serverEvidenceRows.length, newsItems.length, overview]);
 
   /* ---------------- actions ---------------- */
+  const forensicWaterfall = useMemo(
+    () => buildCommitmentVarianceWaterfall({ commitments: assembled.commitments, verdicts: result.engine1.verdicts, selectedId: forensicCommitmentId }),
+    [assembled.commitments, result.engine1.verdicts, forensicCommitmentId]
+  );
+  const contradictionMatrix = useMemo(
+    () => buildContradictionMatrix({ commitments: assembled.commitments, assessments: result.engine2.assessments }),
+    [assembled.commitments, result.engine2.assessments]
+  );
+  const kaplanMeier = useMemo(() => {
+    if (isSim) return buildKaplanMeier({ subjects: buildSimulatedThesisCohort(new Date().toISOString()), now: new Date().toISOString() });
+    const subjects: Array<{ id: string; createdAt: string; eventAt: string | null; censoredAt: string | null }> = [];
+    const nowIso = new Date().toISOString();
+    for (const t of localTheses as any[]) {
+      const hist = (t.history ?? []) as Array<{ date: string; status: string }>;
+      const inv = hist.find((h) => h.status === 'INVALIDATED');
+      subjects.push({ id: t.id, createdAt: t.createdAt ?? hist[0]?.date ?? nowIso, eventAt: inv ? inv.date : null, censoredAt: nowIso });
+    }
+    for (const t of (theses ?? []).filter((x: any) => (x.symbol ?? '').toUpperCase() === effectiveSymbol)) {
+      subjects.push({ id: t.id, createdAt: t.createdAt, eventAt: null, censoredAt: nowIso });
+    }
+    return buildKaplanMeier({ subjects, now: nowIso });
+  }, [isSim, localTheses, theses, effectiveSymbol]);
+  const attributionNetwork = useMemo(() => {
+    const t = assembled.theses.find((x) => x.id === selectedThesisId) ?? assembled.theses[0];
+    if (!t) return null;
+    const ev = result.engine3.evaluations.find((e) => e.thesisId === t.id);
+    if (!ev) return null;
+    return buildThesisAttributionNetwork({ thesis: t as any, evaluation: ev as any, assessments: result.engine2.assessments });
+  }, [assembled.theses, selectedThesisId, result.engine3.evaluations, result.engine2.assessments]);
+  const forensicInsight = useMemo(
+    () => buildForensicInsight({
+      credibilityHistory: isSim ? buildSimulatedAccountabilityDataset().credibilityHistory : (snapshots ?? []).filter((s: any) => s.credibilityScore != null).slice().reverse().map((s: any) => ({ period: String(s.calculatedAt ?? '').slice(0, 10), score: Number(s.credibilityScore) })),
+      verdicts: result.engine1.verdicts,
+      commitments: assembled.commitments,
+      contradictionCount: result.kpis.evidenceContradictions,
+      thesisEvaluations: result.engine3.evaluations,
+    }),
+    [isSim, snapshots, result.engine1.verdicts, assembled.commitments, result.kpis.evidenceContradictions, result.engine3.evaluations]
+  );
+
+  function handleExportForensicReport() {
+    const payload = {
+      symbol: effectiveSymbol,
+      generatedAt: new Date().toISOString(),
+      mode: isSim ? 'SIMULATED' : 'REAL',
+      varianceWaterfall: forensicWaterfall,
+      contradictionMatrix,
+      kaplanMeier,
+      attributionNetwork,
+      forensicInsight,
+      methodologyVersion: result.methodologyVersion,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `forensic-accountability-${effectiveSymbol.toLowerCase()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   async function handleAddCommitment(ev: React.FormEvent) {
     ev.preventDefault();
     const f = commitForm;
@@ -1084,6 +1153,41 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
               />
             </div>
 
+            <div className="mt-4 rounded-xl border border-[var(--wt-border)] p-3">
+              <div className="flex flex-wrap items-center gap-2 mb-1">
+                <div className="text-xs font-semibold text-[var(--wt-text)]">Management Commitment Variance Waterfall (forensik)</div>
+                <select className="wt-input !py-1 !px-2 !text-[11px] font-mono ml-auto min-w-[220px]" value={forensicWaterfall?.commitment.id ?? ''} onChange={(e) => setForensicCommitmentId(e.target.value)}>
+                  {assembled.commitments.filter((c) => c.targetValue != null && c.commitmentType !== 'ASPIRATIONAL').map((c) => (
+                    <option key={c.id} value={c.id}>{c.id} · {c.commitmentType} · {c.targetMetric ?? '—'}</option>
+                  ))}
+                </select>
+                <button type="button" onClick={handleExportForensicReport} className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[var(--wt-border)] text-[10px] text-[var(--wt-text)]">
+                  <Download className="w-3 h-3" /> Export Forensic Report
+                </button>
+              </div>
+              {forensicWaterfall ? (
+                <>
+                  <FinancialWaterfall
+                    title={`${forensicWaterfall.commitment.id} — ${forensicWaterfall.commitment.statement.slice(0, 80)}`}
+                    subtitle="Target asli (100) → varians aktual → achievement. Bahasa aspiratif tidak diperlakukan sebagai komitmen terukur."
+                    steps={forensicWaterfall.steps}
+                    valueFormatter={(v: number) => `${v.toFixed(0)}%`}
+                    height={240}
+                  />
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2 mt-2 text-[11px]">
+                    <div className="rounded-lg border border-[var(--wt-border)] px-2.5 py-2"><span className="font-mono text-[10px] uppercase text-[var(--wt-muted)]">Identified explanation · </span><span className="text-[var(--wt-text)]">{forensicWaterfall.identifiedExplanation}</span></div>
+                    <div className="rounded-lg border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/5 px-2.5 py-2"><span className="font-mono text-[10px] uppercase text-[var(--wt-muted)]">Unresolved variance · </span><span className="text-[var(--wt-text)]">{forensicWaterfall.unresolvedVariancePct}% belum teratribusi — atribusi kuantitatif per penyebab tidak tersedia pada evidence saat ini.</span></div>
+                    <div className="rounded-lg border border-[var(--wt-border)] px-2.5 py-2"><span className="font-mono text-[10px] uppercase text-[var(--wt-muted)]">Dikecualikan · </span><span className="text-[var(--wt-text)]">{forensicWaterfall.excludedAspirational} aspirational · {forensicWaterfall.excludedNonQuantitative} non-kuantitatif (tidak masuk waterfall)</span></div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {forensicWaterfall.byType.map((t) => <StatusTextBadge key={t.type} label={`${t.type}: ${t.measurable} terukur · mean ${t.meanAchievementPct ?? '—'}%`} tone={t.type === 'EXPLICIT' ? 'positive' : 'neutral'} />)}
+                  </div>
+                </>
+              ) : (
+                <div className="text-[11px] text-[var(--wt-muted)]">INSUFFICIENT DATA — tidak ada komitmen kuantitatif terverifikasi (EXPLICIT/GUIDANCE/CONDITIONAL) pada emiten ini.</div>
+              )}
+            </div>
+
             <div className="mt-4 overflow-auto">
               <table className="w-full text-[11px]">
                 <thead><tr className="text-[var(--wt-muted)] border-b border-[var(--wt-border)]">
@@ -1335,6 +1439,57 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
                 }
               }}
             />
+            <div className="mt-4">
+              <div className="text-[11px] font-semibold text-[var(--wt-text)] mb-2">Evidence Contradiction Matrix (forensik) — klik sel untuk membuka evidence</div>
+              <div className="overflow-auto">
+                <table className="w-full text-[11px]">
+                  <thead><tr className="text-[var(--wt-muted)] border-b border-[var(--wt-border)]">
+                    <th className="p-2 text-left sticky left-0 bg-[var(--wt-surface)]">Klaim \ Sumber</th>
+                    {contradictionMatrix.columns.map((c) => <th key={c.id} className="p-2 text-center min-w-[118px]">{c.label}</th>)}
+                  </tr></thead>
+                  <tbody>
+                    {contradictionMatrix.rows.map((row) => (
+                      <tr key={row.id} className="border-b border-[var(--wt-border)]">
+                        <td className="p-2 text-[var(--wt-text)] font-medium sticky left-0 bg-[var(--wt-surface)]">{row.label}</td>
+                        {contradictionMatrix.columns.map((col) => {
+                          const cell = contradictionMatrix.cells.find((x) => x.rowId === row.id && x.columnId === col.id)!;
+                          const style = cell.state === 'VERIFIED SUPPORT'
+                            ? { background: 'rgba(33,214,163,0.16)', color: '#21D6A3' }
+                            : cell.state === 'CONTRADICTION'
+                              ? { background: 'rgba(255,100,124,0.16)', color: '#FF647C' }
+                              : cell.state === 'PARTIAL SUPPORT' || cell.state === 'PENDING REVIEW'
+                                ? { background: 'rgba(255,189,89,0.12)', color: '#FFBD59' }
+                                : { background: 'transparent', color: 'var(--wt-muted)' };
+                          return (
+                            <td key={col.id} className="p-1.5 text-center">
+                              <button type="button" className="w-full rounded-md px-1.5 py-1.5 text-[9px] font-mono font-semibold border border-transparent hover:border-[var(--wt-border)]"
+                                style={style}
+                                onClick={() => {
+                                  const items = result.engine2.assessments.filter((a) => cell.evidenceIds.includes(a.id));
+                                  setDrawer({
+                                    title: `${row.label} × ${col.label}`,
+                                    kind: cell.state,
+                                    lines: [
+                                      ['Status sel', cell.state],
+                                      ['Ringkasan', cell.summary],
+                                      ...items.slice(0, 6).map((a): [string, string] => [`Evidence · ${a.source}`, `${a.label} — ${a.classification} · ${a.publishedAt ?? a.period ?? '—'}${a.sourceUrl ? ` · ${a.sourceUrl}` : ''}`]),
+                                      ...(items.length === 0 ? [['Evidence', 'NOT AVAILABLE pada sumber ini untuk baris klaim tersebut.'] as [string, string]] : []),
+                                    ],
+                                  });
+                                }}>
+                                {cell.state}
+                              </button>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="text-[10px] text-[var(--wt-muted)] mt-1">Sel dihitung dari assessments evidence berjalan: CONTRADICTION bila ada item terklasifikasi kontradiktif; VERIFIED SUPPORT bila ada item VERIFIED; PARTIAL bila hanya SUPPORTED; PENDING REVIEW bila item ada tetapi belum terverifikasi; NOT AVAILABLE bila tidak ada evidence pada sumber itu.</div>
+            </div>
+
             <div className="flex flex-wrap gap-1.5 mt-2">
               {(['VERIFIED', 'SUPPORTED', 'CONTRADICTED', 'UNCONFIRMED', 'EMERGING', 'STALE', 'INSUFFICIENT DATA'] as const).map((cls) => {
                 const n = result.engine2.assessments.filter((a) => a.classification === cls).length;
@@ -1417,6 +1572,55 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
       {panel === 'thesis' && (
         <div className="space-y-4">
           <Panel title="Panel 03 — Investment Thesis Intelligence" subtitle="Thesis Decay & Resurrection: status berubah mengikuti driver terukur. Satu indikator membaik tidak otomatis memulihkan thesis.">
+            <div className="mb-4 rounded-xl border border-[var(--wt-border)] p-3">
+              <div className="text-[11px] font-semibold text-[var(--wt-text)] mb-1">Thesis Survival Analysis — Kaplan-Meier (forensik)</div>
+              <div className="flex flex-wrap items-center gap-2 text-[10px] text-[var(--wt-muted)] mb-2">
+                <span>Kohort: <b className="text-[var(--wt-text)]">n={kaplanMeier.sampleSize}</b> thesis · event invalidasi: <b className="text-[var(--wt-text)]">{kaplanMeier.eventCount}</b> · censored: <b className="text-[var(--wt-text)]">{kaplanMeier.censoredCount}</b></span>
+                <StatusTextBadge label={kaplanMeier.status} tone={kaplanMeier.status === 'OK' ? 'positive' : 'warning'} />
+                {isSim && <span className="font-mono" style={{ color: '#FFBD59' }}>SIMULATED cohort (12 thesis fiktif)</span>}
+                {!isSim && <span>Kohort mode aktual = thesis lokal tercatat (semua simbol) + journal simbol aktif; tanggal invalidasi hanya dari histori thesis yang tercatat.</span>}
+              </div>
+              {kaplanMeier.status === 'OK' ? (
+                <FinancialLineChart
+                  title="Kaplan-Meier Survival Estimate (thesis masih valid)"
+                  subtitle="Event = invalidasi pertama tercatat · Censoring = masih aktif / akhir observasi · CI Greenwood plain (bukan log-log)"
+                  labels={kaplanMeier.points.map((p) => `${p.days}d`)}
+                  series={[
+                    { name: 'Survival', values: kaplanMeier.points.map((p) => Math.round(p.survival * 1000) / 10) },
+                    { name: 'CI low', values: kaplanMeier.points.map((p) => Math.round(p.ciLow * 1000) / 10), dashed: true },
+                    { name: 'CI high', values: kaplanMeier.points.map((p) => Math.round(p.ciHigh * 1000) / 10), dashed: true },
+                  ]}
+                  yAxisSuffix="%"
+                  height={240}
+                />
+              ) : (
+                <div className="rounded-lg border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/5 px-3 py-2.5 text-[11px] text-[var(--wt-text)]">
+                  INSUFFICIENT DATA — {kaplanMeier.reason} Kurva tidak digambar pada sampel tidak memadai.
+                </div>
+              )}
+              <div className="text-[10px] text-[var(--wt-muted)] mt-1">{kaplanMeier.reason}</div>
+            </div>
+
+            <div className="mb-4 rounded-xl border border-[var(--wt-border)] p-3">
+              <div className="text-[11px] font-semibold text-[var(--wt-text)] mb-1">Thesis Driver Attribution Network (forensik)</div>
+              <div className="text-[10px] text-[var(--wt-muted)] mb-2">Bobot edge hanya bila kontribusi terukur (sensitivity/support driver); tautan evidence tanpa bobot terukur digambar putus-putus tanpa angka.</div>
+              {attributionNetwork ? (
+                <AttributionNetworkSvg
+                  network={attributionNetwork}
+                  onNodeClick={(node) => setDrawer({
+                    title: node.label,
+                    kind: node.type,
+                    lines: [
+                      ['Tipe node', node.type],
+                      ['Thesis terkait', (assembled.theses.find((x) => x.id === selectedThesisId) ?? assembled.theses[0])?.title ?? '—'],
+                      ['Bobot terukur', attributionNetwork.edges.filter((e) => e.source === node.id || e.target === node.id).map((e) => `${e.label}${e.weight != null ? ` (weight ${e.weight})` : ''}`).join(' · ') || 'tidak ada edge terukur dari node ini'],
+                    ],
+                  })}
+                />
+              ) : (
+                <div className="text-[11px] text-[var(--wt-muted)]">INSUFFICIENT DATA — belum ada thesis terpilih dengan evaluasi untuk jaringan atribusi.</div>
+              )}
+            </div>
             {assembled.theses.length > 0 && (() => {
               const t = assembled.theses.find((x) => x.id === selectedThesisId) ?? assembled.theses[0];
               const ev = result.engine3.evaluations.find((e) => e.thesisId === t.id);
@@ -1605,6 +1809,17 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
           <VerdictList title="Potential Catalysts" items={result.verdict.potentialCatalysts} tone="positive" />
           <VerdictList title="Thesis Invalidation Triggers" items={result.verdict.invalidationTriggers} tone="warning" />
         </div>
+        <div className="mt-3 rounded-xl border border-[var(--wt-border)] p-3 text-[11px]">
+          <div className="font-mono text-[10px] uppercase text-[var(--wt-muted)] mb-2">Forensic Insight (ringkasan)</div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-1.5">
+            <div><span className="font-mono text-[10px] uppercase text-[var(--wt-muted)]">Credibility change: </span><span className="text-[var(--wt-text)]">{forensicInsight.credibilityChange}</span></div>
+            <div><span className="font-mono text-[10px] uppercase text-[var(--wt-muted)]">Material commitment failures: </span><span className="text-[var(--wt-text)]">{forensicInsight.materialFailures.join(' · ') || '—'}</span></div>
+            <div><span className="font-mono text-[10px] uppercase text-[var(--wt-muted)]">Evidence contradictions: </span><span className="text-[var(--wt-text)]">{forensicInsight.contradictions} pasangan/topik</span></div>
+            <div><span className="font-mono text-[10px] uppercase text-[var(--wt-muted)]">Thesis decay: </span><span className="text-[var(--wt-text)]">{forensicInsight.thesisDecay.join(' · ') || '—'}</span></div>
+            <div><span className="font-mono text-[10px] uppercase text-[var(--wt-muted)]">Thesis resurrection: </span><span className="text-[var(--wt-text)]">{forensicInsight.thesisResurrected.join(' · ') || '—'}</span></div>
+            <div><span className="font-mono text-[10px] uppercase text-[var(--wt-muted)]">Unresolved risks: </span><span className="text-[var(--wt-text)]">{forensicInsight.unresolvedRisks.join(' · ') || '—'}</span></div>
+          </div>
+        </div>
       </Panel>
 
       <div className="text-[10px] text-[var(--wt-muted)] space-y-1">
@@ -1651,6 +1866,60 @@ export function InvestmentIntelligenceAccountabilityCenterPage() {
 
 function clampNum(v: number, lo: number, hi: number, fallback: number): number {
   return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
+}
+
+function AttributionNetworkSvg({ network, onNodeClick }: {
+  network: NonNullable<ReturnType<typeof buildThesisAttributionNetwork>>;
+  onNodeClick: (node: { id: string; label: string; type: string }) => void;
+}) {
+  const W = 940; const H = 400;
+  const colX: Record<string, number> = { THESIS: 100, DRIVER: 340, METRIC: 580, SUPPORTING: 830, CONTRADICTING: 830, INVALIDATION: 100 };
+  const byType = new Map<string, typeof network.nodes>();
+  for (const n of network.nodes) byType.set(n.type, [...(byType.get(n.type) ?? []), n]);
+  const pos = new Map<string, { x: number; y: number }>();
+  for (const [type, arr] of byType.entries()) {
+    arr.forEach((n, i) => {
+      let y = ((i + 1) * H) / (arr.length + 1);
+      if (type === 'CONTRADICTING') y = H * 0.55 + i * 56;
+      if (type === 'SUPPORTING') y = 60 + i * 56;
+      if (type === 'INVALIDATION') y = H - 56 + i * 2;
+      pos.set(n.id, { x: colX[type] ?? 460, y: Math.min(H - 24, y) });
+    });
+  }
+  const fill = (t: string) => t === 'THESIS' ? '#A78BFA' : t === 'DRIVER' ? '#477BFF' : t === 'METRIC' ? '#FFBD59' : t === 'SUPPORTING' ? '#21D6A3' : t === 'CONTRADICTING' ? '#FF647C' : '#FF647C';
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-xl border border-[var(--wt-border)]" style={{ background: '#0B1322' }} role="img" aria-label="Thesis driver attribution network">
+        {network.edges.map((e, i) => {
+          const a = pos.get(e.source); const b = pos.get(e.target);
+          if (!a || !b) return null;
+          const isContra = e.label.startsWith('contradicts') || e.label === 'invalidation condition';
+          return (
+            <path key={i} d={`M ${a.x} ${a.y} Q ${(a.x + b.x) / 2} ${a.y} ${(a.x + b.x) / 2} ${(a.y + b.y) / 2} T ${b.x} ${b.y}`}
+              fill="none" stroke={isContra ? '#FF647C' : '#25D9F8'} strokeWidth={e.weight != null ? 1 + e.weight * 2.4 : 1.1}
+              strokeDasharray={e.weight == null ? '5 4' : undefined} opacity={0.85}>
+              <title>{`${e.label}${e.weight != null ? ` · weight ${e.weight}` : ' · tanpa bobot terukur'}`}</title>
+            </path>
+          );
+        })}
+        {network.nodes.map((n) => {
+          const p = pos.get(n.id)!;
+          return (
+            <g key={n.id} transform={`translate(${p.x},${p.y})`} className="cursor-pointer" onClick={() => onNodeClick(n)}>
+              <rect x={-62} y={-17} width="124" height="34" rx="9" fill="#111A2B" stroke={fill(n.type)} strokeWidth={1.3} />
+              <text textAnchor="middle" dy={-2} fontSize="8" fill={fill(n.type)} fontWeight={700}>{n.type}</text>
+              <text textAnchor="middle" dy={11} fontSize="8.5" fill="#E6EDF7">{n.label.length > 22 ? `${n.label.slice(0, 22)}…` : n.label}</text>
+              <title>{`${n.type}: ${n.label}`}</title>
+            </g>
+          );
+        })}
+      </svg>
+      <div className="flex flex-wrap gap-3 mt-1 text-[10px] font-mono text-[var(--wt-muted)]">
+        <span style={{ color: '#A78BFA' }}>■ Thesis</span><span style={{ color: '#477BFF' }}>■ Driver</span><span style={{ color: '#FFBD59' }}>■ Metric</span>
+        <span style={{ color: '#21D6A3' }}>— measurable weight</span><span>┄ no measured weight (evidence links)</span><span style={{ color: '#FF647C' }}>— contradicting / invalidation</span>
+      </div>
+    </div>
+  );
 }
 
 function VerdictList({ title, items, tone }: { title: string; items: string[]; tone: 'positive' | 'negative' | 'warning' }) {
