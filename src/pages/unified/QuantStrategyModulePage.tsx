@@ -31,6 +31,7 @@ import { StockForecastPage } from '../quant/StockForecastPage.tsx';
 import EconophysicsPage from '../EconophysicsPage.tsx';
 import { FixedIncomeDerivativesPage } from '../FixedIncomeDerivativesPage.tsx';
 import { AdvancedQuantitativeIntelligenceLabPage } from '../AdvancedQuantitativeIntelligenceLabPage.tsx';
+import { buildQuantStrategyDeckContext } from '../../lib/deckIntelligence/moduleContexts.ts';
 
 const MODULE_03 = UNIFIED_MODULES[2];
 
@@ -135,18 +136,17 @@ export function QuantStrategyModulePage({
     </div>
   );
 
-  const deckContext = {
-    subject: `${activeSymbol} — ${activeTab}`,
-    summary: `Quant strategy workspace context (${activeTab}) for ${activeSymbol}.`,
-    metrics: [
-      { label: 'Symbol', value: activeSymbol, source: 'Quant workspace selection' },
-      { label: 'Active tab', value: activeTab, source: 'Module navigation' },
-      { label: 'Data mode', value: 'Backtest/forecast outputs must be labeled as historical/simulated/OOS as applicable', source: 'WealthRio quant governance' },
-    ],
-    findings: [`${activeTab} dipilih untuk ${activeSymbol}. Gunakan hasil yang tervalidasi sebelum keputusan.`],
-    risks: ['Overfitting, leakage, dan degradasi model.', 'Hasil backtest bukan jaminan kinerja masa depan.'],
-    recommendations: ['Validasi OOS/walk-forward dan risk gate sebelum deployment.'],
-  };
+  const deckContext = useMemo(() => {
+    const activeTabLabel = MODULE_03.subTabs.find((t) => t.id === activeTab)?.label ?? activeTab;
+    return buildQuantStrategyDeckContext({
+      activeTab,
+      activeTabLabel,
+      symbol: activeSymbol,
+      activeBacktest: activeBacktest as any,
+      latestWalkForward: latestWalkForward as any,
+      latestMonteCarlo: latestMonteCarlo as any,
+    });
+  }, [activeTab, activeSymbol, activeBacktest, latestWalkForward, latestMonteCarlo]);
 
   return (
     <ModuleWorkspaceShell

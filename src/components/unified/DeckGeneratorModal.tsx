@@ -3,7 +3,9 @@ import { Download, FileJson, FileSpreadsheet, Loader2, Presentation, X } from 'l
 import type { UnifiedModuleSpec } from '../../lib/core/platformArchitecture.ts';
 import { buildStorylineSpec, downloadJson, specFilename, type DeckContextInput, type DeckMode } from '../../lib/deckIntelligence.ts';
 
-type JobState = { jobId?: string; status?: string; check?: string; error?: string; pptxReady?: boolean; xlsxReady?: boolean };
+type QaItem = { rule: string; detail: string };
+type QaReport = { status?: string; passed?: boolean; schemaValid?: boolean; failCount?: number; warnCount?: number; passCount?: number; summary?: string; fails?: QaItem[]; warns?: QaItem[]; notes?: string[] };
+type JobState = { jobId?: string; status?: string; check?: string; error?: string; pptxReady?: boolean; xlsxReady?: boolean; qa?: QaReport };
 
 export function DeckGeneratorModal({ open, onClose, module, activeTab, deckContext }: { open: boolean; onClose: () => void; module: UnifiedModuleSpec; activeTab: string; deckContext?: Partial<DeckContextInput>; }) {
   const activeTabLabel = module.subTabs.find((t) => t.id === activeTab)?.label ?? activeTab;
@@ -35,7 +37,19 @@ export function DeckGeneratorModal({ open, onClose, module, activeTab, deckConte
   const filenameBase = specFilename(module.code, context.subject || module.title).replace(/\.storyline\.json$/, '');
 
   const downloadSpec = () => { downloadJson(`${filenameBase}.storyline.json`, spec); setStatus('Storyline spec JSON downloaded.'); };
-  const downloadQa = () => { downloadJson(`${filenameBase}.qa.json`, { generatedAt: new Date().toISOString(), module: module.code, quality: spec.quality, job, notes: ['hire-your-mck check/render log is included when backend job completes.'] }); setStatus('QA JSON downloaded.'); };
+  const downloadQa = async () => {
+    if (job.jobId && job.qa) {
+      const r = await fetch(`/api/deck/jobs/${encodeURIComponent(job.jobId)}/download?type=qa`);
+      if (r.ok) {
+        const data = await r.json();
+        downloadJson(`${filenameBase}.qa.json`, { generatedAt: new Date().toISOString(), module: module.code, quality: spec.quality, jobId: job.jobId, status: data?.status, qa: data?.qa, check: data?.check, renderLog: data?.renderLog });
+        setStatus('QA JSON (hire-your-mck check report) downloaded.');
+        return;
+      }
+    }
+    downloadJson(`${filenameBase}.qa.json`, { generatedAt: new Date().toISOString(), module: module.code, quality: spec.quality, job, notes: ['hire-your-mck check/render log is included when backend job completes.'] });
+    setStatus('QA JSON downloaded (local quality only; run Render to include hire-your-mck check).');
+  };
 
   const downloadJobFile = async (type: 'pptx' | 'xlsx' | 'json') => {
     if (!job.jobId) return;
@@ -59,7 +73,7 @@ export function DeckGeneratorModal({ open, onClose, module, activeTab, deckConte
             const s = await fetch(`/api/deck/jobs/${encodeURIComponent(jobId)}`);
             if (!s.ok) break;
             const js = await s.json();
-            setJob({ jobId, status: js.status, check: js.check, error: js.error, pptxReady: !!js.pptxPath, xlsxReady: !!js.xlsxPath });
+            setJob({ jobId, status: js.status, check: js.check, error: js.error, pptxReady: js.pptxReady ?? !!js.pptxPath, xlsxReady: js.xlsxReady ?? !!js.xlsxPath, qa: js.qa });
             setStatus(`Job ${jobId}: ${js.status || 'running'}`);
             if (js.status === 'completed') { await downloadJobFile('pptx'); setStatus(`Deck rendered (${jobId}). PPTX downloaded; XLSX/JSON also available.`); return; }
             if (js.status === 'failed') throw new Error(js.error || 'Render failed');
@@ -97,6 +111,14 @@ export function DeckGeneratorModal({ open, onClose, module, activeTab, deckConte
               {job.jobId && job.status === 'completed' && <div className="flex gap-2"><button type="button" onClick={() => downloadJobFile('xlsx')} className="wt-btn-secondary flex-1 justify-center text-[11px]">Sources XLSX</button><button type="button" onClick={() => downloadJobFile('json')} className="wt-btn-secondary flex-1 justify-center text-[11px]">Job Spec JSON</button></div>}
             </div>
             {status && <div className="text-[11px] text-[var(--wt-muted)] rounded-lg border border-[var(--wt-border)] p-2">{status}</div>}
+            {job.qa && <div className="text-[11px] rounded-lg border border-[var(--wt-border)] p-2 space-y-1">
+              <div className="flex items-center justify-between gap-2"><span className="font-semibold text-[var(--wt-text)]">hire-your-mck QA</span><span className={job.qa.status === 'pass' ? 'text-emerald-400' : job.qa.status === 'warn' ? 'text-amber-400' : 'text-red-400'}>{String(job.qa.status || 'unknown').toUpperCase()}</span></div>
+              <div className="text-[var(--wt-muted)]">Schema: {job.qa.schemaValid ? 'valid' : 'INVALID'} · fail {job.qa.failCount ?? 0} · warn {job.qa.warnCount ?? 0}</div>
+              {job.qa.summary && <div className="text-[10px] text-[var(--wt-muted)]">{job.qa.summary}</div>}
+              {!!job.qa.fails?.length && <details className="text-[10px] text-red-400"><summary className="cursor-pointer">{job.qa.fails.length} failure(s)</summary><ul className="mt-1 space-y-0.5">{job.qa.fails.slice(0, 12).map((f, i) => <li key={i}><span className="font-mono">{f.rule}</span> {f.detail}</li>)}</ul></details>}
+              {!!job.qa.warns?.length && <details className="text-[10px] text-amber-400/90"><summary className="cursor-pointer">{job.qa.warns.length} warning(s)</summary><ul className="mt-1 space-y-0.5">{job.qa.warns.slice(0, 12).map((w, i) => <li key={i}><span className="font-mono">{w.rule}</span> {w.detail}</li>)}</ul></details>}
+              {!!job.qa.notes?.length && <ul className="text-[10px] text-[var(--wt-muted)] list-disc pl-4">{job.qa.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
+            </div>}
             {job.check && <details className="text-[10px] text-[var(--wt-muted)] rounded-lg border border-[var(--wt-border)] p-2"><summary className="cursor-pointer">hire-your-mck check log</summary><pre className="mt-2 whitespace-pre-wrap">{job.check.slice(-2000)}</pre></details>}
             {job.error && <div className="text-[11px] text-red-400 rounded-lg border border-red-500/30 p-2">{job.error.slice(-1000)}</div>}
           </div>

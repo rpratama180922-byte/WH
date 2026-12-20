@@ -83,6 +83,15 @@ async function resolveWorkingPythonBin(forceRefresh = false): Promise<{
   };
 }
 
+/** Resolve a working Python executable (honours PYTHON_BIN, falls back to python/python3). */
+export async function resolvePythonExecutable(): Promise<{
+  executable: string;
+  version: string | null;
+  error: string | null;
+}> {
+  return resolveWorkingPythonBin();
+}
+
 /* ------------------------------------------------------------------------------------------------
  * Warm Python worker pool
  *

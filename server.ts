@@ -228,6 +228,7 @@ async function startServer() {
       { phase3Router },
       { securityRouter },
       { unifiedCoreRouter },
+      { deckRouter },
       { ensureLivePricesFresh },
       { registerNotificationSocketServer },
       { checkPythonQuantHealth },
@@ -255,6 +256,7 @@ async function startServer() {
       import('./src/server/routes/phase3.ts'),
       import('./src/server/routes/security.ts'),
       import('./src/server/routes/unifiedCore.ts'),
+      import('./src/server/routes/deck.ts'),
       import('./src/services/marketData/syncService.ts'),
       import('./src/server/services/portfolioAlertEngine.ts'),
       import('./src/server/services/pythonQuantRunner.ts'),
@@ -305,6 +307,7 @@ async function startServer() {
     apiRouter.use('/', portfolioRouter);
     apiRouter.use('/', simulationRouter);
     apiRouter.use('/', quantRouter);
+    apiRouter.use('/deck', deckRouter);
     apiRouter.use('/', phase3Router);
 
     // Structured JSON 404 for unknown API routes

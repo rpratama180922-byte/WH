@@ -4,20 +4,9 @@ import { useTerminal } from '../../context/TerminalContext.tsx';
 import type { UnifiedModuleSpec } from '../../lib/core/platformArchitecture.ts';
 import { KnowledgeDrawerModal } from './KnowledgeDrawerModal.tsx';
 import { DeckGeneratorModal } from './DeckGeneratorModal.tsx';
+import type { DeckContextInput } from '../../lib/deckIntelligence/types.ts';
 
-export type DeckContext = {
-  moduleId: string;
-  moduleTitle: string;
-  activeTab?: string;
-  activeTabLabel?: string;
-  subject?: string;
-  summary?: string;
-  metrics?: Array<{ label: string; value: string; source?: string; period?: string }>;
-  findings?: string[];
-  risks?: string[];
-  recommendations?: string[];
-  evidence?: Array<{ label: string; value: string; source: string; period?: string; url?: string }>;
-};
+export type DeckContext = Partial<DeckContextInput>;
 
 export function ModuleWorkspaceShell({
   module,
@@ -33,7 +22,7 @@ export function ModuleWorkspaceShell({
   onSelectTab: (tabId: string) => void;
   tabBadges?: Record<string, string | number>;
   rightToolbar?: React.ReactNode;
-  deckContext?: Partial<DeckContext>;
+  deckContext?: Partial<DeckContextInput>;
   children: React.ReactNode;
 }) {
   const [knowledgeOpen, setKnowledgeOpen] = useState(false);
@@ -41,7 +30,7 @@ export function ModuleWorkspaceShell({
   const [deviceOnline, setDeviceOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine);
   const { overview } = useTerminal();
 
-  const resolvedDeckContext: DeckContext = {
+  const resolvedDeckContext: DeckContextInput = {
     moduleId: module.id,
     moduleTitle: module.title,
     activeTab,

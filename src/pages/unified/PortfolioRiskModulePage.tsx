@@ -11,6 +11,7 @@ import { DashboardPage } from '../DashboardPage.tsx';
 import { PortfolioListPage, PortfolioDetailPage, HoldingsPage, TransactionsPage } from '../PortfolioPages.tsx';
 import { RiskPage } from '../RiskPage.tsx';
 import { PortfolioSimulatorPage } from '../PortfolioSimulatorPage.tsx';
+import { buildPortfolioRiskDeckContext } from '../../lib/deckIntelligence/moduleContexts.ts';
 
 const MODULE_05 = UNIFIED_MODULES[4];
 
@@ -83,12 +84,19 @@ export function PortfolioRiskModulePage({
     </div>
   ) : null;
 
+  const activeTabLabel = MODULE_05.subTabs.find((t) => t.id === activeTab)?.label ?? activeTab;
+  const deckContext = useMemo(
+    () => buildPortfolioRiskDeckContext({ activeTab, activeTabLabel, portfolio: activePortfolio as any }),
+    [activeTab, activeTabLabel, activePortfolio]
+  );
+
   return (
     <ModuleWorkspaceShell
       module={MODULE_05}
       activeTab={activeTab}
       onSelectTab={handleTabChange}
       rightToolbar={portfolioToolbar}
+      deckContext={deckContext}
     >
       {activeTab === 'overview' && (
         <div className="space-y-4">
