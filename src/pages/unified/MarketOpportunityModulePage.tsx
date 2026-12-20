@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { TrendingUp, TrendingDown, Globe, Filter, Layers, Coins, Bookmark, Building2, Radar } from 'lucide-react';
+import { TrendingUp, TrendingDown, Globe, Filter, Layers, Coins, Bookmark, Building2, Radar, ShieldCheck } from 'lucide-react';
 import { UNIFIED_MODULES } from '../../lib/core/platformArchitecture.ts';
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import { formatIDR, formatPct, formatCompactIDR } from '../../lib/finance.ts';
@@ -14,6 +14,7 @@ import { MarketOpportunityIntelligenceHubPage } from '../MarketOpportunityIntell
 import { EconomicOpportunityIntelligenceCenterPage } from '../EconomicOpportunityIntelligenceCenterPage.tsx';
 import { CrossMarketIntelligenceCenterPage } from '../CrossMarketIntelligenceCenterPage.tsx';
 import { MacroMarketTransmissionIntelligencePage } from '../MacroMarketTransmissionIntelligencePage.tsx';
+import { InvestmentIntelligenceAccountabilityCenterPage } from '../InvestmentIntelligenceAccountabilityCenterPage.tsx';
 import { buildMarketOpportunityDeckContext } from '../../lib/deckIntelligence/moduleContexts.ts';
 
 const MODULE_01 = UNIFIED_MODULES[0];
@@ -137,6 +138,7 @@ export function MarketOpportunityModulePage({ initialTab }: { initialTab?: strin
               { id: 'economic-intelligence', label: 'Economic Intel Center', icon: Globe },
               { id: 'cross-market-intelligence', label: 'Cross-Market Intel', icon: Radar },
               { id: 'macro-transmission', label: 'Macro Transmission', icon: Radar },
+              { id: 'accountability-center', label: 'Accountability Center', icon: ShieldCheck },
               { id: 'markets', label: 'Pasar & Heatmap', icon: Globe },
               { id: 'stocks', label: 'Direktori Tbk', icon: Building2 },
               { id: 'screener', label: 'Screener Multi-Faktor', icon: Filter },
@@ -167,6 +169,7 @@ export function MarketOpportunityModulePage({ initialTab }: { initialTab?: strin
       {activeTab === 'economic-intelligence' && <EconomicOpportunityIntelligenceCenterPage />}
       {activeTab === 'cross-market-intelligence' && <CrossMarketIntelligenceCenterPage />}
       {activeTab === 'macro-transmission' && <MacroMarketTransmissionIntelligencePage />}
+      {activeTab === 'accountability-center' && <InvestmentIntelligenceAccountabilityCenterPage />}
       {activeTab === 'markets' && <MarketsPage />}
       {activeTab === 'stocks' && <StocksListPage />}
       {activeTab === 'screener' && <ScreenerPage />}

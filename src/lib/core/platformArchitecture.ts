@@ -57,6 +57,7 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
       { id: 'economic-intelligence', label: 'Economic Intel Center', description: 'Policy radar, commodity-to-earnings, expectation decomposition, bottleneck & narrative diffusion' },
       { id: 'cross-market-intelligence', label: 'Cross-Market Intel', description: 'Lead-lag lintas aset, mispricing radar, capital migration, dan market surprise' },
       { id: 'macro-transmission', label: 'Macro Transmission', description: 'Macro-to-equity transmission, cross-asset dislocation, catalyst propagation, liquidity regime' },
+      { id: 'accountability-center', label: 'Accountability Center', description: 'Investment Intelligence & Accountability Center: management promise vs reality, cross-source evidence asymmetry, thesis decay & resurrection' },
       { id: 'markets', label: 'Pasar & Heatmap', description: 'IHSG, LQ45, heatmap sektoral & makro global' },
       { id: 'stocks', label: 'Direktori Tbk', description: 'Katalog lengkap emiten Bursa Efek Indonesia' },
       { id: 'screener', label: 'Screener', description: 'Penyaring fundamental, rasio kualitas & teknikal' },
@@ -232,7 +233,7 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
     description:
       'Command center riset terintegrasi saham BEI: review deterministik, Physics Surge, forecast LSTM multi-horizon, validasi OOS, hard Risk Gate, paper approval, dan audit. Live trading tetap nonaktif.',
     primaryResponsibility: 'Standalone stock-intelligence review, OOS-qualified paper proposals, hard risk veto, human approval and reconciled paper ledger',
-    offlineCapabilities: ['Review kuantitatif memakai OHLCV lokal jika Python dan data memadai tersedia', 'Screening, backtest dan ledger paper memakai data tersimpan; persetujuan tetap manual'],
+    offlineCapabilities: ['Review kuantitatif memakai OHLCV lokal jika Python dan data memadai tersedia', 'Screening, backtest dan ledger paper memakai data tersimpan; persetujuan tetap manual', 'Order live tetap nonaktif; hanya paper approval manual'],
     onlineOnlyActions: ['Pembaruan data pasar dan provider AI opsional', 'Live broker execution tidak tersedia dan tetap dinonaktifkan'],
     legacyRoutes: ['/algo-trading', '/algo-trading/:tab', '/quant-studio/algo', '/quant-studio/algo/:tab'],
     subTabs: [
