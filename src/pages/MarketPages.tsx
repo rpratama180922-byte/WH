@@ -35,6 +35,7 @@ import { getChartTokens } from '../lib/designTokens.ts';
 import { TransactionModal } from '../components/portfolio/TransactionModal.tsx';
 import { SectorDistributionHeatmap } from '../components/market/SectorDistributionHeatmap.tsx';
 import { GlobalMacroPulsePanel } from '../components/market/GlobalMacroPulsePanel.tsx';
+import { IndexContributionPanel, MarketStructureTreemap, PriceVolumeConvictionPanel, ReturnDistributionPanel, StructureAnnotationsStrip } from '../components/market/MarketStructurePanels.tsx';
 import {
   formatIDR,
   formatCompactIDR,
@@ -52,7 +53,6 @@ import {
   AnalyticalViewsBar,
   FinancialBarChart,
   FinancialLineChart,
-  FinancialTreemap,
   FinancialWaterfall,
 } from '../components/charts/index.ts';
 import { buildDcfValuationBridge } from '../lib/chartEngine.ts';
@@ -224,6 +224,8 @@ export function MarketsPage() {
         </div>
       </Panel>
 
+      <PriceVolumeConvictionPanel bars={indexBars} symbol={selectedIndex} indexName={idxObj?.name} loading={marketLoading} />
+
       {/* Power BI Interactive Cross-Filter Studio */}
       <AnalyticalViewsBar
         scope="markets"
@@ -267,24 +269,11 @@ export function MarketsPage() {
           }
         />
         <div className="p-3 grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <FinancialTreemap
-            title="Treemap Kapitalisasi & Sentimen Sektor"
-            subtitle="Klik sektor untuk memfilter Market Breadth, Volume & Top Movers di bawah"
-            height={285}
+          <MarketStructureTreemap
+            stocks={indexScopedStocks}
+            selectedSector={selectedSector}
+            onSelectSector={(sector) => setSelectedSector((prev) => (prev === sector ? 'ALL' : sector))}
             loading={marketLoading}
-            selectedNodeId={selectedSector === 'ALL' ? null : selectedSector}
-            nodes={sectorStats.map((sec) => ({
-              id: sec.sector,
-              name: sec.sector,
-              value: sec.totalCap,
-              changePct: sec.totalCap > 0 ? sec.weightedChangeNum / sec.totalCap : 0,
-              meta: `${sec.count} emiten · Naik ${sec.adv} / Turun ${sec.dec}`,
-            }))}
-            onSelectNode={(node) =>
-              setSelectedSector((prev) => (prev === node.id ? 'ALL' : node.id))
-            }
-            exportFilename="WealthTerminal_Markets_Treemap"
-            testId="markets-interactive-treemap"
           />
 
           <div className="space-y-4">
@@ -353,6 +342,12 @@ export function MarketsPage() {
 
       {/* Cross-Asset Global Indices, FX & Commodities */}
       <GlobalMacroPulsePanel />
+
+      <StructureAnnotationsStrip stocks={indexScopedStocks} indexSymbol={selectedIndex} indexChangePct={idxObj?.changePct ?? null} bars={indexBars} />
+
+      <ReturnDistributionPanel stocks={stocks} sectorFilter={selectedSector} loading={marketLoading} />
+
+      <IndexContributionPanel stocks={indexScopedStocks} indexSymbol={selectedIndex} indexChangePct={idxObj?.changePct ?? null} loading={marketLoading} />
 
       {/* Movers (Cross-Filtered by Selected Sector & Index Slicer) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
