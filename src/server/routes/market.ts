@@ -253,38 +253,50 @@ marketRouter.get('/breadth-history', async (req, res) => {
     }
 
     const [bars, assetRows, sectorRows] = await Promise.all([
-      db.select({ assetId: marketPrices.assetId, priceDate: marketPrices.priceDate, close: marketPrices.close })
+      db.select({ assetId: marketPrices.assetId, priceDate: marketPrices.priceDate, close: marketPrices.close, tradingValue: marketPrices.tradingValue, volume: marketPrices.volume })
         .from(marketPrices)
         .where(inArray(marketPrices.assetId, topIds))
         .orderBy(asc(marketPrices.priceDate)),
-      db.select({ id: assets.id, symbol: assets.symbol, sectorId: assets.sectorId }).from(assets).where(inArray(assets.id, topIds)),
+      db.select({ id: assets.id, symbol: assets.symbol, sectorId: assets.sectorId, sharesOutstanding: assets.sharesOutstanding }).from(assets).where(inArray(assets.id, topIds)),
       db.select().from(sectors),
     ]);
     const sectorNameById = new Map(sectorRows.map((s) => [s.id, s.nameId ?? s.name]));
     const sectorByAsset = new Map(assetRows.map((a) => [a.id, a.sectorId ? (sectorNameById.get(a.sectorId) ?? 'Lainnya') : 'Lainnya']));
+    const sharesByAsset = new Map(assetRows.map((a) => [a.id, a.sharesOutstanding ? Number(a.sharesOutstanding) : null]));
 
     const dateId = new Map<string, number>();
     const allDates: string[] = [];
     const closesByAsset = new Map<string, Map<string, number>>();
+    const tvByAsset = new Map<string, Map<string, number>>();
+    const volByAsset = new Map<string, Map<string, number>>();
     for (const b of bars) {
       const d = normDate(b.priceDate);
       if (!dateId.has(d)) { dateId.set(d, allDates.length); allDates.push(d); }
-      if (!closesByAsset.has(b.assetId)) closesByAsset.set(b.assetId, new Map());
+      if (!closesByAsset.has(b.assetId)) { closesByAsset.set(b.assetId, new Map()); tvByAsset.set(b.assetId, new Map()); volByAsset.set(b.assetId, new Map()); }
       closesByAsset.get(b.assetId)!.set(d, Number(b.close));
+      tvByAsset.get(b.assetId)!.set(d, Number(b.tradingValue ?? 0));
+      volByAsset.get(b.assetId)!.set(d, Number(b.volume ?? 0));
     }
     allDates.sort();
     const dateIdx = new Map(allDates.map((d, i) => [d, i]));
 
     // Per-symbol aligned closes + prefix sums for SMA.
     const aligned = new Map<string, Array<number | null>>();
-    for (const [assetId, byDate] of closesByAsset.entries()) {
-      const arr: Array<number | null> = new Array(allDates.length).fill(null);
-      for (const [d, c] of byDate.entries()) {
-        const i = dateIdx.get(d);
-        if (i != null) arr[i] = c;
+    const alignedTv = new Map<string, Array<number | null>>();
+    const alignedVol = new Map<string, Array<number | null>>();
+    const alignMap = (byAsset: Map<string, Map<string, number>>, target: Map<string, Array<number | null>>) => {
+      for (const [assetId, byDate] of byAsset.entries()) {
+        const arr: Array<number | null> = new Array(allDates.length).fill(null);
+        for (const [d, c] of byDate.entries()) {
+          const i = dateIdx.get(d);
+          if (i != null) arr[i] = c;
+        }
+        target.set(assetId, arr);
       }
-      aligned.set(assetId, arr);
-    }
+    };
+    alignMap(closesByAsset, aligned);
+    alignMap(tvByAsset, alignedTv);
+    alignMap(volByAsset, alignedVol);
 
     const full: Array<{ date: string; adv: number; dec: number; unchanged: number; participating: number; cumAd: number; pctAboveSma50: number | null; pctAboveSma200: number | null }> = [];
     let cumAd = 0;
@@ -352,6 +364,40 @@ marketRouter.get('/breadth-history', async (req, res) => {
     });
     const staleDays = Math.max(0, Math.floor((Date.now() - new Date(latestDate).getTime()) / 86_400_000));
 
+    // Liquidity history (sampled): sector trading-value share + turnover per sampled date.
+    const sampledIdx: number[] = [];
+    for (let i = startIdx; i < allDates.length; i += 5) sampledIdx.push(i);
+    if (sampledIdx[sampledIdx.length - 1] !== allDates.length - 1) sampledIdx.push(allDates.length - 1);
+    const sectorLiquidityMap = new Map<string, Array<{ date: string; tvSharePct: number; turnoverPct: number | null; tradingValue: number }>>();
+    const totalTradingValueSeries: Array<{ date: string; value: number }> = [];
+    for (const t of sampledIdx) {
+      let totalTv = 0;
+      const perSector = new Map<string, { tv: number; vol: number; shares: number }>();
+      for (const [assetId, tvArr] of alignedTv.entries()) {
+        const tv = tvArr[t] ?? 0;
+        if (!tv) continue;
+        totalTv += tv;
+        const sector = sectorByAsset.get(assetId) ?? 'Lainnya';
+        const cur = perSector.get(sector) ?? { tv: 0, vol: 0, shares: 0 };
+        cur.tv += tv;
+        cur.vol += alignedVol.get(assetId)?.[t] ?? 0;
+        const sh = sharesByAsset.get(assetId);
+        if (sh && sh > 0) cur.shares += sh;
+        perSector.set(sector, cur);
+      }
+      totalTradingValueSeries.push({ date: allDates[t], value: Math.round(totalTv) });
+      for (const [sector, agg] of perSector.entries()) {
+        if (!sectorLiquidityMap.has(sector)) sectorLiquidityMap.set(sector, []);
+        sectorLiquidityMap.get(sector)!.push({
+          date: allDates[t],
+          tvSharePct: totalTv > 0 ? Math.round((agg.tv / totalTv) * 10000) / 100 : 0,
+          turnoverPct: agg.shares > 0 ? Math.round((agg.vol / agg.shares) * 10000) / 100 : null,
+          tradingValue: Math.round(agg.tv),
+        });
+      }
+    }
+    const sectorLiquidity = [...sectorLiquidityMap.entries()].map(([sector, points]) => ({ sector, points }));
+
     const payload = {
       generatedAt: new Date().toISOString(),
       days,
@@ -359,9 +405,11 @@ marketRouter.get('/breadth-history', async (req, res) => {
       dates: outDates,
       breadth,
       sectors: sectorsOut,
+      sectorLiquidity,
+      totalTradingValueSeries,
       provenance: {
         source: 'market_prices (agregasi server atas close tercatat)',
-        method: 'A/D terjadwal dari close harian saham likuid teratas; %above SMA dari rolling mean close inklusif hari berjalan; cumulative A/D dari tanggal pertama tersedia. Segmentasi sektor memakai membership saat ini (bukan point-in-time).',
+        method: 'A/D terjadwal dari close harian saham likuid teratas; %above SMA dari rolling mean close inklusif hari berjalan; cumulative A/D dari tanggal pertama tersedia. Segmentasi sektor memakai membership saat ini (bukan point-in-time). Likuiditas: trading value tercatat per sesi (disampel tiap 5 sesi) — proksi aktivitas: bukan ADV multi-sesi terkonfirmasi dan bukan aliran modal.',
         latestDate,
         staleDays,
       },

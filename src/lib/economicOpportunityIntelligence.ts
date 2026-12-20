@@ -123,7 +123,7 @@ export const COMMODITY_OPTIONS: Array<{ id: CommodityId; label: string; provider
 
 interface SectorCoeff { revenueCoeff: number; costCoeff: number; basis: string }
 
-function sectorCommodityCoeff(commodity: CommodityId, sector: string, industry: string | null): SectorCoeff | null {
+export function sectorCommodityCoeff(commodity: CommodityId, sector: string, industry: string | null): SectorCoeff | null {
   const t = `${sector} ${industry ?? ''}`.toLowerCase();
   const has = (re: RegExp) => re.test(t);
   switch (commodity) {
@@ -150,7 +150,7 @@ function sectorCommodityCoeff(commodity: CommodityId, sector: string, industry: 
   }
 }
 
-function fxCoeffForSector(sector: string, industry: string | null): { coeff: number; basis: string } | null {
+export function fxCoeffForSector(sector: string, industry: string | null): { coeff: number; basis: string } | null {
   const t = `${sector} ${industry ?? ''}`.toLowerCase();
   if (/energi|bahan baku|tambang|perkebunan|komoditas/.test(t)) return { coeff: 0.3, basis: 'Asumsi hipotesis: pendapatan ekspor/komoditas cenderung diuntungkan USDIDR melemah' };
   if (/perindustrian|barang konsumen|kesehatan|teknologi/.test(t)) return { coeff: -0.3, basis: 'Asumsi hipotesis: ketergantungan impor cenderung dirugikan USDIDR melemah' };
