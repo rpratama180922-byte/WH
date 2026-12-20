@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useTerminal } from '../context/TerminalContext.tsx';
+import { SectorRotationIntelligencePanels } from '../components/market/SectorRotationIntelligencePanels.tsx';
 import { fetchJson } from '../lib/apiClient.ts';
 import {
   Panel,
@@ -356,7 +357,7 @@ interface SectorItem {
 }
 
 export function SectorsPage() {
-  const { activePortfolio } = useTerminal();
+  const { activePortfolio, stocks } = useTerminal();
   const [sectorsData, setSectorsData] = useState<SectorItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedSector, setSelectedSector] = useState<string | null>(null);
@@ -467,7 +468,15 @@ export function SectorsPage() {
         </div>
       </Panel>
 
-      <Panel>
+            <SectorRotationIntelligencePanels
+        sectors={sectorsData as any}
+        stocks={stocks}
+        holdings={(activePortfolio?.summary.holdings ?? []).map((h: any) => ({ sectorName: h.sectorName, weightPct: h.weightPct ?? null, unrealizedPnlPct: h.unrealizedPnlPct ?? null }))}
+        selectedSector={selectedSector}
+        onSelectSector={(nameId) => setSelectedSector((prev) => (prev === nameId ? null : nameId))}
+      />
+
+<Panel>
         <SectionHeader
           title="Matriks Valuasi, Pertumbuhan & Eksposur Portofolio per Sektor"
           meta={selectedSector ? [`Sorot: ${selectedSector}`] : ['Semua 11 Sektor']}

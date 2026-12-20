@@ -15,6 +15,7 @@ import { MethodologyPopover } from '../components/ui/MethodologyPopover.tsx';
 import { formatIDR, formatCompactIDR, formatPct } from '../lib/finance.ts';
 import { exportWorkbookSheets } from '../lib/exporters.ts';
 import { computeUniverseFundamentalScores } from '../lib/quantModels.ts';
+import { ScreenerIntelligencePanels } from '../components/market/ScreenerIntelligencePanels.tsx';
 
 type FilterField =
   | 'per'
@@ -159,6 +160,7 @@ export function ScreenerPage() {
   const [page, setPage] = useState(1);
   const [showAllCols, setShowAllCols] = useState(false);
   const [viewMode, setViewMode] = useState<'table' | 'scatter'>('table');
+  const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
   const [minFScore, setMinFScore] = useState<number>(0);
   const pageSize = 12;
 
@@ -695,7 +697,7 @@ export function ScreenerPage() {
                   {paged.map((s) => {
                     const qScore = scoresBySymbol[s.symbol];
                     return (
-                    <tr key={s.symbol} className="wt-table-row">
+                    <tr key={s.symbol} className={`wt-table-row cursor-pointer ${selectedSymbol === s.symbol ? 'bg-[var(--wt-blue-soft)]' : ''}`} onClick={() => setSelectedSymbol(s.symbol)}>
                       <td className="px-3 sm:px-4 py-2 sm:py-2.5 wt-sticky-col">
                         <Link
                           to={`/stocks/${s.symbol}`}
@@ -816,6 +818,15 @@ export function ScreenerPage() {
           </>
         )}
       </Panel>
+
+      <ScreenerIntelligencePanels
+        stocks={filtered}
+        allFiltered={filtered}
+        rules={rules}
+        logic={logic}
+        selectedSymbol={selectedSymbol}
+        onSelectSymbol={setSelectedSymbol}
+      />
     </div>
   );
 }

@@ -36,6 +36,7 @@ import { TransactionModal } from '../components/portfolio/TransactionModal.tsx';
 import { SectorDistributionHeatmap } from '../components/market/SectorDistributionHeatmap.tsx';
 import { GlobalMacroPulsePanel } from '../components/market/GlobalMacroPulsePanel.tsx';
 import { IndexContributionPanel, MarketStructureTreemap, PriceVolumeConvictionPanel, ReturnDistributionPanel, StructureAnnotationsStrip } from '../components/market/MarketStructurePanels.tsx';
+import { CompanyFingerprintPanel, CompanySelectionHint, CompareStrip, FundamentalQualityPanel, OwnershipSunburstPanel, ValuationBeeswarmPanel } from '../components/market/ListedCompanyIntelligencePanels.tsx';
 import {
   formatIDR,
   formatCompactIDR,
@@ -415,21 +416,32 @@ export function StocksListPage() {
 
   const [query, setQuery] = useState('');
   const [sectorFilter, setSectorFilter] = useState('ALL');
+  const [industryFilter, setIndustryFilter] = useState('ALL');
   const [indexFilter, setIndexFilter] = useState('ALL');
   const [presetFilter, setPresetFilter] = useState<'ALL' | 'HIGH_DIV' | 'UNDERVALUED' | 'SYARIAH' | 'MEGA_CAP'>('ALL');
+  const [marketCapFilter, setMarketCapFilter] = useState<'ALL' | 'MEGA' | 'LARGE' | 'MID' | 'SMALL'>('ALL');
+  const [valuationFilter, setValuationFilter] = useState<'ALL' | 'LOW_PER' | 'LOW_PBV' | 'HIGH_EV_EBITDA'>('ALL');
+  const [profitabilityFilter, setProfitabilityFilter] = useState<'ALL' | 'PROFITABLE' | 'HIGH_ROE' | 'LOSS_MAKING'>('ALL');
   const [sortBy, setSortBy] = useState<'symbol' | 'marketCap' | 'changePct' | 'per' | 'roePct' | 'dividendYieldPct'>('marketCap');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [showAllCols, setShowAllCols] = useState(false);
+  const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
+  const [compareSymbols, setCompareSymbols] = useState<string[]>([]);
 
   const sectorsList = useMemo(
     () => Array.from(new Set(stocks.map((s) => s.sectorName))).sort(),
     [stocks]
   );
+  const industryList = useMemo(() => {
+    const src = sectorFilter === 'ALL' ? stocks : stocks.filter((s) => s.sectorName === sectorFilter);
+    return Array.from(new Set(src.map((s) => s.industryName).filter(Boolean))).sort();
+  }, [stocks, sectorFilter]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = stocks.filter((s) => {
       if (sectorFilter !== 'ALL' && s.sectorName !== sectorFilter) return false;
+      if (industryFilter !== 'ALL' && s.industryName !== industryFilter) return false;
       if (indexFilter !== 'ALL') {
         if (indexFilter === 'ISSI') {
           if (!s.isSyariah) return false;
@@ -439,24 +451,27 @@ export function StocksListPage() {
       }
       if (presetFilter === 'SYARIAH' && !s.isSyariah) return false;
       if (presetFilter === 'HIGH_DIV' && (s.ratios?.dividendYieldPct ?? 0) < 4) return false;
-      if (
-        presetFilter === 'UNDERVALUED' &&
-        ((s.ratios?.per ?? 999) <= 0 || (s.ratios?.per ?? 999) > 13 || (s.ratios?.roePct ?? 0) < 13)
-      ) {
-        return false;
-      }
+      if (presetFilter === 'UNDERVALUED' && ((s.ratios?.per ?? 999) <= 0 || (s.ratios?.per ?? 999) > 13 || (s.ratios?.roePct ?? 0) < 13)) return false;
       if (presetFilter === 'MEGA_CAP' && (s.marketCap ?? 0) < 50e12) return false;
-      if (
-        q &&
-        !s.symbol.toLowerCase().includes(q) &&
-        !s.name.toLowerCase().includes(q) &&
-        !s.sectorName.toLowerCase().includes(q)
-      ) {
-        return false;
-      }
+      const cap = s.marketCap ?? 0;
+      if (marketCapFilter === 'MEGA' && cap < 50_000_000_000_000) return false;
+      if (marketCapFilter === 'LARGE' && (cap < 10_000_000_000_000 || cap >= 50_000_000_000_000)) return false;
+      if (marketCapFilter === 'MID' && (cap < 1_000_000_000_000 || cap >= 10_000_000_000_000)) return false;
+      if (marketCapFilter === 'SMALL' && (cap <= 0 || cap >= 1_000_000_000_000)) return false;
+      const per = s.ratios?.per ?? null;
+      const pbv = s.ratios?.pbv ?? null;
+      const ev = s.ratios?.evEbitda ?? null;
+      if (valuationFilter === 'LOW_PER' && !(per != null && per > 0 && per <= 12)) return false;
+      if (valuationFilter === 'LOW_PBV' && !(pbv != null && pbv > 0 && pbv <= 1)) return false;
+      if (valuationFilter === 'HIGH_EV_EBITDA' && !(ev != null && ev > 20)) return false;
+      const roe = s.ratios?.roePct ?? null;
+      const nm = s.ratios?.netMarginPct ?? null;
+      if (profitabilityFilter === 'PROFITABLE' && !((roe != null && roe > 0) || (nm != null && nm > 0))) return false;
+      if (profitabilityFilter === 'HIGH_ROE' && !(roe != null && roe >= 15)) return false;
+      if (profitabilityFilter === 'LOSS_MAKING' && !((roe != null && roe < 0) || (nm != null && nm < 0))) return false;
+      if (q && !s.symbol.toLowerCase().includes(q) && !s.name.toLowerCase().includes(q) && !s.sectorName.toLowerCase().includes(q) && !s.industryName.toLowerCase().includes(q)) return false;
       return true;
     });
-
     return [...list].sort((a, b) => {
       const getVal = (item: typeof a): number | string => {
         if (sortBy === 'symbol') return item.symbol;
@@ -466,14 +481,11 @@ export function StocksListPage() {
         if (sortBy === 'roePct') return item.ratios?.roePct ?? -999;
         return item.ratios?.dividendYieldPct ?? 0;
       };
-      const va = getVal(a);
-      const vb = getVal(b);
-      if (typeof va === 'string' && typeof vb === 'string') {
-        return sortDir === 'asc' ? va.localeCompare(vb) : vb.localeCompare(va);
-      }
+      const va = getVal(a); const vb = getVal(b);
+      if (typeof va === 'string' && typeof vb === 'string') return sortDir === 'asc' ? va.localeCompare(vb) : vb.localeCompare(va);
       return sortDir === 'asc' ? Number(va) - Number(vb) : Number(vb) - Number(va);
     });
-  }, [stocks, query, sectorFilter, indexFilter, presetFilter, sortBy, sortDir]);
+  }, [stocks, query, sectorFilter, industryFilter, indexFilter, presetFilter, marketCapFilter, valuationFilter, profitabilityFilter, sortBy, sortDir]);
 
   const directoryMetrics = useMemo(() => {
     const totalCap = filtered.reduce((acc, s) => acc + (s.marketCap ?? 0), 0);
@@ -607,6 +619,16 @@ export function StocksListPage() {
     }
   };
 
+  const toggleCompare = (symbol: string) => {
+    setSelectedSymbol(symbol);
+    setCompareSymbols((prev) => prev.includes(symbol) ? prev.filter((x) => x !== symbol) : (prev.length >= 6 ? [...prev.slice(1), symbol] : [...prev, symbol]));
+  };
+  const selectedStock = useMemo(() => stocks.find((s) => s.symbol === selectedSymbol) ?? null, [stocks, selectedSymbol]);
+  const selectedSectorPeers = useMemo(() => {
+    if (!selectedStock) return filtered;
+    return stocks.filter((s) => s.sectorName === selectedStock.sectorName);
+  }, [stocks, selectedStock, filtered]);
+
   return (
     <div className="space-y-4">
       <PageHeader
@@ -673,7 +695,49 @@ export function StocksListPage() {
         </Panel>
       </div>
 
-      <Panel>
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-3.5">
+        <div className="xl:col-span-7">
+          <ValuationBeeswarmPanel stocks={filtered} sector={sectorFilter} onSectorChange={(v) => { setSectorFilter(v); setIndustryFilter('ALL'); }} sectors={sectorsList} />
+        </div>
+        <div className="xl:col-span-5">
+          <OwnershipSunburstPanel symbol={selectedSymbol} />
+        </div>
+      </div>
+
+      <FundamentalQualityPanel
+        stocks={filtered}
+        sector={sectorFilter}
+        sectors={sectorsList}
+        onSectorChange={(v) => { setSectorFilter(v); setIndustryFilter('ALL'); }}
+        selected={compareSymbols}
+        onToggleCompare={toggleCompare}
+      />
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-3.5">
+        <div className="xl:col-span-7">
+          <CompanyFingerprintPanel stock={selectedStock} peers={selectedSectorPeers} />
+        </div>
+        <div className="xl:col-span-5">
+          <Panel className="overflow-hidden h-full">
+            <SectionHeader title="Catatan Integritas Data" subtitle="Transparansi sumber untuk discovery visual ? bukan rekomendasi investasi." />
+            <div className="p-3 space-y-2 text-[10px] text-[var(--wt-muted)]">
+              <div><span className="text-[var(--wt-text)] font-mono">Periode rasio:</span> {selectedStock?.ratios?.asOfDate ?? 'Snapshot rasio terbaru per emiten (campuran periode; lihat fingerprint).'}</div>
+              <div><span className="text-[var(--wt-text)] font-mono">Mata uang:</span> IDR (rasio ditampilkan dalam unit asli rasio; market cap/volume dalam IDR).</div>
+              <div><span className="text-[var(--wt-text)] font-mono">Sumber:</span> {selectedStock?.sourceProvider ?? 'Market snapshot WealthRio / provider yang dikonfigurasi'}.</div>
+              <div><span className="text-[var(--wt-text)] font-mono">Pembaruan terakhir:</span> snapshot runtime aplikasi (lihat status refresh di atas).</div>
+              <div><span className="text-[var(--wt-text)] font-mono">Field kosong:</span> ditampilkan sebagai MISSING/INSUFFICIENT DATA; tidak diisi estimasi diam-diam.</div>
+              <div className="rounded-md border border-[rgba(255,189,89,0.25)] bg-[rgba(255,189,89,0.06)] px-2.5 py-2 text-[10px] text-[var(--wt-text)]">
+                Caveat: PER/PBV rendah tidak otomatis berarti undervalued. Laba negatif membuat PER tidak bermakna. Persentil adalah posisi relatif terhadap sampel snapshot, bukan kualitas absolut.
+              </div>
+              <CompanySelectionHint selectedSymbol={selectedSymbol} onOpenWorkspace={() => { if (selectedSymbol) window.location.assign('/stocks/' + selectedSymbol); }} />
+            </div>
+          </Panel>
+        </div>
+      </div>
+
+      <CompareStrip symbols={compareSymbols} stocks={stocks} onRemove={(sym) => setCompareSymbols((p) => p.filter((x) => x !== sym))} onFocus={(sym) => setSelectedSymbol(sym)} />
+
+<Panel>
         <div className="px-3 sm:px-4 py-2.5 sm:py-3 border-b border-[var(--wt-border)] space-y-2.5 text-xs">
           {/* Quick Institutional Preset Pills */}
           <div className="flex flex-wrap items-center gap-1.5">
@@ -712,7 +776,7 @@ export function StocksListPage() {
             />
             <select
               value={sectorFilter}
-              onChange={(e) => setSectorFilter(e.target.value)}
+              onChange={(e) => { setSectorFilter(e.target.value); setIndustryFilter('ALL'); }}
               aria-label="Filter Sektor IDX-IC"
               className="wt-select flex-1 sm:flex-none min-w-0"
             >
@@ -735,6 +799,29 @@ export function StocksListPage() {
               <option value="JII">JII (Jakarta Islamic Index)</option>
               <option value="IDXHIDIV20">IDX High Dividend 20</option>
               <option value="ISSI">ISSI (Syariah)</option>
+            </select>
+            <select value={industryFilter} onChange={(e) => setIndustryFilter(e.target.value)} aria-label="Filter Industri" className="wt-select flex-1 sm:flex-none min-w-0 max-w-[220px]">
+              <option value="ALL">Semua Industri</option>
+              {industryList.map((ind) => (<option key={ind} value={ind}>{ind}</option>))}
+            </select>
+            <select value={marketCapFilter} onChange={(e) => setMarketCapFilter(e.target.value as any)} aria-label="Filter Kapitalisasi" className="wt-select flex-1 sm:flex-none min-w-0">
+              <option value="ALL">Semua Market Cap</option>
+              <option value="MEGA">Mega ? Rp 50 T</option>
+              <option value="LARGE">Large Rp 10?50 T</option>
+              <option value="MID">Mid Rp 1?10 T</option>
+              <option value="SMALL">Small &lt; Rp 1 T</option>
+            </select>
+            <select value={valuationFilter} onChange={(e) => setValuationFilter(e.target.value as any)} aria-label="Filter Valuasi" className="wt-select flex-1 sm:flex-none min-w-0">
+              <option value="ALL">Semua Valuasi</option>
+              <option value="LOW_PER">PER ? 12x (screen)</option>
+              <option value="LOW_PBV">PBV ? 1x (screen)</option>
+              <option value="HIGH_EV_EBITDA">EV/EBITDA &gt; 20x</option>
+            </select>
+            <select value={profitabilityFilter} onChange={(e) => setProfitabilityFilter(e.target.value as any)} aria-label="Filter Profitabilitas" className="wt-select flex-1 sm:flex-none min-w-0">
+              <option value="ALL">Semua Profitabilitas</option>
+              <option value="PROFITABLE">Profitabel (ROE/Net Margin &gt; 0)</option>
+              <option value="HIGH_ROE">ROE ? 15%</option>
+              <option value="LOSS_MAKING">Rugi (ROE/Net Margin &lt; 0)</option>
             </select>
             <div className="ml-auto flex items-center gap-2">
               <AdaptiveColumnToggle
@@ -860,11 +947,13 @@ export function StocksListPage() {
               </thead>
               <tbody>
                 {filtered.map((s) => (
-                  <tr key={s.symbol} className="wt-table-row">
+                  <tr key={s.symbol} className={`wt-table-row cursor-pointer ${selectedSymbol === s.symbol ? 'bg-[var(--wt-blue-soft)]' : ''}`} onClick={() => setSelectedSymbol(s.symbol)}>
                     <td className="px-3 sm:px-4 py-2 sm:py-2.5 wt-sticky-col">
                       <div className="flex items-center gap-1.5">
+                        <button type="button" title={compareSymbols.includes(s.symbol) ? 'Hapus dari perbandingan' : 'Tambah ke perbandingan'} onClick={(e) => { e.stopPropagation(); toggleCompare(s.symbol); }} className={`w-4 h-4 rounded border text-[9px] leading-none ${compareSymbols.includes(s.symbol) ? 'border-[var(--wt-blue-fill)] bg-[var(--wt-blue-soft)] text-[var(--wt-blue)]' : 'border-[var(--wt-border)] text-[var(--wt-muted)]'}`}>{compareSymbols.includes(s.symbol) ? '?' : '+'}</button>
                         <Link
                           to={`/stocks/${s.symbol}`}
+                          onClick={(e) => e.stopPropagation()}
                           className="font-mono font-semibold text-[var(--wt-blue)] hover:underline"
                         >
                           {s.symbol}

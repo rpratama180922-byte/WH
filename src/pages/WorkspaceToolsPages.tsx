@@ -56,10 +56,11 @@ import { ModelRiskAndEventBusPanel } from '../components/datacenter/ModelRiskAnd
 import { SecurityAiNetworkPanels } from '../components/settings/SecurityAiNetworkPanels.tsx';
 import { GoogleDriveBackupPanel } from '../components/settings/GoogleDriveBackupPanel.tsx';
 import { collectClientAppState } from '../lib/googleDriveBackup.ts';
+import { WatchlistIntelligencePanels } from '../components/market/WatchlistIntelligencePanels.tsx';
 
 // 1. /watchlists — Watchlists & Price/RSI Alerts
 export function WatchlistsPage() {
-  const { watchlists, alerts, stocks, addWatchlistItem, removeWatchlistItem, createAlert, deleteAlert } = useTerminal();
+  const { watchlists, alerts, stocks, theses, addWatchlistItem, removeWatchlistItem, createAlert, deleteAlert } = useTerminal();
   const [sym, setSym] = useState('BBCA');
   const [targetBuy, setTargetBuy] = useState('');
   const [note, setNote] = useState('');
@@ -274,6 +275,13 @@ export function WatchlistsPage() {
           </div>
         </Panel>
       </div>
+
+      <WatchlistIntelligencePanels
+        items={(activeWl?.items ?? []).map((it) => ({ symbol: it.symbol, name: it.name, targetBuyPrice: it.targetBuyPrice, targetSellPrice: it.targetSellPrice, note: it.note }))}
+        alerts={alerts.map((a) => ({ id: a.id, symbol: a.symbol, conditionType: a.conditionType, thresholdValue: a.thresholdValue, isActive: a.isActive }))}
+        stocks={stocks}
+        theses={theses.map((t) => ({ symbol: t.symbol, status: t.status, conviction: t.conviction, title: t.title, createdAt: t.createdAt }))}
+      />
     </div>
   );
 }
