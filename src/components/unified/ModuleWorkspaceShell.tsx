@@ -41,6 +41,25 @@ export function ModuleWorkspaceShell({
   const [deviceOnline, setDeviceOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine);
   const { overview } = useTerminal();
 
+  const resolvedDeckContext: DeckContext = {
+    moduleId: module.id,
+    moduleTitle: module.title,
+    activeTab,
+    activeTabLabel: module.subTabs.find((t) => t.id === activeTab)?.label ?? activeTab,
+    subject: deckContext?.subject || module.subTabs.find((t) => t.id === activeTab)?.label || module.title,
+    summary: deckContext?.summary || module.description,
+    metrics: deckContext?.metrics ?? [
+      { label: 'Module', value: `${module.code} — ${module.title}`, source: 'WealthRio platform architecture' },
+      { label: 'Active tab', value: module.subTabs.find((t) => t.id === activeTab)?.label ?? activeTab, source: 'Current workspace' },
+      { label: 'Market snapshot date', value: overview?.freshness?.latestDate ?? 'INSUFFICIENT DATA', source: 'Local market snapshot' },
+    ],
+    findings: deckContext?.findings,
+    risks: deckContext?.risks ?? module.onlineOnlyActions.map((x) => `Keterbatasan: ${x}`),
+    recommendations: deckContext?.recommendations,
+    evidence: deckContext?.evidence,
+    ...deckContext,
+  };
+
   useEffect(() => {
     const updateDeviceNetworkStatus = () => setDeviceOnline(navigator.onLine);
     window.addEventListener('online', updateDeviceNetworkStatus);
@@ -169,7 +188,7 @@ export function ModuleWorkspaceShell({
         onClose={() => setDeckOpen(false)}
         module={module}
         activeTab={activeTab}
-        deckContext={deckContext}
+        deckContext={resolvedDeckContext}
       />
     </div>
   );
