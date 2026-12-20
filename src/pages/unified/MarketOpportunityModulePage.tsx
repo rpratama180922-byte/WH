@@ -1,9 +1,8 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { TrendingUp, TrendingDown, Globe, Filter, Layers, Coins, Bookmark, Building2, Radar, ShieldCheck } from 'lucide-react';
+import { Globe, Filter, Layers, Coins, Bookmark, Building2, Radar, ShieldCheck } from 'lucide-react';
 import { UNIFIED_MODULES } from '../../lib/core/platformArchitecture.ts';
 import { useTerminal } from '../../context/TerminalContext.tsx';
-import { formatIDR, formatPct, formatCompactIDR } from '../../lib/finance.ts';
 import { ModuleWorkspaceShell } from '../../components/unified/ModuleWorkspaceShell.tsx';
 import { StockOpportunityPanel } from '../../components/unified/StockOpportunityPanel.tsx';
 import { MarketsPage, StocksListPage } from '../MarketPages.tsx';
@@ -15,6 +14,7 @@ import { EconomicOpportunityIntelligenceCenterPage } from '../EconomicOpportunit
 import { CrossMarketIntelligenceCenterPage } from '../CrossMarketIntelligenceCenterPage.tsx';
 import { MacroMarketTransmissionIntelligencePage } from '../MacroMarketTransmissionIntelligencePage.tsx';
 import { InvestmentIntelligenceAccountabilityCenterPage } from '../InvestmentIntelligenceAccountabilityCenterPage.tsx';
+import { MarketIntelligenceCommandOverview } from '../MarketIntelligenceCommandOverview.tsx';
 import { buildMarketOpportunityDeckContext } from '../../lib/deckIntelligence/moduleContexts.ts';
 
 const MODULE_01 = UNIFIED_MODULES[0];
@@ -36,29 +36,6 @@ export function MarketOpportunityModulePage({ initialTab }: { initialTab?: strin
     navigate(nextTab === 'overview' ? '/market-opportunity' : `/market-opportunity/${nextTab}`);
   };
 
-  const marketPulse = useMemo(() => {
-    const ihsg = overview?.indices?.find((i) => i.symbol === '^JKSE') ?? overview?.indices?.[0];
-    const lq45 = overview?.indices?.find((i) => i.symbol === '^JKLQ45');
-    const advancers = stocks.filter((s) => s.changePct > 0).length;
-    const decliners = stocks.filter((s) => s.changePct < 0).length;
-
-    const sectorMap = new Map<string, { name: string; count: number; sumChg: number; totalVal: number }>();
-    for (const st of stocks) {
-      const key = st.sectorName || 'Lainnya';
-      const cur = sectorMap.get(key) ?? { name: key, count: 0, sumChg: 0, totalVal: 0 };
-      cur.count += 1;
-      cur.sumChg += Number.isFinite(st.changePct) ? st.changePct : 0;
-      cur.totalVal += Number.isFinite(st.tradingValue) ? st.tradingValue : 0;
-      sectorMap.set(key, cur);
-    }
-    const topSectors = Array.from(sectorMap.values())
-      .map((s) => ({ ...s, avgChg: s.count > 0 ? s.sumChg / s.count : 0 }))
-      .sort((a, b) => b.avgChg - a.avgChg)
-      .slice(0, 4);
-
-    return { ihsg, lq45, advancers, decliners, topSectors };
-  }, [overview, stocks]);
-
   const deckContext = useMemo(() => {
     const activeTabLabel = MODULE_01.subTabs.find((t) => t.id === activeTab)?.label ?? activeTab;
     return buildMarketOpportunityDeckContext({ activeTab, activeTabLabel, overview, stocks });
@@ -68,67 +45,7 @@ export function MarketOpportunityModulePage({ initialTab }: { initialTab?: strin
     <ModuleWorkspaceShell module={MODULE_01} activeTab={activeTab} onSelectTab={handleTabChange} deckContext={deckContext}>
       {activeTab === 'overview' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
-            <div className="wt-bento-tile p-4 relative overflow-hidden before:content-[''] before:pointer-events-none before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-[var(--wt-cyan)]/70 before:to-transparent">
-              <div className="text-[11px] font-mono uppercase text-[var(--wt-muted)]">IHSG Composite (^JKSE)</div>
-              <div className="mt-1 flex items-baseline justify-between gap-2">
-                <span className="font-mono text-xl font-bold text-[var(--wt-text)]">
-                  {marketPulse.ihsg ? marketPulse.ihsg.close.toLocaleString('id-ID', { maximumFractionDigits: 2 }) : '—'}
-                </span>
-                {marketPulse.ihsg && (
-                  <span
-                    className={`inline-flex items-center gap-1 font-mono text-xs font-semibold ${
-                      marketPulse.ihsg.changePct >= 0 ? 'text-[var(--wt-positive)]' : 'text-[var(--wt-negative)]'
-                    }`}
-                  >
-                    {marketPulse.ihsg.changePct >= 0 ? (
-                      <TrendingUp className="w-3.5 h-3.5" />
-                    ) : (
-                      <TrendingDown className="w-3.5 h-3.5" />
-                    )}
-                    {formatPct(marketPulse.ihsg.changePct)}
-                  </span>
-                )}
-              </div>
-              <div className="text-[11px] text-[var(--wt-muted)] mt-1">
-                LQ45 {marketPulse.lq45 ? marketPulse.lq45.close.toLocaleString('id-ID', { maximumFractionDigits: 2 }) : '—'}
-              </div>
-            </div>
-
-            <div className="wt-bento-tile p-4 relative overflow-hidden before:content-[''] before:pointer-events-none before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-[var(--wt-violet)]/70 before:to-transparent">
-              <div className="text-[11px] font-mono uppercase text-[var(--wt-muted)]">Kurs USD / IDR</div>
-              <div className="mt-1 font-mono text-xl font-bold text-[var(--wt-text)]">
-                {overview?.usdIdr ? formatIDR(overview.usdIdr.rate) : '—'}
-              </div>
-              <div className="text-[11px] text-[var(--wt-muted)] mt-1">
-                {overview?.usdIdr?.sourceProvider ?? 'Referensi pasar makro'}
-              </div>
-            </div>
-
-            <div className="wt-bento-tile p-4 relative overflow-hidden before:content-[''] before:pointer-events-none before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-[var(--wt-positive)]/70 before:to-transparent">
-              <div className="text-[11px] font-mono uppercase text-[var(--wt-muted)]">Market Breadth BEI</div>
-              <div className="mt-1 font-mono text-xl font-bold text-[var(--wt-text)]">
-                <span className="text-[var(--wt-positive)]">{marketPulse.advancers}</span>
-                <span className="text-[var(--wt-muted)] mx-1.5">/</span>
-                <span className="text-[var(--wt-negative)]">{marketPulse.decliners}</span>
-              </div>
-              <div className="text-[11px] text-[var(--wt-muted)] mt-1">
-                {stocks.length} emiten termonitor
-              </div>
-            </div>
-
-            <div className="wt-bento-tile p-4 relative overflow-hidden before:content-[''] before:pointer-events-none before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-[var(--wt-cyan)]/70 before:to-transparent">
-              <div className="text-[11px] font-mono uppercase text-[var(--wt-muted)]">Pemimpin Sektor Hari Ini</div>
-              <div className="mt-1 font-semibold text-sm text-[var(--wt-text)] truncate">
-                {marketPulse.topSectors[0]?.name ?? '—'}
-              </div>
-              <div className="text-[11px] font-mono text-[var(--wt-positive)] mt-1">
-                {marketPulse.topSectors[0]
-                  ? `${formatPct(marketPulse.topSectors[0].avgChg)} · ${formatCompactIDR(marketPulse.topSectors[0].totalVal)}`
-                  : 'Menunggu sinkronisasi'}
-              </div>
-            </div>
-          </div>
+          <MarketIntelligenceCommandOverview />
 
           <StockOpportunityPanel perspective="MARKET_OPPORTUNITY" limit={9} />
 

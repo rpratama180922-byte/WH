@@ -50,10 +50,12 @@ let overviewCache: { data: Record<string, unknown>; expiresAt: number } | null =
 let overviewInFlight: Promise<Record<string, unknown>> | null = null;
 let stocksCache: { data: Record<string, unknown>; expiresAt: number } | null = null;
 let stocksInFlight: Promise<Record<string, unknown>> | null = null;
+const breadthCache = new Map<string, { data: Record<string, unknown>; expiresAt: number }>();
 
 export function invalidateMarketResponseCache(): void {
   overviewCache = null;
   stocksCache = null;
+  breadthCache.clear();
 }
 
 async function computeMarketOverviewPayload(): Promise<Record<string, unknown>> {
@@ -209,6 +211,167 @@ marketRouter.get('/indices/:symbol/history', async (req, res) => {
   } catch (error) {
     console.error('Error in GET /api/market/indices/:symbol/history:', error);
     res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal memuat histori indeks.' });
+  }
+});
+
+/**
+ * Market breadth history aggregated server-side over the existing
+ * market_prices table (top liquid universe by latest trading value).
+ * Returns daily advancers/decliners, cumulative A/D, % above SMA50/200,
+ * and per-sector cumulative relative series for quadrant trails.
+ * All values are DERIVED from reported closes; methodology is disclosed
+ * in the payload. Cached 120s.
+ */
+marketRouter.get('/breadth-history', async (req, res) => {
+  try {
+    const days = Math.min(500, Math.max(30, Number(req.query.days ?? 250) || 250));
+    const universe = Math.min(400, Math.max(50, Number(req.query.universe ?? 250) || 250));
+    const cacheKey = `${days}:${universe}`;
+    const cached = breadthCache.get(cacheKey);
+    if (cached && Date.now() < cached.expiresAt) {
+      res.setHeader('Cache-Control', 'private, max-age=60, stale-while-revalidate=120');
+      return res.json(cached.data);
+    }
+    await ensureLivePricesFresh();
+
+    const latestProbe = await db
+      .select({ assetId: marketPrices.assetId, tradingValue: marketPrices.tradingValue, priceDate: marketPrices.priceDate })
+      .from(marketPrices)
+      .orderBy(desc(marketPrices.priceDate), desc(marketPrices.tradingValue))
+      .limit(universe * 3);
+    if (!latestProbe.length) {
+      return res.json({ generatedAt: new Date().toISOString(), days, universe: { requested: universe, symbolsUsed: 0 }, dates: [], breadth: [], sectors: [], provenance: { source: 'market_prices', method: 'EMPTY', latestDate: null, staleDays: null } });
+    }
+    const normDate = (v: unknown) => String(v ?? '').slice(0, 10);
+    const latestDate = normDate(latestProbe[0].priceDate);
+    const topIds = latestProbe
+      .filter((r) => normDate(r.priceDate) === latestDate)
+      .slice(0, universe)
+      .map((r) => r.assetId);
+    if (!topIds.length) {
+      return res.json({ generatedAt: new Date().toISOString(), days, universe: { requested: universe, symbolsUsed: 0 }, dates: [], breadth: [], sectors: [], provenance: { source: 'market_prices', method: 'EMPTY', latestDate, staleDays: null } });
+    }
+
+    const [bars, assetRows, sectorRows] = await Promise.all([
+      db.select({ assetId: marketPrices.assetId, priceDate: marketPrices.priceDate, close: marketPrices.close })
+        .from(marketPrices)
+        .where(inArray(marketPrices.assetId, topIds))
+        .orderBy(asc(marketPrices.priceDate)),
+      db.select({ id: assets.id, symbol: assets.symbol, sectorId: assets.sectorId }).from(assets).where(inArray(assets.id, topIds)),
+      db.select().from(sectors),
+    ]);
+    const sectorNameById = new Map(sectorRows.map((s) => [s.id, s.nameId ?? s.name]));
+    const sectorByAsset = new Map(assetRows.map((a) => [a.id, a.sectorId ? (sectorNameById.get(a.sectorId) ?? 'Lainnya') : 'Lainnya']));
+
+    const dateId = new Map<string, number>();
+    const allDates: string[] = [];
+    const closesByAsset = new Map<string, Map<string, number>>();
+    for (const b of bars) {
+      const d = normDate(b.priceDate);
+      if (!dateId.has(d)) { dateId.set(d, allDates.length); allDates.push(d); }
+      if (!closesByAsset.has(b.assetId)) closesByAsset.set(b.assetId, new Map());
+      closesByAsset.get(b.assetId)!.set(d, Number(b.close));
+    }
+    allDates.sort();
+    const dateIdx = new Map(allDates.map((d, i) => [d, i]));
+
+    // Per-symbol aligned closes + prefix sums for SMA.
+    const aligned = new Map<string, Array<number | null>>();
+    for (const [assetId, byDate] of closesByAsset.entries()) {
+      const arr: Array<number | null> = new Array(allDates.length).fill(null);
+      for (const [d, c] of byDate.entries()) {
+        const i = dateIdx.get(d);
+        if (i != null) arr[i] = c;
+      }
+      aligned.set(assetId, arr);
+    }
+
+    const full: Array<{ date: string; adv: number; dec: number; unchanged: number; participating: number; cumAd: number; pctAboveSma50: number | null; pctAboveSma200: number | null }> = [];
+    let cumAd = 0;
+    const sectorCum = new Map<string, number>();
+    const sectorSeriesAll = new Map<string, Array<{ date: string; value: number }>>();
+    for (let t = 0; t < allDates.length; t++) {
+      let adv = 0; let dec = 0; let unchanged = 0;
+      let above50 = 0; let n50 = 0; let above200 = 0; let n200 = 0;
+      const sectorRetSum = new Map<string, number>();
+      const sectorRetCount = new Map<string, number>();
+      for (const [assetId, arr] of aligned.entries()) {
+        const cur = arr[t];
+        if (cur == null) continue;
+        const prevClose = t > 0 ? arr[t - 1] : null;
+        if (prevClose != null) {
+          if (cur > prevClose) adv++; else if (cur < prevClose) dec++; else unchanged++;
+          const sector = sectorByAsset.get(assetId) ?? 'Lainnya';
+          sectorRetSum.set(sector, (sectorRetSum.get(sector) ?? 0) + ((cur - prevClose) / Math.abs(prevClose)) * 100);
+          sectorRetCount.set(sector, (sectorRetCount.get(sector) ?? 0) + 1);
+        }
+        // SMA windows with prefix sums computed on the fly per symbol is O(n·w);
+        // universe ≤400 and dates ≤~1300 → acceptable, cached 120s.
+        if (t >= 49) {
+          let sum = 0; let ok = true;
+          for (let k = t - 49; k <= t; k++) { const v = arr[k]; if (v == null) { ok = false; break; } sum += v; }
+          if (ok) { n50++; if (cur > sum / 50) above50++; }
+        }
+        if (t >= 199) {
+          let sum = 0; let ok = true;
+          for (let k = t - 199; k <= t; k++) { const v = arr[k]; if (v == null) { ok = false; break; } sum += v; }
+          if (ok) { n200++; if (cur > sum / 200) above200++; }
+        }
+      }
+      cumAd += adv - dec;
+      full.push({
+        date: allDates[t],
+        adv, dec, unchanged,
+        participating: adv + dec + unchanged,
+        cumAd,
+        pctAboveSma50: n50 ? Math.round((above50 / n50) * 1000) / 10 : null,
+        pctAboveSma200: n200 ? Math.round((above200 / n200) * 1000) / 10 : null,
+      });
+      for (const [sector, sum] of sectorRetSum.entries()) {
+        const count = sectorRetCount.get(sector) ?? 0;
+        if (!count) continue;
+        const prevCum = sectorCum.get(sector) ?? 100;
+        const nextCum = prevCum * (1 + (sum / count) / 100);
+        sectorCum.set(sector, nextCum);
+        if (!sectorSeriesAll.has(sector)) sectorSeriesAll.set(sector, []);
+        sectorSeriesAll.get(sector)!.push({ date: allDates[t], value: Math.round(nextCum * 100) / 100 });
+      }
+    }
+
+    const outDates = allDates.slice(-days);
+    const startIdx = allDates.length - outDates.length;
+    const breadth = full.slice(startIdx);
+    const sectorsOut = [...sectorSeriesAll.entries()].map(([sector, points]) => {
+      const sliced = points.slice(startIdx);
+      const base = sliced[0]?.value ?? 100;
+      const sampled = sliced.filter((_, i) => i % 5 === 0 || i === sliced.length - 1).map((p) => ({
+        date: p.date,
+        value: Math.round((p.value / base) * 1000) / 10,
+      }));
+      return { sector, cum: sampled, latestCum: sampled[sampled.length - 1]?.value ?? null };
+    });
+    const staleDays = Math.max(0, Math.floor((Date.now() - new Date(latestDate).getTime()) / 86_400_000));
+
+    const payload = {
+      generatedAt: new Date().toISOString(),
+      days,
+      universe: { requested: universe, symbolsUsed: topIds.length },
+      dates: outDates,
+      breadth,
+      sectors: sectorsOut,
+      provenance: {
+        source: 'market_prices (agregasi server atas close tercatat)',
+        method: 'A/D terjadwal dari close harian saham likuid teratas; %above SMA dari rolling mean close inklusif hari berjalan; cumulative A/D dari tanggal pertama tersedia. Segmentasi sektor memakai membership saat ini (bukan point-in-time).',
+        latestDate,
+        staleDays,
+      },
+    };
+    breadthCache.set(cacheKey, { data: payload as unknown as Record<string, unknown>, expiresAt: Date.now() + 120_000 });
+    res.setHeader('Cache-Control', 'private, max-age=60, stale-while-revalidate=120');
+    res.json(payload);
+  } catch (error) {
+    console.error('Error in GET /api/market/breadth-history:', error);
+    res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal menghitung histori breadth pasar.' });
   }
 });
 
