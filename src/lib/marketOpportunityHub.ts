@@ -323,3 +323,311 @@ export function buildMarketOpportunityHub(input: {
     macroSignals,
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* Visualization builders (Opportunity Hub upgrade)                    */
+/*                                                                     */
+/* All flows/scores are computed from the opportunity records and the  */
+/* stock snapshot only. Missing links are reported explicitly; no      */
+/* causal claim is manufactured from correlation or co-movement.       */
+/* ------------------------------------------------------------------ */
+
+export interface SankeyFlowData {
+  nodes: Array<{ name: string; level: string; rawLabel: string; marketCap: number | null; confidence: ConfidenceLevel | null }>;
+  links: Array<{ source: string; target: string; value: number; evidenceBased: boolean; detail: string; opportunityId: string | null }>;
+  missingLinks: Array<{ opportunityId: string; from: string; to: string; relation: string }>;
+  provenance: string;
+}
+
+export function buildSankeyFlows(input: {
+  opportunities: MarketOpportunity[];
+  stockBySymbol: Map<string, StockSummary>;
+  catalystLabel?: string;
+}): SankeyFlowData {
+  const catalyst = input.catalystLabel ?? 'Market Trigger (IHSG)';
+  const nodes = new Map<string, SankeyFlowData['nodes'][number]>();
+  const links: SankeyFlowData['links'] = [];
+  const missingLinks: SankeyFlowData['missingLinks'] = [];
+  const addNode = (name: string, level: string, rawLabel: string, marketCap: number | null, confidence: ConfidenceLevel | null) => {
+    if (!nodes.has(name)) nodes.set(name, { name, level, rawLabel, marketCap, confidence });
+  };
+  const addLink = (source: string, target: string, value: number, evidenceBased: boolean, detail: string, opportunityId: string | null) => {
+    const existing = links.find((l) => l.source === source && l.target === target && l.opportunityId === opportunityId);
+    if (existing) existing.value += value;
+    else links.push({ source, target, value, evidenceBased, detail, opportunityId });
+  };
+
+  addNode(catalyst, 'Macro Catalyst', catalyst, null, 'MEDIUM');
+  for (const opp of input.opportunities) {
+    const stock = input.stockBySymbol.get(opp.symbol);
+    const industry = (stock as any)?.industryName ?? opp.sectorName;
+    const econNode = opp.genealogy.nodes.find((n) => n.kind === 'MACRO');
+    const econLabel = econNode && econNode.confidence !== 'INSUFFICIENT_DATA'
+      ? 'USD/IDR (Economic Variable)'
+      : 'Economic Variable — INSUFFICIENT DATA';
+    const industryNode = `Industry: ${industry}`;
+    const sectorNode = `Sector: ${opp.sectorName}`;
+    const issuerNode = opp.symbol;
+    const oppNode = `${opp.symbol} Opportunity`;
+    const mcap = safeNum(stock?.marketCap);
+    addNode(econNode?.label ?? econLabel, 'Economic Variable', econNode?.label ?? econLabel, null, econNode?.confidence ?? null);
+    addNode(industryNode, 'Industry', industryNode, null, null);
+    addNode(sectorNode, 'IDX-IC Sector', sectorNode, null, null);
+    addNode(issuerNode, 'Listed Issuer', issuerNode, mcap, null);
+    addNode(oppNode, 'Investment Opportunity', oppNode, mcap, opp.confidence);
+
+    const edgeByPair = (fromKind: GenealogyNode['kind'], toKind: GenealogyNode['kind']) => {
+      for (let i = 0; i < opp.genealogy.nodes.length - 1; i++) {
+        if (opp.genealogy.nodes[i].kind === fromKind && opp.genealogy.nodes[i + 1].kind === toKind) return opp.genealogy.edges[i];
+      }
+      return undefined;
+    };
+    const seg = (fromKind: GenealogyNode['kind'], toKind: GenealogyNode['kind'], source: string, target: string, detail: string) => {
+      const e = edgeByPair(fromKind, toKind);
+      addLink(source, target, opp.score, e?.evidenceBased ?? false, detail, opp.id);
+      if (e && !e.evidenceBased) missingLinks.push({ opportunityId: opp.id, from: source, to: target, relation: e.relation });
+    };
+    seg('TRIGGER', 'MACRO', catalyst, econNode?.label ?? econLabel, opp.genealogy.nodes.find((n) => n.kind === 'TRIGGER')?.evidence ?? 'Trigger evidence');
+    seg('MACRO', 'INDUSTRY', econNode?.label ?? econLabel, industryNode, 'Transmisi makro→industri (proxy — bukan hubungan kausal terukur)');
+    seg('INDUSTRY', 'CORPORATE', industryNode, issuerNode, `Eksposur emiten ${opp.symbol} pada ${opp.sectorName}`);
+    seg('CORPORATE', 'OPPORTUNITY', issuerNode, oppNode, opp.thesis);
+  }
+  return {
+    nodes: [...nodes.values()],
+    links,
+    missingLinks,
+    provenance: 'Flow value = opportunity score (deterministic engine). Node width upstream = agregasi score peluang yang melintas. Edge putus/tidak berbasis bukti ditandai evidenceBased=false.',
+  };
+}
+
+export interface LifecycleRiverData {
+  stages: LifecycleStage[];
+  counts: Array<{ stage: LifecycleStage; count: number }>;
+  transitions: Array<{ from: LifecycleStage; to: LifecycleStage; count: number }>;
+  historyIsSnapshotOnly: boolean;
+  durationNote: string;
+}
+
+export function buildLifecycleRiver(opportunities: MarketOpportunity[]): LifecycleRiverData {
+  const stages: LifecycleStage[] = ['EMERGING', 'DEVELOPING', 'CONFIRMED', 'CROWDED', 'MATURE', 'INVALIDATED'];
+  const counts = stages.map((stage) => ({ stage, count: opportunities.filter((o) => o.lifecycle.status === stage).length }));
+  const transMap = new Map<string, number>();
+  let sameTimestamp = true;
+  for (const o of opportunities) {
+    const h = o.lifecycle.history;
+    for (let i = 1; i < h.length; i++) {
+      const key = `${h[i - 1].status}->${h[i].status}`;
+      transMap.set(key, (transMap.get(key) ?? 0) + 1);
+      if (h[i].at !== h[i - 1].at) sameTimestamp = false;
+    }
+    if (h.length > 1 && h[0].at !== h[h.length - 1].at) sameTimestamp = false;
+  }
+  const transitions = [...transMap.entries()].map(([k, count]) => {
+    const [from, to] = k.split('->') as [LifecycleStage, LifecycleStage];
+    return { from, to, count };
+  }).sort((a, b) => b.count - a.count);
+  return {
+    stages,
+    counts,
+    transitions,
+    historyIsSnapshotOnly: sameTimestamp,
+    durationNote: sameTimestamp
+      ? 'Histori lifecycle engine saat ini hanya berisi titik deteksi + status kini dengan timestamp snapshot yang sama — durasi per tahap adalah INSUFFICIENT DATA dan sengaja tidak direkonstruksi dari nilai kini.'
+      : 'Durasi dihitung dari timestamp histori yang tercatat.',
+  };
+}
+
+export interface ExpectationQuadrantPoint {
+  id: string;
+  symbol: string;
+  sector: string;
+  expectationProxyPct: number | null;
+  fundamentalScore: number | null;
+  quadrant: 'POSITIVE_SURPRISE_POTENTIAL' | 'EXPECTATIONS_ELEVATED' | 'FUNDAMENTAL_DETERIORATION' | 'EXPECTATION_RISK' | 'INSUFFICIENT_DATA';
+  isOutlier: boolean;
+}
+
+function sectorMedian(stocks: StockSummary[], sector: string, pick: (s: StockSummary) => number | null): number | null {
+  const vals = stocks
+    .filter((s) => (s.sectorName ?? 'Lainnya') === sector)
+    .map(pick)
+    .filter((x): x is number => x != null && Number.isFinite(x))
+    .sort((a, b) => a - b);
+  if (vals.length < 3) return null;
+  const mid = Math.floor(vals.length / 2);
+  return vals.length % 2 ? vals[mid] : (vals[mid - 1] + vals[mid]) / 2;
+}
+
+export function buildExpectationQuadrant(input: {
+  opportunities: MarketOpportunity[];
+  stocks: StockSummary[];
+}): { points: ExpectationQuadrantPoint[]; methodology: string } {
+  const bySymbol = new Map(input.stocks.map((s) => [s.symbol, s]));
+  const points: ExpectationQuadrantPoint[] = input.opportunities.map((opp) => {
+    const stock = bySymbol.get(opp.symbol);
+    const sector = opp.sectorName;
+    const per = safeNum((stock as any)?.ratios?.per);
+    const pbv = safeNum((stock as any)?.ratios?.pbv);
+    const medPer = sectorMedian(input.stocks, sector, (s) => safeNum((s as any)?.ratios?.per));
+    const medPbv = sectorMedian(input.stocks, sector, (s) => safeNum((s as any)?.ratios?.pbv));
+    const premParts: number[] = [];
+    if (per != null && per > 0 && medPer && medPer > 0) premParts.push(Math.log(per / medPer) * 100);
+    if (pbv != null && pbv > 0 && medPbv && medPbv > 0) premParts.push(Math.log(pbv / medPbv) * 100);
+    const expectationProxyPct = premParts.length ? clamp(premParts.reduce((a, b) => a + b, 0) / premParts.length, -200, 300) : null;
+
+    const fundParts: number[] = [];
+    const comp = (pick: (s: StockSummary) => number | null, scale: number) => {
+      const v = stock ? pick(stock) : null;
+      const med = sectorMedian(input.stocks, sector, pick);
+      if (v != null && med != null) fundParts.push(clamp(((v - med) / scale) * 25, -50, 50));
+    };
+    comp((s) => safeNum((s as any)?.ratios?.roePct), 10);
+    comp((s) => safeNum((s as any)?.ratios?.netMarginPct), 8);
+    comp((s) => safeNum((s as any)?.ratios?.revenueGrowthPct), 15);
+    comp((s) => safeNum((s as any)?.ratios?.roaPct), 6);
+    const fundamentalScore = fundParts.length >= 2 ? clamp(fundParts.reduce((a, b) => a + b, 0) / fundParts.length, -50, 50) : null;
+
+    let quadrant: ExpectationQuadrantPoint['quadrant'] = 'INSUFFICIENT_DATA';
+    if (expectationProxyPct != null && fundamentalScore != null) {
+      if (expectationProxyPct < 0 && fundamentalScore >= 0) quadrant = 'POSITIVE_SURPRISE_POTENTIAL';
+      else if (expectationProxyPct >= 0 && fundamentalScore >= 0) quadrant = 'EXPECTATIONS_ELEVATED';
+      else if (expectationProxyPct < 0 && fundamentalScore < 0) quadrant = 'FUNDAMENTAL_DETERIORATION';
+      else quadrant = 'EXPECTATION_RISK';
+    }
+    return {
+      id: opp.id,
+      symbol: opp.symbol,
+      sector,
+      expectationProxyPct: expectationProxyPct == null ? null : Math.round(expectationProxyPct * 10) / 10,
+      fundamentalScore: fundamentalScore == null ? null : Math.round(fundamentalScore * 10) / 10,
+      quadrant,
+      isOutlier: false,
+    };
+  });
+  const ranked = [...points]
+    .filter((p) => p.expectationProxyPct != null && p.fundamentalScore != null)
+    .sort((a, b) => Math.hypot(b.expectationProxyPct as number, (b.fundamentalScore as number) * 2) - Math.hypot(a.expectationProxyPct as number, (a.fundamentalScore as number) * 2));
+  for (const p of ranked.slice(0, 3)) p.isOutlier = true;
+  return {
+    points,
+    methodology: 'X = premium valuasi vs median sektor (rata-rata log PER & PBV) — PROXY ekspektasi pasar, BUKAN model implied expectation/consensus. Y = skor fundamental relatif sektor (ROE, net margin, revenue growth, ROA; dinormalisasi per sektor). Kuadran BR (ekspektasi tinggi, fundamental lemah) diberi label Expectation Risk.',
+  };
+}
+
+export interface CompetitionBubblePoint {
+  id: string;
+  symbol: string;
+  sector: string;
+  lifecycle: LifecycleStage;
+  capitalEfficiency: number;
+  liquidity: number;
+  marketCap: number | null;
+  percentileCapitalEfficiency: number | null;
+  percentileLiquidity: number | null;
+}
+
+export function buildCompetitionBubble(opportunities: MarketOpportunity[], stockBySymbol: Map<string, StockSummary>): CompetitionBubblePoint[] {
+  const pctRank = (value: number, all: number[]) => {
+    if (!all.length) return null;
+    const below = all.filter((x) => x < value).length;
+    const equal = all.filter((x) => x === value).length;
+    return Math.round(((below + (equal - 1) / 2) / all.length) * 1000) / 10;
+  };
+  const caps = opportunities.map((o) => o.competition.capitalEfficiencyScore);
+  const liqs = opportunities.map((o) => o.competition.liquidityScore);
+  return opportunities.map((o) => ({
+    id: o.id,
+    symbol: o.symbol,
+    sector: o.sectorName,
+    lifecycle: o.lifecycle.status,
+    capitalEfficiency: o.competition.capitalEfficiencyScore,
+    liquidity: o.competition.liquidityScore,
+    marketCap: safeNum(stockBySymbol.get(o.symbol)?.marketCap),
+    percentileCapitalEfficiency: pctRank(o.competition.capitalEfficiencyScore, caps),
+    percentileLiquidity: pctRank(o.competition.liquidityScore, liqs),
+  }));
+}
+
+export interface EvidenceNetworkData {
+  nodes: Array<{ id: string; label: string; type: 'CATALYST' | 'ECONOMIC_DRIVER' | 'SECTOR' | 'ISSUER' | 'METRIC' | 'SUPPORTING' | 'CONTRADICTING'; detail: string }>;
+  edges: Array<{ source: string; target: string; type: 'EXPOSURE' | 'DEPENDENCY' | 'CORRELATION' | 'SUPPORTS' | 'CONTRADICTS'; evidenceBased: boolean; relation: string }>;
+}
+
+export function buildEvidenceNetwork(opp: MarketOpportunity): EvidenceNetworkData {
+  const nodes: EvidenceNetworkData['nodes'] = [];
+  const edges: EvidenceNetworkData['edges'] = [];
+  const kindMap: Record<GenealogyNode['kind'], EvidenceNetworkData['nodes'][number]['type'] | null> = {
+    TRIGGER: 'CATALYST', MACRO: 'ECONOMIC_DRIVER', INDUSTRY: 'SECTOR', CORPORATE: 'ISSUER',
+    EARNINGS: 'METRIC', MARKET: 'METRIC', OPPORTUNITY: null,
+  };
+  const nodeIdByKind = new Map<string, string>();
+  for (const n of opp.genealogy.nodes) {
+    const t = kindMap[n.kind];
+    if (!t) continue;
+    const id = `${opp.symbol}-${n.kind.toLowerCase()}`;
+    if (n.kind === 'MARKET') continue; // folded into supporting evidence below
+    nodeIdByKind.set(n.kind, id);
+    nodes.push({ id, label: n.label, type: t, detail: `${n.detail} · Evidence: ${n.evidence} · Confidence: ${n.confidence}` });
+  }
+  const issuerId = nodeIdByKind.get('CORPORATE') ?? `${opp.symbol}-corporate`;
+  for (const e of opp.genealogy.edges) {
+    const from = nodeIdByKind.get(opp.genealogy.nodes.find((n) => n.id === e.from)?.kind ?? '');
+    const to = nodeIdByKind.get(opp.genealogy.nodes.find((n) => n.id === e.to)?.kind ?? '');
+    if (!from || !to) continue;
+    edges.push({
+      source: from, target: to,
+      type: e.evidenceBased ? 'DEPENDENCY' : 'CORRELATION',
+      evidenceBased: e.evidenceBased, relation: e.relation,
+    });
+  }
+  // Metric nodes from evidence items.
+  const metricEvidence = opp.evidence.filter((e) => ['Valuasi (PER/PBV)', 'Kualitas (ROE/DER)'].includes(e.label));
+  metricEvidence.forEach((e, i) => {
+    const id = `${opp.symbol}-metric-${i}`;
+    nodes.push({ id, label: e.label, type: 'METRIC', detail: `${e.value} · ${e.source} · ${e.period}` });
+    edges.push({ source: id, target: issuerId, type: 'DEPENDENCY', evidenceBased: true, relation: 'metrik fundamental' });
+  });
+  // Supporting evidence nodes (price + trading value + index context).
+  const supporting = opp.evidence.filter((e) => e.confidence === 'HIGH').slice(0, 4);
+  supporting.forEach((e, i) => {
+    const id = `${opp.symbol}-sup-${i}`;
+    nodes.push({ id, label: `${e.label}: ${e.value}`, type: 'SUPPORTING', detail: `${e.source} · ${e.period} · ${e.note ?? ''}` });
+    edges.push({ source: id, target: issuerId, type: 'SUPPORTS', evidenceBased: true, relation: 'mendukung' });
+  });
+  // Contradicting nodes only when computed assessments actually diverge.
+  if (opp.expectationGap.gapLabel === 'EMERGING_DIVERGENCE') {
+    const id = `${opp.symbol}-contra-gap`;
+    nodes.push({ id, label: 'Divergensi ekspektasi–fundamental', type: 'CONTRADICTING', detail: opp.expectationGap.marketExpectationLabel });
+    edges.push({ source: id, target: issuerId, type: 'CONTRADICTS', evidenceBased: false, relation: 'gap ekspektasi terdeteksi' });
+  }
+  if (opp.transmission.direction === 'NEGATIVE') {
+    const id = `${opp.symbol}-contra-price`;
+    nodes.push({ id, label: 'Tekanan harga (transmisi negatif)', type: 'CONTRADICTING', detail: opp.transmission.mechanism });
+    edges.push({ source: id, target: issuerId, type: 'CONTRADICTS', evidenceBased: true, relation: 'arah transmisi negatif' });
+  }
+  return { nodes, edges };
+}
+
+export interface OpportunityNarrative {
+  thesis: string;
+  originatingCatalyst: string;
+  transmissionMechanism: string;
+  fundamentalBeneficiary: string;
+  expectationGap: string;
+  competition: string;
+  lifecycleStatus: string;
+  invalidationTrigger: string;
+}
+
+export function buildOpportunityNarrative(opp: MarketOpportunity, rank: number, total: number): OpportunityNarrative {
+  return {
+    thesis: opp.thesis,
+    originatingCatalyst: opp.trigger,
+    transmissionMechanism: opp.transmission.mechanism,
+    fundamentalBeneficiary: opp.transmission.beneficiaries[0] ?? 'INSUFFICIENT DATA — beneficiary tidak teridentifikasi dari data snapshot.',
+    expectationGap: opp.expectationGap.gapLabel.replace(/_/g, ' '),
+    competition: `Peringkat ${rank} dari ${total} peluang (skor ${opp.score}); capital efficiency ${opp.competition.capitalEfficiencyScore}, liquidity ${opp.competition.liquidityScore}.`,
+    lifecycleStatus: opp.lifecycle.status,
+    invalidationTrigger: opp.lifecycle.invalidationConditions[0] ?? 'INSUFFICIENT DATA',
+  };
+}
