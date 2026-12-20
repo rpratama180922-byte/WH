@@ -141,6 +141,10 @@ const PERSISTED_TABLES = new Set([
   'accountability_snapshots',
   'intelligence_audit_logs',
   'financial_dna_runs',
+  'corporate_relationships',
+  'corporate_events',
+  'management_narratives',
+  'corporate_intelligence_runs',
 ]);
 
 function serializeSnapshotValue(val: unknown): unknown {
@@ -381,6 +385,10 @@ const UNIQUE_KEY_GROUPS: Record<string, string[][]> = {
   accountability_snapshots: [['id']],
   intelligence_audit_logs: [['id']],
   financial_dna_runs: [['id']],
+  corporate_relationships: [['id']],
+  corporate_events: [['id']],
+  management_narratives: [['id']],
+  corporate_intelligence_runs: [['id']],
 };
 
 declare global {

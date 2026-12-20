@@ -84,6 +84,7 @@ export const UNIFIED_MODULES: UnifiedModuleSpec[] = [
       { id: 'intelligence', label: 'Company Intelligence', description: 'DNA bisnis, kualitas laba, valuasi & tesis terpadu' },
       { id: 'corporate-intelligence', label: 'Advanced Financial Intel', description: 'Dependency, earnings propagation, distress early warning, anomaly red flags & capital allocation' },
       { id: 'financial-dna', label: 'Financial DNA & Econ Reality', description: 'Financial DNA fingerprint, economic vs accounting reality, hidden capital consumption' },
+      { id: 'corporate-thesis', label: 'Corporate Intel & Thesis', description: 'Corporate relationships, signal archaeology, narrative divergence, thesis survival, cross-company contagion' },
       { id: 'valuation', label: 'Valuation Studio', description: 'DCF, Reverse DCF, DDM, APV, Residual Income, Owner Earnings & Graham' },
       { id: 'statements', label: 'Fundamental & Narasi', description: 'Laporan keuangan 3-statement, kualitas akrual & copilot' },
       { id: 'workbench', label: 'Workbench 20-Modul', description: 'Alur kerja riset institusional lengkap 20 submodul' },

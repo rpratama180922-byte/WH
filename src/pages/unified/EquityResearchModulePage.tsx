@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Building2, Calculator, Dna, FileSpreadsheet, Microscope } from 'lucide-react';
+import { Building2, Calculator, Dna, FileSpreadsheet, Microscope, Network } from 'lucide-react';
 import { UNIFIED_MODULES } from '../../lib/core/platformArchitecture.ts';
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import { useQuantLab } from '../../context/QuantLabContext.tsx';
@@ -12,6 +12,7 @@ import { ResearchWorkbenchPage } from '../ResearchWorkbenchPage.tsx';
 import { CompanyIntelligenceProfilePage } from '../CompanyIntelligenceProfilePage.tsx';
 import { AdvancedFinancialCorporateIntelligencePage } from '../AdvancedFinancialCorporateIntelligencePage.tsx';
 import { FinancialDnaEconomicRealityIntelligencePage } from '../FinancialDnaEconomicRealityIntelligencePage.tsx';
+import { CorporateIntelligenceThesisMonitoringPage } from '../CorporateIntelligenceThesisMonitoringPage.tsx';
 import { buildEquityResearchDeckContext } from '../../lib/deckIntelligence/moduleContexts.ts';
 
 const MODULE_02 = UNIFIED_MODULES[1];
@@ -106,6 +107,7 @@ export function EquityResearchModulePage({
               { id: 'intelligence', label: 'Company Intelligence', sub: 'DNA, kualitas laba, valuasi & tesis terpadu', icon: Microscope },
               { id: 'corporate-intelligence', label: 'Advanced Financial Intel', sub: 'Dependency, distress, anomaly, capital allocation', icon: Microscope },
               { id: 'financial-dna', label: 'Financial DNA & Econ Reality', sub: 'DNA fingerprint, realita ekonomi, konsumsi modal', icon: Dna },
+              { id: 'corporate-thesis', label: 'Corporate Intel & Thesis', sub: 'Relasi korporasi, sinyal, narasi, thesis, contagion', icon: Network },
               { id: 'valuation', label: 'Valuation Studio', sub: 'DCF, DDM, APV, RI, Graham & Sensitivity', icon: Calculator },
               { id: 'statements', label: 'Fundamental & Moat', sub: 'Kualitas laba, Piotroski/Beneish & AI Narasi', icon: FileSpreadsheet },
               { id: 'workbench', label: 'Workbench 20-Modul', sub: 'Segmen, katalis, bukti & Bull/Bear', icon: Microscope },
@@ -149,6 +151,7 @@ export function EquityResearchModulePage({
       {activeTab === 'intelligence' && <CompanyIntelligenceProfilePage symbol={urlSymbol} />}
       {activeTab === 'corporate-intelligence' && <AdvancedFinancialCorporateIntelligencePage symbol={urlSymbol} />}
       {activeTab === 'financial-dna' && <FinancialDnaEconomicRealityIntelligencePage symbol={urlSymbol} />}
+      {activeTab === 'corporate-thesis' && <CorporateIntelligenceThesisMonitoringPage symbol={urlSymbol} />}
       {activeTab === 'valuation' && <ValuationPage />}
       {activeTab === 'statements' && <ResearchPage />}
       {activeTab === 'workbench' && <ResearchWorkbenchPage />}

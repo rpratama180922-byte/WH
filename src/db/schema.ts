@@ -2805,3 +2805,103 @@ export const financialDnaRuns = pgTable(
   (t) => [index('financial_dna_runs_user_symbol_idx').on(t.userId, t.symbol, t.createdAt)]
 );
 
+// ============================================================================
+// CORPORATE INTELLIGENCE & THESIS MONITORING (Module 02)
+// Shared evidence architecture: user-verified relationships, corporate
+// events, and management narrative claims are stored per user/symbol.
+// Thesis registry reuses investment_theses (journal) + local conditions;
+// snapshots/evaluations are stored as runs. Graph analytics are recomputed
+// deterministically (TS core + Python mirror) from these records plus
+// derived edges from the existing market-detail payload.
+// ============================================================================
+
+export const corporateRelationships = pgTable(
+  'corporate_relationships',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    symbol: text('symbol').notNull(),
+    sourceKey: text('source_key').notNull(),
+    targetKey: text('target_key').notNull(),
+    targetName: text('target_name'),
+    targetType: text('target_type'),
+    relationType: text('relation_type').notNull(),
+    classification: text('classification').notNull().default('HYPOTHESIS'), // VERIFIED | INDICATED | HYPOTHESIS
+    confidence: numeric('confidence', { precision: 6, scale: 4 }),
+    validFrom: date('valid_from'),
+    validUntil: date('valid_until'),
+    evidenceJson: jsonb('evidence_json').$type<Array<Record<string, unknown>>>().notNull().default([]),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('corp_relationships_user_symbol_idx').on(t.userId, t.symbol, t.createdAt)]
+);
+
+export const corporateEvents = pgTable(
+  'corporate_events',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    symbol: text('symbol').notNull(),
+    entityKey: text('entity_key').notNull(),
+    title: text('title').notNull(),
+    kind: text('kind').notNull(),
+    eventDate: date('event_date'),
+    publicationDate: date('publication_date'),
+    sourceName: text('source_name').notNull().default('Input pengguna'),
+    sourceUrl: text('source_url'),
+    excerpt: text('excerpt').notNull().default(''),
+    confidence: numeric('confidence', { precision: 6, scale: 4 }),
+    verificationStatus: text('verification_status').notNull().default('PENDING'),
+    financialImplication: text('financial_implication'),
+    projectTag: text('project_tag'),
+    polarity: text('polarity').notNull().default('UNKNOWN'),
+    dataMode: text('data_mode').notNull().default('REAL'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('corp_events_user_symbol_idx').on(t.userId, t.symbol, t.eventDate)]
+);
+
+export const managementNarratives = pgTable(
+  'management_narratives',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    symbol: text('symbol').notNull(),
+    entityKey: text('entity_key').notNull(),
+    statement: text('statement').notNull(),
+    category: text('category').notNull().default('Business Outlook'),
+    speaker: text('speaker'),
+    publicationDate: date('publication_date').notNull(),
+    reportingPeriod: text('reporting_period'),
+    sourceDocument: text('source_document').notNull(),
+    sourceUrl: text('source_url'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('mgmt_narratives_user_symbol_idx').on(t.userId, t.symbol, t.publicationDate)]
+);
+
+export const corporateIntelligenceRuns = pgTable(
+  'corporate_intelligence_runs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    symbol: text('symbol').notNull(),
+    mode: text('mode').notNull().default('REAL'),
+    engineVersion: text('engine_version').notNull().default('CITM-CORE-v1.0.0'),
+    inputRefJson: jsonb('input_ref_json').$type<Record<string, unknown>>().notNull().default({}),
+    outputJson: jsonb('output_json').$type<Record<string, unknown>>().notNull().default({}),
+    confidence: text('confidence').notNull().default('LOW'),
+    limitationsJson: jsonb('limitations_json').$type<string[]>().notNull().default([]),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('corp_intel_runs_user_symbol_idx').on(t.userId, t.symbol, t.createdAt)]
+);
+

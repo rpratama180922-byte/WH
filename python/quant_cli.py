@@ -26,6 +26,7 @@ from smart_money_lab import (
     analyze_universe_smart_money,
     run_event_study,
 )
+from corporate_intelligence import evaluate_corporate_graph
 from financial_dna_intelligence import evaluate_financial_dna
 from investment_intelligence import evaluate_accountability
 from narrative_intelligence import analyze_narrative_intelligence, validate_narrative_output
@@ -127,6 +128,8 @@ def dispatch(action: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         return evaluate_accountability(payload)
     if act == "financial_dna_evaluate":
         return evaluate_financial_dna(payload)
+    if act == "corporate_graph_evaluate":
+        return evaluate_corporate_graph(payload)
     raise ValueError(f"Aksi quant_cli tidak dikenal: {action}")
 
 
