@@ -8,6 +8,9 @@ import { ModuleWorkspaceShell } from '../../components/unified/ModuleWorkspaceSh
 import { StockOpportunityPanel } from '../../components/unified/StockOpportunityPanel.tsx';
 import { EmitenThesisPanel } from '../../components/research/EmitenThesisPanel.tsx';
 import { PeerComparisonPanel } from '../../components/unified/PeerComparisonPanel.tsx';
+import { EsgCarbonMatrix } from '../../components/research/EsgCarbonMatrix.tsx';
+import { EarningsSentimentAnalyzer } from '../../components/research/EarningsSentimentAnalyzer.tsx';
+import { AltmanZScorePredictor } from '../../components/research/AltmanZScorePredictor.tsx';
 import { openQuickTrade } from '../../lib/quickTrade.ts';
 import { StockDetailPage } from '../MarketPages.tsx';
 import { ValuationPage, ResearchPage } from '../ResearchAndValuationPages.tsx';
@@ -214,6 +217,12 @@ export function EquityResearchModulePage({
             primarySymbol={urlSymbol}
             title={`Perbandingan ${urlSymbol} vs Rekan Sektor`}
           />
+
+          <EsgCarbonMatrix />
+
+          <EarningsSentimentAnalyzer />
+
+          <AltmanZScorePredictor />
 
           <StockOpportunityPanel
             perspective="EQUITY_RESEARCH"

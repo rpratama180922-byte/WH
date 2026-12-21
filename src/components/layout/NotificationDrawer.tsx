@@ -13,6 +13,7 @@ import {
   ExternalLink,
   Volume2,
   VolumeX,
+  Send,
 } from 'lucide-react';
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import {
@@ -22,6 +23,7 @@ import {
   type NotificationPriority,
 } from '../../lib/portfolioAlerts.ts';
 import { StatusTextBadge } from '../ui/TerminalPrimitives.tsx';
+import { WebhookSettingsModal } from '../settings/WebhookSettingsModal.tsx';
 
 const CATEGORY_OPTIONS: Array<{ value: 'ALL' | NotificationCategory; label: string }> = [
   { value: 'ALL', label: 'Semua' },
@@ -59,6 +61,21 @@ export function NotificationDrawer({
   const [priorityFilter, setPriorityFilter] = useState<'ALL' | NotificationPriority>('ALL');
   const [query, setQuery] = useState('');
   const [evaluating, setEvaluating] = useState(false);
+  const [webhookModalOpen, setWebhookModalOpen] = useState(false);
+  const isAmoled = typeof document !== 'undefined' && document.documentElement.dataset.themeVariant === 'amoled';
+
+  const toggleAmoled = () => {
+    if (typeof document === 'undefined') return;
+    const cur = document.documentElement.dataset.themeVariant === 'amoled';
+    if (cur) {
+      delete document.documentElement.dataset.themeVariant;
+    } else {
+      document.documentElement.dataset.themeVariant = 'amoled';
+    }
+    // force re-render via state
+    setWebhookModalOpen((v) => v);
+    setWebhookModalOpen(false);
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -137,6 +154,27 @@ export function NotificationDrawer({
             </div>
           </div>
           <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setWebhookModalOpen(true)}
+              title="Konfigurasi Webhook Telegram & WhatsApp"
+              aria-label="Pengaturan webhook telegram dan whatsapp"
+              className="wt-btn-secondary !h-7 !px-2 text-[10.5px]"
+            >
+              <Send className="w-3 h-3 text-[var(--wt-blue-text)]" />
+              <span className="hidden sm:inline">Kurir Sinyal</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleAmoled}
+              title={isAmoled ? 'Nonaktifkan Mode OLED Kontras Tinggi' : 'Aktifkan Mode OLED Kontras Tinggi (AMOLED)'}
+              aria-label="Toggle mode kontras tinggi amoled"
+              className={`wt-btn-secondary !h-7 !px-2 text-[10.5px] ${
+                isAmoled ? 'border-[var(--wt-blue)] bg-[var(--wt-blue)]/15 text-[var(--wt-blue-text)] font-semibold' : ''
+              }`}
+            >
+              <span>OLED</span>
+            </button>
             <button
               type="button"
               onClick={() =>
@@ -354,6 +392,7 @@ export function NotificationDrawer({
           </motion.div>
         </motion.div>
       )}
+      <WebhookSettingsModal open={webhookModalOpen} onClose={() => setWebhookModalOpen(false)} />
     </AnimatePresence>
   );
 }

@@ -246,6 +246,23 @@
     color-scheme: dark;
   }
 
+  /* OLED High-Contrast Portable Dark Mode */
+  html[data-theme-variant="amoled"].dark {
+    --wt-bg: #000000;
+    --wt-navy: #050505;
+    --wt-surface: #0A0A0A;
+    --wt-panel: #121212;
+    --wt-elevated: #181818;
+    --wt-border: #262626;
+    --wt-border-strong: #3F3F3F;
+    --wt-text: #F5F5F5;
+    --wt-muted: #A3A3A3;
+    --wt-glass-bg: rgba(10, 10, 10, 0.92);
+    --wt-glass-strong: rgba(5, 5, 5, 0.96);
+    --wt-glass-rail: rgba(5, 5, 5, 0.95);
+    --wt-glass-border: rgba(38, 38, 38, 0.85);
+  }
+
   html[data-density="compact"] {
     --density-scale: 0.8;
     --spacing-unit: 0.1875rem;

@@ -13,6 +13,9 @@ import { useQuantLab } from '../../context/QuantLabContext.tsx';
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import { ModuleWorkspaceShell } from '../../components/unified/ModuleWorkspaceShell.tsx';
 import { StockOpportunityPanel } from '../../components/unified/StockOpportunityPanel.tsx';
+import { AutonomousAgentPanel } from '../../components/quant/AutonomousAgentPanel.tsx';
+import { FactorAttributionMatrix } from '../../components/quant/FactorAttributionMatrix.tsx';
+import { InstitutionalOrderRoutingPanel } from '../../components/trading/InstitutionalOrderRoutingPanel.tsx';
 import { TechnicalPage } from '../TechnicalPage.tsx';
 import { QuantLabPage } from '../QuantLabPage.tsx';
 import { BacktestBuilderPage, BacktestDetailPage } from '../BacktestPages.tsx';
@@ -284,6 +287,12 @@ export function QuantStrategyModulePage({
               </div>
             )}
           </div>
+
+          <AutonomousAgentPanel />
+
+          <FactorAttributionMatrix />
+
+          <InstitutionalOrderRoutingPanel />
 
           <StockOpportunityPanel perspective="QUANT_STRATEGY" limit={6} compact />
         </div>

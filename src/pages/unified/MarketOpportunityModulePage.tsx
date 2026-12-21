@@ -12,6 +12,7 @@ import { ScreenerPage } from '../ScreenerPage.tsx';
 import { DividendsPage, SectorsPage } from '../DividendsAndSectorsPages.tsx';
 import { WatchlistsPage } from '../WorkspaceToolsPages.tsx';
 import { MarketOpportunityIntelligenceHubPage } from '../MarketOpportunityIntelligenceHubPage.tsx';
+import { LiveIdxOrderBookWidget } from '../../components/market/LiveIdxOrderBookWidget.tsx';
 import { EconomicOpportunityIntelligenceCenterPage } from '../EconomicOpportunityIntelligenceCenterPage.tsx';
 import { CrossMarketIntelligenceCenterPage } from '../CrossMarketIntelligenceCenterPage.tsx';
 import { MacroMarketTransmissionIntelligencePage } from '../MacroMarketTransmissionIntelligencePage.tsx';
@@ -60,6 +61,8 @@ export function MarketOpportunityModulePage({ initialTab }: { initialTab?: strin
           />
 
           <PeerComparisonPanel title="Perbandingan Emiten BEI Berdampingan" />
+
+          <LiveIdxOrderBookWidget />
 
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2">
             {[

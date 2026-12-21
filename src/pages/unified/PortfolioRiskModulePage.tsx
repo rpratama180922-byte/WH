@@ -15,6 +15,10 @@ import { PortfolioListPage, PortfolioDetailPage, HoldingsPage, TransactionsPage 
 import { RiskPage } from '../RiskPage.tsx';
 import { PortfolioSimulatorPage } from '../PortfolioSimulatorPage.tsx';
 import { buildPortfolioRiskDeckContext } from '../../lib/deckIntelligence/moduleContexts.ts';
+import { AiPortfolioRiskDoctor } from '../../components/portfolio/AiPortfolioRiskDoctor.tsx';
+import { BrokerImportModal } from '../../components/portfolio/BrokerImportModal.tsx';
+import { MonteCarloStressSimulator } from '../../components/portfolio/MonteCarloStressSimulator.tsx';
+import { GoogleSheetsSyncModal } from '../../components/portfolio/GoogleSheetsSyncModal.tsx';
 
 const MODULE_05 = UNIFIED_MODULES[4];
 
@@ -69,23 +73,42 @@ export function PortfolioRiskModulePage({
     });
   }, [stocks, evalSymbol, activePortfolio, proposedAllocationIdr, settings]);
 
-  const portfolioToolbar = portfolios.length > 0 ? (
-    <div className="flex items-center gap-1.5">
-      <span className="text-[11px] font-mono text-[var(--wt-muted)]">Portofolio Aktif:</span>
-      <select
-        value={activePortfolioId}
-        onChange={(e) => setActivePortfolioId(e.target.value)}
-        className="wt-input !h-7 !py-0 !px-2 !text-[11px] min-w-[140px]"
-        aria-label="Pilih portofolio aktif"
+  const [isBrokerModalOpen, setIsBrokerModalOpen] = useState(false);
+  const [isSheetsModalOpen, setIsSheetsModalOpen] = useState(false);
+
+  const portfolioToolbar = (
+    <div className="flex items-center gap-2">
+      <button
+        onClick={() => setIsBrokerModalOpen(true)}
+        className="wt-btn-primary !h-7 !px-2.5 !text-[11px] flex items-center gap-1.5"
       >
-        {portfolios.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
+        <span>Sync Broker IDX</span>
+      </button>
+      <button
+        onClick={() => setIsSheetsModalOpen(true)}
+        className="wt-btn-secondary !h-7 !px-2.5 !text-[11px] flex items-center gap-1.5"
+      >
+        <span>Google Sheets</span>
+      </button>
+      {portfolios.length > 0 && (
+        <div className="flex items-center gap-1.5">
+          <span className="text-[11px] font-mono text-[var(--wt-muted)]">Portofolio Aktif:</span>
+          <select
+            value={activePortfolioId}
+            onChange={(e) => setActivePortfolioId(e.target.value)}
+            className="wt-input !h-7 !py-0 !px-2 !text-[11px] min-w-[140px]"
+            aria-label="Pilih portofolio aktif"
+          >
+            {portfolios.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
     </div>
-  ) : null;
+  );
 
   const activeTabLabel = MODULE_05.subTabs.find((t) => t.id === activeTab)?.label ?? activeTab;
   const deckContext = useMemo(
@@ -224,6 +247,10 @@ export function PortfolioRiskModulePage({
             )}
           </div>
 
+          <AiPortfolioRiskDoctor />
+
+          <MonteCarloStressSimulator />
+
           <MonthlyPerformanceSummaryPanel />
 
           <StockOpportunityPanel perspective="PORTFOLIO_SUITABILITY" limit={6} onSelectSymbol={setEvalSymbol} />
@@ -235,6 +262,19 @@ export function PortfolioRiskModulePage({
             limit={9}
             compact
             sourceLabel="Berita Portofolio"
+          />
+
+          <BrokerImportModal
+            isOpen={isBrokerModalOpen}
+            onClose={() => setIsBrokerModalOpen(false)}
+            onSuccess={(count) => {
+              // Refresh or notify
+            }}
+          />
+
+          <GoogleSheetsSyncModal
+            isOpen={isSheetsModalOpen}
+            onClose={() => setIsSheetsModalOpen(false)}
           />
         </div>
       )}
