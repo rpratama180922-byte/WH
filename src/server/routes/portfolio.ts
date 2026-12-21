@@ -249,6 +249,62 @@ portfolioRouter.post('/portfolios', requireAuth, async (req: AuthRequest, res) =
   }
 });
 
+const updatePortfolioSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, 'Nama portofolio minimal 2 karakter.')
+    .max(80, 'Nama portofolio maksimal 80 karakter.')
+    .optional(),
+  description: z.string().trim().max(400).optional().nullable(),
+  strategyType: z.string().trim().min(2).max(40).optional(),
+  costBasisMethod: z.enum(['AVG_COST', 'FIFO']).optional(),
+  benchmarkSymbol: z.string().trim().min(1).max(20).optional(),
+  notes: z.string().trim().max(1000).optional().nullable(),
+});
+
+portfolioRouter.patch('/portfolios/:id', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const portId = req.params.id;
+    if (!z.string().uuid().safeParse(portId).success) {
+      return res.status(400).json({ error: 'VALIDATION_ERROR', message: 'ID portofolio tidak valid.' });
+    }
+    const parsed = updatePortfolioSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'VALIDATION_ERROR',
+        message: parsed.error.issues[0]?.message || 'Perubahan portofolio tidak valid.',
+      });
+    }
+    const [existing] = await db
+      .select()
+      .from(portfolios)
+      .where(and(eq(portfolios.id, portId), eq(portfolios.userId, req.dbUser!.id)))
+      .limit(1);
+    if (!existing) {
+      return res.status(404).json({ error: 'NOT_FOUND', message: 'Portofolio tidak ditemukan.' });
+    }
+    const d = parsed.data;
+    const [updated] = await db
+      .update(portfolios)
+      .set({
+        ...(d.name !== undefined ? { name: d.name } : {}),
+        ...(d.description !== undefined ? { description: d.description ? d.description : null } : {}),
+        ...(d.strategyType !== undefined ? { strategyType: d.strategyType } : {}),
+        ...(d.costBasisMethod !== undefined ? { costBasisMethod: d.costBasisMethod } : {}),
+        ...(d.benchmarkSymbol !== undefined ? { benchmarkSymbol: d.benchmarkSymbol } : {}),
+        ...(d.notes !== undefined ? { notes: d.notes ? d.notes : null } : {}),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(portfolios.id, portId), eq(portfolios.userId, req.dbUser!.id)))
+      .returning();
+    res.json(updated);
+  } catch (error) {
+    console.error('Error in PATCH /api/portfolios/:id:', error);
+    res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal memperbarui portofolio.' });
+  }
+});
+
 portfolioRouter.delete('/portfolios/:id', requireAuth, async (req: AuthRequest, res) => {
   try {
     const portId = req.params.id;
@@ -726,6 +782,65 @@ portfolioRouter.post('/watchlists/:id/items', requireAuth, async (req: AuthReque
   }
 });
 
+const updateWatchlistItemSchema = z.object({
+  targetBuyPrice: z.number().finite().positive().nullable().optional(),
+  targetSellPrice: z.number().finite().positive().nullable().optional(),
+  note: z.string().trim().max(300).nullable().optional(),
+});
+
+portfolioRouter.patch('/watchlists/:id/items/:itemId', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const { id: wlId, itemId } = req.params;
+    if (!z.string().uuid().safeParse(wlId).success || !z.string().uuid().safeParse(itemId).success) {
+      return res.status(400).json({ error: 'VALIDATION_ERROR', message: 'ID watchlist atau item tidak valid.' });
+    }
+    const [wl] = await db
+      .select()
+      .from(watchlists)
+      .where(and(eq(watchlists.id, wlId), eq(watchlists.userId, req.dbUser!.id)))
+      .limit(1);
+    if (!wl) return res.status(404).json({ error: 'NOT_FOUND', message: 'Watchlist tidak ditemukan.' });
+
+    const parsed = updateWatchlistItemSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'VALIDATION_ERROR',
+        message: parsed.error.issues[0]?.message || 'Perubahan item watchlist tidak valid.',
+      });
+    }
+    const [existingItem] = await db
+      .select()
+      .from(watchlistItems)
+      .where(and(eq(watchlistItems.id, itemId), eq(watchlistItems.watchlistId, wl.id)))
+      .limit(1);
+    if (!existingItem) return res.status(404).json({ error: 'NOT_FOUND', message: 'Item watchlist tidak ditemukan.' });
+
+    const d = parsed.data;
+    const [updated] = await db
+      .update(watchlistItems)
+      .set({
+        ...(d.targetBuyPrice !== undefined
+          ? { targetBuyPrice: d.targetBuyPrice === null ? null : String(d.targetBuyPrice) }
+          : {}),
+        ...(d.targetSellPrice !== undefined
+          ? { targetSellPrice: d.targetSellPrice === null ? null : String(d.targetSellPrice) }
+          : {}),
+        ...(d.note !== undefined ? { note: d.note ? d.note : null } : {}),
+      })
+      .where(and(eq(watchlistItems.id, itemId), eq(watchlistItems.watchlistId, wl.id)))
+      .returning();
+
+    res.json({
+      ...updated,
+      targetBuyPrice: updated.targetBuyPrice ? Number(updated.targetBuyPrice) : null,
+      targetSellPrice: updated.targetSellPrice ? Number(updated.targetSellPrice) : null,
+    });
+  } catch (error) {
+    console.error('Error in PATCH /api/watchlists/:id/items/:itemId:', error);
+    res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal memperbarui item watchlist.' });
+  }
+});
+
 portfolioRouter.delete('/watchlists/:id/items/:itemId', requireAuth, async (req: AuthRequest, res) => {
   try {
     const [wl] = await db
@@ -769,6 +884,50 @@ portfolioRouter.post('/alerts', requireAuth, async (req: AuthRequest, res) => {
   }
 });
 
+const updateAlertSchema = z.object({
+  conditionType: z.enum(['PRICE_ABOVE', 'PRICE_BELOW', 'RSI_BELOW', 'RSI_ABOVE']).optional(),
+  thresholdValue: z.number().positive().optional(),
+  isActive: z.boolean().optional(),
+});
+
+portfolioRouter.patch('/alerts/:id', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const alertId = req.params.id;
+    if (!z.string().uuid().safeParse(alertId).success) {
+      return res.status(400).json({ error: 'VALIDATION_ERROR', message: 'ID alert tidak valid.' });
+    }
+    const parsed = updateAlertSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Perubahan alert tidak valid.' });
+    }
+    const [existing] = await db
+      .select()
+      .from(alerts)
+      .where(and(eq(alerts.id, alertId), eq(alerts.userId, req.dbUser!.id)))
+      .limit(1);
+    if (!existing) {
+      return res.status(404).json({ error: 'NOT_FOUND', message: 'Alert tidak ditemukan.' });
+    }
+    const d = parsed.data;
+    const [updated] = await db
+      .update(alerts)
+      .set({
+        ...(d.conditionType !== undefined ? { conditionType: d.conditionType } : {}),
+        ...(d.thresholdValue !== undefined ? { thresholdValue: d.thresholdValue.toFixed(4) } : {}),
+        ...(d.isActive !== undefined ? { isActive: d.isActive } : {}),
+      })
+      .where(and(eq(alerts.id, alertId), eq(alerts.userId, req.dbUser!.id)))
+      .returning();
+    res.json({
+      ...updated,
+      thresholdValue: Number(updated.thresholdValue),
+    });
+  } catch (error) {
+    console.error('Error in PATCH /api/alerts/:id:', error);
+    res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal memperbarui alert.' });
+  }
+});
+
 portfolioRouter.delete('/alerts/:id', requireAuth, async (req: AuthRequest, res) => {
   try {
     await db.delete(alerts).where(and(eq(alerts.id, req.params.id), eq(alerts.userId, req.dbUser!.id)));
@@ -808,6 +967,22 @@ portfolioRouter.post('/screeners', requireAuth, async (req: AuthRequest, res) =>
   } catch (error) {
     console.error('Error in POST /api/screeners:', error);
     res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal menyimpan screener.' });
+  }
+});
+
+portfolioRouter.delete('/screeners/:id', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const id = req.params.id;
+    if (!z.string().uuid().safeParse(id).success) {
+      return res.status(400).json({ error: 'VALIDATION_ERROR', message: 'ID screener tidak valid.' });
+    }
+    await db
+      .delete(customScreeners)
+      .where(and(eq(customScreeners.id, id), eq(customScreeners.userId, req.dbUser!.id)));
+    res.json({ ok: true });
+  } catch (error) {
+    console.error('Error in DELETE /api/screeners/:id:', error);
+    res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal menghapus screener.' });
   }
 });
 
@@ -888,6 +1063,95 @@ portfolioRouter.post('/journal/theses', requireAuth, async (req: AuthRequest, re
   }
 });
 
+const updateThesisSchema = z.object({
+  title: z.string().trim().min(2).max(160).optional(),
+  conviction: z.enum(['HIGH', 'MEDIUM', 'LOW']).optional(),
+  horizon: z.string().trim().min(1).max(60).optional(),
+  targetPrice: z.number().positive().nullable().optional(),
+  entryRationale: z.string().trim().min(2).max(2000).optional(),
+  exitRationale: z.string().trim().max(2000).nullable().optional(),
+  riskFactors: z.string().trim().min(2).max(1500).optional(),
+  catalysts: z.string().trim().max(1500).nullable().optional(),
+  status: z.enum(['ACTIVE', 'UNDER_REVIEW', 'CLOSED', 'INVALIDATED']).optional(),
+});
+
+portfolioRouter.patch('/journal/theses/:id', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const thesisId = req.params.id;
+    if (!z.string().uuid().safeParse(thesisId).success) {
+      return res.status(400).json({ error: 'VALIDATION_ERROR', message: 'ID tesis tidak valid.' });
+    }
+    const parsed = updateThesisSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Perubahan tesis tidak valid.' });
+    }
+    const [existing] = await db
+      .select()
+      .from(investmentTheses)
+      .where(and(eq(investmentTheses.id, thesisId), eq(investmentTheses.userId, req.dbUser!.id)))
+      .limit(1);
+    if (!existing) {
+      return res.status(404).json({ error: 'NOT_FOUND', message: 'Tesis investasi tidak ditemukan.' });
+    }
+    if (existing.status === 'CLOSED') {
+      return res.status(400).json({
+        error: 'THESIS_CLOSED',
+        message: 'Tesis yang sudah berstatus CLOSED tidak dapat diubah.',
+      });
+    }
+    const d = parsed.data;
+    const [updated] = await db
+      .update(investmentTheses)
+      .set({
+        ...(d.title !== undefined ? { title: d.title } : {}),
+        ...(d.conviction !== undefined ? { conviction: d.conviction } : {}),
+        ...(d.horizon !== undefined ? { horizon: d.horizon } : {}),
+        ...(d.targetPrice !== undefined
+          ? { targetPrice: d.targetPrice === null ? null : String(d.targetPrice) }
+          : {}),
+        ...(d.entryRationale !== undefined ? { entryRationale: d.entryRationale } : {}),
+        ...(d.exitRationale !== undefined ? { exitRationale: d.exitRationale ? d.exitRationale : null } : {}),
+        ...(d.riskFactors !== undefined ? { riskFactors: d.riskFactors } : {}),
+        ...(d.catalysts !== undefined ? { catalysts: d.catalysts ? d.catalysts : null } : {}),
+        ...(d.status !== undefined ? { status: d.status } : {}),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(investmentTheses.id, thesisId), eq(investmentTheses.userId, req.dbUser!.id)))
+      .returning();
+    res.json({
+      ...updated,
+      targetPrice: updated.targetPrice ? Number(updated.targetPrice) : null,
+    });
+  } catch (error) {
+    console.error('Error in PATCH /api/journal/theses/:id:', error);
+    res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal memperbarui tesis investasi.' });
+  }
+});
+
+portfolioRouter.delete('/journal/theses/:id', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const thesisId = req.params.id;
+    if (!z.string().uuid().safeParse(thesisId).success) {
+      return res.status(400).json({ error: 'VALIDATION_ERROR', message: 'ID tesis tidak valid.' });
+    }
+    const [existing] = await db
+      .select({ id: investmentTheses.id })
+      .from(investmentTheses)
+      .where(and(eq(investmentTheses.id, thesisId), eq(investmentTheses.userId, req.dbUser!.id)))
+      .limit(1);
+    if (!existing) {
+      return res.status(404).json({ error: 'NOT_FOUND', message: 'Tesis investasi tidak ditemukan.' });
+    }
+    await db
+      .delete(investmentTheses)
+      .where(and(eq(investmentTheses.id, thesisId), eq(investmentTheses.userId, req.dbUser!.id)));
+    res.json({ ok: true });
+  } catch (error) {
+    console.error('Error in DELETE /api/journal/theses/:id:', error);
+    res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal menghapus tesis investasi.' });
+  }
+});
+
 portfolioRouter.post('/journal/notes', requireAuth, async (req: AuthRequest, res) => {
   try {
     const schema = z.object({
@@ -923,6 +1187,74 @@ portfolioRouter.post('/journal/notes', requireAuth, async (req: AuthRequest, res
   } catch (error) {
     console.error('Error in POST /api/journal/notes:', error);
     res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal menyimpan catatan riset.' });
+  }
+});
+
+const updateNoteSchema = z.object({
+  title: z.string().trim().min(2).max(160).optional(),
+  category: z.enum(['RESEARCH', 'ENTRY', 'EXIT', 'POST_MORTEM', 'CATALYST']).optional(),
+  content: z.string().trim().min(2).max(8000).optional(),
+  tags: z.array(z.string().trim().max(60)).max(20).optional(),
+});
+
+portfolioRouter.patch('/journal/notes/:id', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const noteId = req.params.id;
+    if (!z.string().uuid().safeParse(noteId).success) {
+      return res.status(400).json({ error: 'VALIDATION_ERROR', message: 'ID catatan tidak valid.' });
+    }
+    const parsed = updateNoteSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Perubahan catatan tidak valid.' });
+    }
+    const [existing] = await db
+      .select()
+      .from(researchNotes)
+      .where(and(eq(researchNotes.id, noteId), eq(researchNotes.userId, req.dbUser!.id)))
+      .limit(1);
+    if (!existing) {
+      return res.status(404).json({ error: 'NOT_FOUND', message: 'Catatan riset tidak ditemukan.' });
+    }
+    const d = parsed.data;
+    const [updated] = await db
+      .update(researchNotes)
+      .set({
+        ...(d.title !== undefined ? { title: d.title } : {}),
+        ...(d.category !== undefined ? { category: d.category } : {}),
+        ...(d.content !== undefined ? { content: d.content } : {}),
+        ...(d.tags !== undefined ? { tags: d.tags } : {}),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(researchNotes.id, noteId), eq(researchNotes.userId, req.dbUser!.id)))
+      .returning();
+    res.json(updated);
+  } catch (error) {
+    console.error('Error in PATCH /api/journal/notes/:id:', error);
+    res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal memperbarui catatan riset.' });
+  }
+});
+
+portfolioRouter.delete('/journal/notes/:id', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const noteId = req.params.id;
+    if (!z.string().uuid().safeParse(noteId).success) {
+      return res.status(400).json({ error: 'VALIDATION_ERROR', message: 'ID catatan tidak valid.' });
+    }
+    const [existing] = await db
+      .select({ id: researchNotes.id })
+      .from(researchNotes)
+      .where(and(eq(researchNotes.id, noteId), eq(researchNotes.userId, req.dbUser!.id)))
+      .limit(1);
+    if (!existing) {
+      return res.status(404).json({ error: 'NOT_FOUND', message: 'Catatan riset tidak ditemukan.' });
+    }
+    await db
+      .delete(researchNotes)
+      .where(and(eq(researchNotes.id, noteId), eq(researchNotes.userId, req.dbUser!.id)));
+    res.json({ ok: true });
+  } catch (error) {
+    console.error('Error in DELETE /api/journal/notes/:id:', error);
+    res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal menghapus catatan riset.' });
   }
 });
 

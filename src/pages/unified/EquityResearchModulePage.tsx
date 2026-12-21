@@ -103,14 +103,14 @@ export function EquityResearchModulePage({
         <div className="space-y-4">
           <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
             {[
-              { id: 'workspace', label: `Company 360 (${urlSymbol})`, sub: 'Profil, rasio, laporan & tesis', icon: Building2 },
-              { id: 'intelligence', label: 'Company Intelligence', sub: 'DNA, kualitas laba, valuasi & tesis terpadu', icon: Microscope },
-              { id: 'corporate-intelligence', label: 'Advanced Financial Intel', sub: 'Dependency, distress, anomaly, capital allocation', icon: Microscope },
-              { id: 'financial-dna', label: 'Financial DNA & Econ Reality', sub: 'DNA fingerprint, realita ekonomi, konsumsi modal', icon: Dna },
-              { id: 'corporate-thesis', label: 'Corporate Intel & Thesis', sub: 'Relasi korporasi, sinyal, narasi, thesis, contagion', icon: Network },
-              { id: 'valuation', label: 'Valuation Studio', sub: 'DCF, DDM, APV, RI, Graham & Sensitivity', icon: Calculator },
+              { id: 'workspace', label: `Ringkasan Emiten 360 (${urlSymbol})`, sub: 'Profil, rasio, laporan & tesis', icon: Building2 },
+              { id: 'intelligence', label: 'Intelijen Perusahaan', sub: 'DNA bisnis, kualitas laba, valuasi & tesis terpadu', icon: Microscope },
+              { id: 'corporate-intelligence', label: 'Intelijen Finansial Lanjutan', sub: 'Ketergantungan, distres, anomali & alokasi modal', icon: Microscope },
+              { id: 'financial-dna', label: 'DNA Finansial & Realitas Ekonomi', sub: 'Sidik jari DNA, realitas ekonomi & konsumsi modal', icon: Dna },
+              { id: 'corporate-thesis', label: 'Relasi Korporasi & Tesis', sub: 'Relasi korporasi, arkeologi sinyal, narasi & tesis', icon: Network },
+              { id: 'valuation', label: 'Studio Valuasi', sub: 'DCF, DDM, APV, RI, Graham & Sensitivitas', icon: Calculator },
               { id: 'statements', label: 'Fundamental & Moat', sub: 'Kualitas laba, Piotroski/Beneish & AI Narasi', icon: FileSpreadsheet },
-              { id: 'workbench', label: 'Workbench 20-Modul', sub: 'Segmen, katalis, bukti & Bull/Bear', icon: Microscope },
+              { id: 'workbench', label: 'Meja Kerja 20-Modul', sub: 'Segmen, katalis, bukti & debat Bull/Bear', icon: Microscope },
             ].map((card) => {
               const Icon = card.icon;
               const isAct = activeTab === card.id;

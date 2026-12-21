@@ -51,12 +51,12 @@ export function MarketOpportunityModulePage({ initialTab }: { initialTab?: strin
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
             {[
-              { id: 'hub', label: 'Opportunity Hub', icon: Radar },
-              { id: 'economic-intelligence', label: 'Economic Intel Center', icon: Globe },
-              { id: 'cross-market-intelligence', label: 'Cross-Market Intel', icon: Radar },
-              { id: 'macro-transmission', label: 'Macro Transmission', icon: Radar },
-              { id: 'accountability-center', label: 'Accountability Center', icon: ShieldCheck },
-              { id: 'markets', label: 'Pasar & Heatmap', icon: Globe },
+              { id: 'hub', label: 'Hub Peluang Pasar', icon: Radar },
+              { id: 'economic-intelligence', label: 'Pusat Intelijen Ekonomi', icon: Globe },
+              { id: 'cross-market-intelligence', label: 'Intelijen Lintas Pasar', icon: Radar },
+              { id: 'macro-transmission', label: 'Transmisi Makro', icon: Radar },
+              { id: 'accountability-center', label: 'Pusat Akuntabilitas', icon: ShieldCheck },
+              { id: 'markets', label: 'Pasar & Peta Panas', icon: Globe },
               { id: 'stocks', label: 'Direktori Tbk', icon: Building2 },
               { id: 'screener', label: 'Screener Multi-Faktor', icon: Filter },
               { id: 'sectors', label: 'Rotasi Sektor IDX-IC', icon: Layers },

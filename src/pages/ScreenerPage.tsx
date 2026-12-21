@@ -1,6 +1,6 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { Save, Download, BookmarkPlus, RotateCcw, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
+import { Save, Download, BookmarkPlus, RotateCcw, ArrowUp, ArrowDown, ArrowUpDown, X } from 'lucide-react';
 import { useTerminal, type StockSummary } from '../context/TerminalContext.tsx';
 import {
   Panel,
@@ -118,8 +118,44 @@ function SortIcon({ active, asc }: { active: boolean; asc: boolean }) {
   );
 }
 
+const BUILTIN_SCREENER_PRESETS: Array<{
+  id: string;
+  name: string;
+  logicOperator: 'AND' | 'OR';
+  conditions: ScreenerRule[];
+  customFormula?: string;
+}> = [
+  {
+    id: 'preset-value-div',
+    name: 'Value & Dividen Blue-Chip (PER <= 15, Yield >= 4%)',
+    logicOperator: 'AND',
+    conditions: [
+      { id: 'p1', field: 'per', op: '<=', value: 15 },
+      { id: 'p2', field: 'dividendYieldPct', op: '>=', value: 4 },
+    ],
+  },
+  {
+    id: 'preset-quality-roe',
+    name: 'Quality Compounder (ROE >= 15%, DER <= 1.5)',
+    logicOperator: 'AND',
+    conditions: [
+      { id: 'p3', field: 'roePct', op: '>=', value: 15 },
+      { id: 'p4', field: 'der', op: '<=', value: 1.5 },
+    ],
+  },
+];
+
 export function ScreenerPage() {
-  const { stocks, watchlists, addWatchlistItem, isAuthenticated, apiFetch, notify } = useTerminal();
+  const {
+    stocks,
+    watchlists,
+    addWatchlistItem,
+    screeners,
+    createScreener,
+    deleteScreener,
+    cloudSyncEnabled,
+    notify,
+  } = useTerminal();
 
   const [logic, setLogic] = useState<'AND' | 'OR'>('AND');
   const [sector, setSector] = useState('ALL');
@@ -132,29 +168,8 @@ export function ScreenerPage() {
     { id: 'r2', field: 'roePct', op: '>=', value: 12 },
   ]);
 
-  const [savedScreeners, setSavedScreeners] = useState<
-    Array<{ id: string; name: string; logicOperator: 'AND' | 'OR'; conditions: ScreenerRule[]; customFormula?: string }>
-  >([
-    {
-      id: 'preset-value-div',
-      name: 'Value & Dividen Blue-Chip (PER <= 15, Yield >= 4%)',
-      logicOperator: 'AND',
-      conditions: [
-        { id: 'p1', field: 'per', op: '<=', value: 15 },
-        { id: 'p2', field: 'dividendYieldPct', op: '>=', value: 4 },
-      ],
-    },
-    {
-      id: 'preset-quality-roe',
-      name: 'Quality Compounder (ROE >= 15%, DER <= 1.5)',
-      logicOperator: 'AND',
-      conditions: [
-        { id: 'p3', field: 'roePct', op: '>=', value: 15 },
-        { id: 'p4', field: 'der', op: '<=', value: 1.5 },
-      ],
-    },
-  ]);
   const [screenerName, setScreenerName] = useState('');
+  const [savingScreener, setSavingScreener] = useState(false);
   const [sortCol, setSortCol] = useState<'symbol' | 'marketCap' | 'per' | 'pbv' | 'roePct' | 'dividendYieldPct' | 'rsi14' | 'fScore' | 'magicFormula'>('roePct');
   const [sortAsc, setSortAsc] = useState(false);
   const [page, setPage] = useState(1);
@@ -165,17 +180,6 @@ export function ScreenerPage() {
   const pageSize = 12;
 
   const scoresBySymbol = useMemo(() => computeUniverseFundamentalScores(stocks), [stocks]);
-
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    apiFetch<{ screeners: Array<{ id: string; name: string; logicOperator: 'AND' | 'OR'; conditions: ScreenerRule[]; customFormula?: string }> }>(
-      '/api/screeners'
-    )
-      .then((res) => {
-        if (res.screeners?.length) setSavedScreeners((prev) => [...res.screeners, ...prev]);
-      })
-      .catch(() => {});
-  }, [isAuthenticated, apiFetch]);
 
   const sectorsList = useMemo(() => Array.from(new Set(stocks.map((s) => s.sectorName))).sort(), [stocks]);
 
@@ -272,15 +276,20 @@ export function ScreenerPage() {
 
   const handleSaveScreener = async () => {
     const nm = screenerName.trim() || `Screener Kustom (${rules.length} kriteria)`;
-    if (isAuthenticated) {
-      await apiFetch('/api/screeners', {
-        method: 'POST',
-        body: JSON.stringify({ name: nm, logicOperator: logic, conditions: rules, customFormula: customExpr }),
+    setSavingScreener(true);
+    try {
+      await createScreener({
+        name: nm,
+        logicOperator: logic,
+        conditions: rules,
+        customFormula: customExpr.trim() || undefined,
       });
+      setScreenerName('');
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Gagal menyimpan screener.');
+    } finally {
+      setSavingScreener(false);
     }
-    setSavedScreeners((prev) => [{ id: `sc-${Date.now()}`, name: nm, logicOperator: logic, conditions: rules, customFormula: customExpr }, ...prev]);
-    setScreenerName('');
-    notify('success', `Konfigurasi screener "${nm}" disimpan.`);
   };
 
   const handleExport = () => {
@@ -356,7 +365,7 @@ export function ScreenerPage() {
         >
           Magic Formula (Value + ROIC)
         </button>
-        {savedScreeners.map((sc) => (
+        {BUILTIN_SCREENER_PRESETS.map((sc) => (
           <button
             key={sc.id}
             type="button"
@@ -372,6 +381,50 @@ export function ScreenerPage() {
             {sc.name}
           </button>
         ))}
+        {screeners.map((sc) => (
+          <div
+            key={sc.id}
+            className="inline-flex items-center rounded border border-[var(--wt-border)] bg-[var(--wt-surface)] overflow-hidden"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setLogic(sc.logicOperator);
+                setMinFScore(0);
+                setRules(
+                  (sc.conditions ?? []).map((c, idx) => ({
+                    id: c.id || `c-${idx + 1}`,
+                    field: c.field as FilterField,
+                    op: c.op,
+                    value: Number(c.value ?? 0),
+                  }))
+                );
+                setCustomExpr(sc.customFormula ?? '');
+                setPage(1);
+              }}
+              className="px-2.5 h-7 text-xs font-medium text-[var(--wt-text)] hover:bg-[var(--wt-elevated)] transition-colors"
+            >
+              {sc.name}
+            </button>
+            <button
+              type="button"
+              aria-label={`Hapus screener ${sc.name}`}
+              onClick={() => void deleteScreener(sc.id)}
+              className="px-1.5 h-7 text-[var(--wt-muted)] hover:text-[var(--wt-negative)] hover:bg-[var(--wt-elevated)] border-l border-[var(--wt-border)] transition-colors"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        ))}
+        <span
+          className={`text-[10.5px] font-mono px-2 py-0.5 rounded border ${
+            cloudSyncEnabled
+              ? 'border-[var(--wt-positive)]/35 text-[var(--wt-positive)]'
+              : 'border-[var(--wt-border)] text-[var(--wt-muted)]'
+          }`}
+        >
+          {cloudSyncEnabled ? 'Firestore Sync' : 'Lokal In-Memory'}
+        </span>
         <MethodologyPopover metricId="piotroski_altman" label="Metodologi F/Z-Score" />
       </div>
 
@@ -572,11 +625,12 @@ export function ScreenerPage() {
               />
               <button
                 type="button"
+                disabled={savingScreener}
                 onClick={handleSaveScreener}
                 className="wt-btn-primary shrink-0"
               >
                 <Save className="w-3.5 h-3.5" />
-                <span>Simpan</span>
+                <span>{savingScreener ? 'Menyimpan...' : 'Simpan'}</span>
               </button>
             </div>
           </div>

@@ -32,14 +32,14 @@ interface CommandItem {
 }
 
 const ROUTE_ITEMS: Array<{ to: string; label: string; subtitle: string; keywords: string }> = [
-  { to: '/market-opportunity', label: '01 · Market Opportunity Intelligence', subtitle: 'Pusat peluang pasar BEI, heatmap, screener, sektor, dividen & watchlist', keywords: 'modul 01 market opportunity pasar screener watchlist' },
-  { to: '/equity-research', label: '02 · Equity Research & Valuation Workbench', subtitle: 'Company Research Workspace per ticker, 20 submodul & 7 model valuasi', keywords: 'modul 02 equity research valuation dcf moat' },
-  { to: '/quant-studio', label: '03 · Quantitative Strategy & Trading Lab', subtitle: 'Technical, Ekonometrika, Backtesting Core, Qlib BEI, Physics & Econophysics', keywords: 'modul 03 quant studio strategy qlib econophysics backtest' },
-  { to: '/smart-money-lab', label: '04 · Smart Money & Market Microstructure', subtitle: 'Bandarmology proxy, RVOL, L2 parser, order book & integritas 5-tier', keywords: 'modul 04 smart money microstructure' },
-  { to: '/portfolio-office', label: '05 · Portfolio & Risk Office', subtitle: 'Dasbor eksekutif, Portfolio Suitability Evaluator, Canonical Ledger & VaR', keywords: 'modul 05 portfolio office risk suitability ledger' },
-  { to: '/decision-command', label: '06 · Investment Decision & AI Command Center', subtitle: 'Decision Ledger, Digital Twin, Knowledge Graph, Surveillance & Laporan', keywords: 'modul 06 decision command ai digital twin' },
-  { to: '/governance-center', label: '07 · Data & Model Governance Center', subtitle: 'Eligibility Gate, Data 17-Submodule, Model Registry, Audit & Pusat Pengetahuan', keywords: 'modul 07 governance data quality model atlas audit' },
-  { to: '/autonomous-trading', label: '08 · Autonomous Trading Intelligence', subtitle: 'Riset saham BEI, screening OOS, hard Risk Gate, persetujuan manusia & ledger paper; live trading nonaktif', keywords: 'modul 08 autonomous trading algo paper oos risk gate approval reconciliation' },
+  { to: '/market-opportunity', label: '01 · Intelijen Peluang Pasar', subtitle: 'Pusat peluang pasar BEI, peta panas, screener, sektor, dividen & watchlist', keywords: 'modul 01 market opportunity pasar screener watchlist' },
+  { to: '/equity-research', label: '02 · Riset Ekuitas & Meja Valuasi', subtitle: 'Ruang riset aktif per ticker, meja kerja 20 submodul & 7 model valuasi', keywords: 'modul 02 equity research valuation dcf moat' },
+  { to: '/quant-studio', label: '03 · Strategi Kuantitatif & Lab Trading', subtitle: 'Teknikal, Ekonometrika, Inti Backtesting, Qlib BEI, Fisika Pasar & Ekonofisika', keywords: 'modul 03 quant studio strategy qlib econophysics backtest' },
+  { to: '/smart-money-lab', label: '04 · Aliran Dana Institusional & Mikrostruktur', subtitle: 'Proksi aliran institusional OHLCV, RVOL, parser L2, order book & integritas 5-tingkat', keywords: 'modul 04 smart money microstructure' },
+  { to: '/portfolio-office', label: '05 · Kantor Portofolio & Risiko', subtitle: 'Dasbor eksekutif, Evaluator Kecocokan Portofolio, Buku Besar Kanonik & VaR', keywords: 'modul 05 portfolio office risk suitability ledger' },
+  { to: '/decision-command', label: '06 · Pusat Komando Keputusan & AI', subtitle: 'Buku Besar Keputusan, Kembaran Digital, Grafik Pengetahuan, Pengawasan & Laporan', keywords: 'modul 06 decision command ai digital twin' },
+  { to: '/governance-center', label: '07 · Pusat Tata Kelola Data & Model', subtitle: 'Gerbang Kelayakan Data, Tata Kelola Data 17, Registri Model, Audit & Pusat Pengetahuan', keywords: 'modul 07 governance data quality model atlas audit' },
+  { to: '/autonomous-trading', label: '08 · Intelijen Trading Otonom', subtitle: 'Riset saham BEI, screening OOS, Gerbang Risiko keras, persetujuan manusia & buku besar paper; trading live nonaktif', keywords: 'modul 08 autonomous trading algo paper oos risk gate approval reconciliation' },
   { to: '/dashboard', label: 'Dasbor Utama', subtitle: 'Ringkasan ekuitas, widget & intelijen', keywords: 'dashboard home ringkasan' },
   { to: '/portfolio', label: 'Portofolio', subtitle: 'Manajemen portofolio, kas RDN & rebalancing', keywords: 'portfolio kelola' },
   {
@@ -287,7 +287,7 @@ export function CommandPaletteModal({
       {
         id: 'action:update-center',
         group: 'Aksi Terminal',
-        label: `Update Center — Check for Updates (v${appVersion})`,
+        label: `Pusat Pembaruan — Periksa Pembaruan (v${appVersion})`,
         subtitle: 'Periksa pembaruan aplikasi desktop dari GitHub Releases',
         keywords: 'update check pembaruan versi github release desktop',
         onSelect: () => {
@@ -298,8 +298,8 @@ export function CommandPaletteModal({
       {
         id: 'action:about-app',
         group: 'Aksi Terminal',
-        label: `About WealthRio Desktop (v${appVersion})`,
-        subtitle: 'Informasi versi, runtime Electron, lokasi data lokal & changelog',
+        label: `Tentang WealthRio Desktop (v${appVersion})`,
+        subtitle: 'Informasi versi, runtime Electron, lokasi data lokal & catatan rilis',
         keywords: 'about tentang versi version build changelog desktop',
         onSelect: () => openUpdateCenter('about'),
       }

@@ -1380,7 +1380,7 @@ export function ResearchPage() {
             ) : (
               <div className="text-[#475569] dark:text-[#8C95AA] space-y-2">
                 <p>
-                  Pilih jenis analisis di sebelah kiri dan tekan tombol untuk menyusun laporan 9-bagian (A. Ringkasan Eksekutif hingga I. Asumsi &amp; Disclaimer) menggunakan model Gemini server-side yang dikunci hanya pada fakta di database PostgreSQL Anda.
+                  Pilih jenis analisis di sebelah kiri dan tekan tombol untuk menyusun laporan 9-bagian (A. Ringkasan Eksekutif hingga I. Asumsi &amp; Disclaimer) menggunakan model AI server-side yang dikunci hanya pada fakta di dataset server WealthRio Anda.
                 </p>
                 <p>
                   Sementara itu, seluruh metrik kuantitatif, rasio historis 4 tahun, dan valuasi DCF/DDM emiten dapat langsung ditinjau di{' '}

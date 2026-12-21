@@ -50,6 +50,7 @@ import type { UiDensity } from '../../lib/uiPreferences.ts';
 import { CommandPaletteModal } from './CommandPaletteModal.tsx';
 import { NotificationDrawer } from './NotificationDrawer.tsx';
 import { SystemHealthControl } from './SystemHealthControl.tsx';
+import { CloudSyncControl } from './CloudSyncControl.tsx';
 import { EngineStatusIndicator } from './EngineStatusIndicator.tsx';
 import { useEngineStatus } from '../../hooks/useEngineStatus.ts';
 import { useDesktopUpdater } from '../../hooks/useDesktopUpdater.tsx';
@@ -107,7 +108,7 @@ const NAV_GROUPS: NavGroup[] = [
       },
       {
         to: '/governance-center/system-audit',
-        label: 'System Audit & Atlas',
+        label: 'Audit & Atlas Sistem',
         icon: ShieldCheck,
         matchPrefixes: ['/governance-center/system-audit', '/governance-center/system-atlas', '/system-audit', '/system-atlas'],
       },
@@ -758,6 +759,8 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
                 <CloudUpload className="w-3.5 h-3.5 text-[var(--wt-blue)]" />
                 <span className="hidden xl:inline text-[11px] font-medium">Backup</span>
               </button>
+
+              <CloudSyncControl />
 
               <button
                 type="button"

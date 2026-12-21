@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import * as echarts from 'echarts';
+import { loadEChartsCore, type ECharts, type EChartsCoreOption } from '../../lib/echartsLoader.ts';
 import type {
   EconoAbmParams,
   EconoAuditLogEntry,
@@ -348,28 +348,43 @@ export function EconoEChart({
   height = 300,
   ariaLabel,
 }: {
-  option: echarts.EChartsCoreOption;
+  option: EChartsCoreOption;
   height?: number;
   ariaLabel?: string;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const chartRef = useRef<echarts.ECharts | null>(null);
+  const chartRef = useRef<ECharts | null>(null);
+  const optionRef = useRef<EChartsCoreOption>(option);
+  optionRef.current = option;
 
   useEffect(() => {
     const el = hostRef.current;
     if (!el) return;
-    const instance = echarts.init(el);
-    chartRef.current = instance;
+    let disposed = false;
+    let ro: ResizeObserver | null = null;
 
-    const ro = new ResizeObserver(() => {
-      instance.resize();
-    });
-    ro.observe(el);
+    loadEChartsCore()
+      .then((runtime) => {
+        if (disposed || !hostRef.current) return;
+        const instance = runtime.init(hostRef.current);
+        chartRef.current = instance;
+        instance.setOption(optionRef.current, { notMerge: true, lazyUpdate: true });
+        ro = new ResizeObserver(() => {
+          instance.resize();
+        });
+        ro.observe(hostRef.current);
+      })
+      .catch(() => {
+        // leave empty container on dynamic chunk error
+      });
 
     return () => {
-      ro.disconnect();
-      instance.dispose();
-      chartRef.current = null;
+      disposed = true;
+      ro?.disconnect();
+      if (chartRef.current) {
+        chartRef.current.dispose();
+        chartRef.current = null;
+      }
     };
   }, []);
 

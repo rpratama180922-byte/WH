@@ -700,9 +700,10 @@ def analyze_narrative_intelligence(payload: Any) -> Dict[str, Any]:
     ]
     for finding in chosen_findings:
         if finding.get("value") is not None or finding.get("text"):
+            fact_value = finding["text"] if finding["text"] else f"{finding['value']} {finding['unit']}"
             context_lines.append(
                 f"FACT [{finding['id']}] {finding['sourceModule']}.{finding['metric']}="
-                f"{finding['text'] if finding['text'] else f'{finding["value"]} {finding["unit"]}'} "
+                f"{fact_value} "
                 f"period={finding['period']} quality={finding['quality']} source={finding['source']}"
             )
     for relation in relations:

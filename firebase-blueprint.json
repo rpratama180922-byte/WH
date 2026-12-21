@@ -1,0 +1,370 @@
+{
+  "entities": {
+    "Portfolio": {
+      "title": "Portfolio",
+      "description": "User-owned investment portfolio container with metadata and reconciliation preferences.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 500 },
+        "strategyType": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "baseCurrency": { "type": "string", "minLength": 3, "maxLength": 10 },
+        "costBasisMethod": { "type": "string", "enum": ["AVG_COST", "FIFO"] },
+        "benchmarkSymbol": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "isDefault": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "strategyType",
+        "baseCurrency",
+        "costBasisMethod",
+        "benchmarkSymbol",
+        "isDefault",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BrokerAccount": {
+      "title": "BrokerAccount",
+      "description": "Securities broker / RDN account attached to a portfolio.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "portfolioId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "brokerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "accountCode": { "type": "string", "maxLength": 60 },
+        "rdnBank": { "type": "string", "maxLength": 60 },
+        "buyFeePct": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "sellFeePct": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "portfolioId",
+        "brokerName",
+        "buyFeePct",
+        "sellFeePct",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PortfolioTarget": {
+      "title": "PortfolioTarget",
+      "description": "Target allocation weight for a symbol inside a portfolio.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "portfolioId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "symbol": { "type": "string", "minLength": 1, "maxLength": 24, "pattern": "^[A-Za-z0-9._\\-]+$" },
+        "targetWeightPct": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "portfolioId", "symbol", "targetWeightPct", "updatedAt"]
+    },
+    "LedgerTransaction": {
+      "title": "LedgerTransaction",
+      "description": "Immutable/append-only ledger entry belonging to a portfolio.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "portfolioId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountId": { "type": "string", "maxLength": 128 },
+        "symbol": { "type": "string", "maxLength": 24 },
+        "assetName": { "type": "string", "maxLength": 120 },
+        "sectorName": { "type": "string", "maxLength": 80 },
+        "txType": {
+          "type": "string",
+          "enum": [
+            "BUY",
+            "SELL",
+            "DEPOSIT",
+            "WITHDRAWAL",
+            "DIVIDEND",
+            "INTEREST",
+            "FEE",
+            "TAX",
+            "STOCK_SPLIT",
+            "REVERSE_SPLIT",
+            "RIGHTS_ISSUE",
+            "BONUS_SHARES",
+            "TRANSFER_IN",
+            "TRANSFER_OUT"
+          ]
+        },
+        "txDate": { "type": "string", "minLength": 8, "maxLength": 40 },
+        "units": { "type": "number" },
+        "price": { "type": "number" },
+        "feeAmount": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "splitRatio": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "portfolioId",
+        "txType",
+        "txDate",
+        "units",
+        "price",
+        "feeAmount",
+        "taxAmount",
+        "createdAt"
+      ]
+    },
+    "Watchlist": {
+      "title": "Watchlist",
+      "description": "User-owned watchlist collection header.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "createdAt", "updatedAt"]
+    },
+    "WatchlistItem": {
+      "title": "WatchlistItem",
+      "description": "Tracked stock ticker inside a user watchlist.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "watchlistId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "symbol": { "type": "string", "minLength": 1, "maxLength": 24, "pattern": "^[A-Za-z0-9._\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "targetBuyPrice": { "type": "number" },
+        "targetSellPrice": { "type": "number" },
+        "note": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "watchlistId", "symbol", "createdAt", "updatedAt"]
+    },
+    "PriceAlert": {
+      "title": "PriceAlert",
+      "description": "User-owned price or indicator alert rule.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "symbol": { "type": "string", "minLength": 1, "maxLength": 24, "pattern": "^[A-Za-z0-9._\\-]+$" },
+        "conditionType": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "thresholdValue": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "symbol", "conditionType", "thresholdValue", "isActive", "createdAt", "updatedAt"]
+    },
+    "InvestmentThesis": {
+      "title": "InvestmentThesis",
+      "description": "Structured investment thesis record in the user journal.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "symbol": { "type": "string", "maxLength": 24 },
+        "portfolioId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "conviction": { "type": "string", "enum": ["HIGH", "MEDIUM", "LOW"] },
+        "horizon": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "targetPrice": { "type": "number" },
+        "entryRationale": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "exitRationale": { "type": "string", "maxLength": 2000 },
+        "riskFactors": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "catalysts": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["ACTIVE", "UNDER_REVIEW", "CLOSED", "INVALIDATED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "conviction",
+        "horizon",
+        "entryRationale",
+        "riskFactors",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ResearchNote": {
+      "title": "ResearchNote",
+      "description": "Free-form research note in the user journal.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "symbol": { "type": "string", "maxLength": 24 },
+        "portfolioId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 8000 },
+        "tags": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "category", "content", "tags", "createdAt", "updatedAt"]
+    },
+    "PortfolioAlertRule": {
+      "title": "PortfolioAlertRule",
+      "description": "Holding-level alert rule attached to a user portfolio.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "portfolioId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "symbol": { "type": "string", "minLength": 1, "maxLength": 24, "pattern": "^[A-Za-z0-9._\\-]+$" },
+        "direction": { "type": "string", "enum": ["DROP_BELOW", "TARGET_PROFIT_ABOVE"] },
+        "metric": { "type": "string", "enum": ["PRICE", "PNL_PCT"] },
+        "thresholdValue": { "type": "number" },
+        "cooldownMinutes": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "lastTriggeredAt": { "type": "string", "maxLength": 40 },
+        "lastEvaluatedAt": { "type": "string", "maxLength": 40 },
+        "note": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "portfolioId",
+        "symbol",
+        "direction",
+        "metric",
+        "thresholdValue",
+        "cooldownMinutes",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomScreener": {
+      "title": "CustomScreener",
+      "description": "User-saved multi-factor stock screener configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 300 },
+        "logicOperator": { "type": "string", "enum": ["AND", "OR"] },
+        "conditions": { "type": "array" },
+        "customFormula": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "logicOperator", "conditions", "createdAt", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "User accounting, broker fee, risk thresholds, theme, and terminal UI preferences.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "costBasisMethod": { "type": "string", "enum": ["AVG_COST", "FIFO"] },
+        "allowShortPositions": { "type": "boolean" },
+        "defaultBuyFeePct": { "type": "number" },
+        "defaultSellFeePct": { "type": "number" },
+        "dividendTaxPct": { "type": "number" },
+        "riskMaxVolatilityPct": { "type": "number" },
+        "riskMaxSingleStockPct": { "type": "number" },
+        "riskMaxSectorPct": { "type": "number" },
+        "riskMaxDrawdownPct": { "type": "number" },
+        "theme": { "type": "string", "enum": ["dark", "light"] },
+        "uiInterface": { "type": "object" },
+        "uiDashboard": { "type": "object" },
+        "uiCharts": { "type": "object" },
+        "uiNotifications": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "costBasisMethod",
+        "allowShortPositions",
+        "defaultBuyFeePct",
+        "defaultSellFeePct",
+        "dividendTaxPct",
+        "riskMaxVolatilityPct",
+        "riskMaxSingleStockPct",
+        "riskMaxSectorPct",
+        "riskMaxDrawdownPct",
+        "theme",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/portfolios/{portfolioId}": {
+      "schema": { "$ref": "#/entities/Portfolio" },
+      "description": "User-owned investment portfolios."
+    },
+    "/users/{userId}/portfolios/{portfolioId}/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/BrokerAccount" },
+      "description": "Broker/RDN accounts linked to a portfolio."
+    },
+    "/users/{userId}/portfolios/{portfolioId}/targets/{targetId}": {
+      "schema": { "$ref": "#/entities/PortfolioTarget" },
+      "description": "Target allocation weights per symbol for a portfolio."
+    },
+    "/users/{userId}/portfolios/{portfolioId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/LedgerTransaction" },
+      "description": "Ledger transactions belonging to a portfolio."
+    },
+    "/users/{userId}/watchlists/{watchlistId}": {
+      "schema": { "$ref": "#/entities/Watchlist" },
+      "description": "User-owned stock watchlists."
+    },
+    "/users/{userId}/watchlists/{watchlistId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/WatchlistItem" },
+      "description": "Tracked symbols inside a watchlist."
+    },
+    "/users/{userId}/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/PriceAlert" },
+      "description": "User-owned price/indicator alerts."
+    },
+    "/users/{userId}/portfolioAlertRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/PortfolioAlertRule" },
+      "description": "User-owned holding alert rules bound to portfolios."
+    },
+    "/users/{userId}/screeners/{screenerId}": {
+      "schema": { "$ref": "#/entities/CustomScreener" },
+      "description": "User-saved multi-factor stock screeners."
+    },
+    "/users/{userId}/theses/{thesisId}": {
+      "schema": { "$ref": "#/entities/InvestmentThesis" },
+      "description": "Structured investment theses in the user journal."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/ResearchNote" },
+      "description": "Research notes in the user journal."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Canonical user settings and terminal UI preferences (document ID 'default')."
+    }
+  }
+}

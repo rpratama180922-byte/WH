@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { toHireYourMckSpec, parseHireCheckOutput } from '../../lib/deckIntelligence/hireSpec.ts';
 import { getPythonDir, resolvePythonExecutable } from '../services/pythonQuantRunner.ts';
+import { renderBuiltinDeckFiles } from '../services/builtinDeckRenderer.ts';
 
 export const deckRouter = Router();
 
@@ -277,13 +278,15 @@ export async function resolveDeckPython(forceRefresh = false): Promise<DeckPytho
     failures.push(`Python sistem tidak ditemukan${system?.error ? `: ${system.error}` : ''}`);
   }
 
-  return {
+  const unavailablePy: DeckPython = {
     executable: null,
     env: deckPythonEnv('system'),
     error:
       'Runtime Python untuk deck engine tidak tersedia. Runtime bawaan (resources/python-deck) tidak ditemukan/rusak dan penyiapan Python sistem gagal. ' +
       `Detail: ${failures.slice(0, 3).join(' | ').slice(0, 900)}`,
   };
+  cachedDeckPython = { key, py: unavailablePy };
+  return unavailablePy;
 }
 
 function runHireCli(
@@ -368,8 +371,6 @@ async function renderDeckBundle(options: {
   python: DeckPython;
 }): Promise<DeckBundle> {
   const { wealthrioSpec, filenameBase, saveDir, outDir, python: deckPy } = options;
-  const pythonExe = deckPy.executable as string;
-  const pythonEnv = deckPy.env;
   const { hireSpec, notes } = toHireYourMckSpec(wealthrioSpec);
   fs.mkdirSync(saveDir, { recursive: true });
   fs.mkdirSync(outDir, { recursive: true });
@@ -378,6 +379,35 @@ async function renderDeckBundle(options: {
   fs.writeFileSync(hirePath, JSON.stringify(hireSpec, null, 2), 'utf8');
   fs.writeFileSync(origPath, JSON.stringify(wealthrioSpec, null, 2), 'utf8');
 
+  if (!deckPy.executable) {
+    const builtin = renderBuiltinDeckFiles({
+      hireSpec,
+      filenameBase,
+      outDir,
+      notes,
+    });
+    const qa: HireQa = {
+      ...builtin.qa,
+      returnCode: 0,
+      notes: builtin.notes,
+    };
+    const bundle: DeckBundle = {
+      qa,
+      check: builtin.check,
+      renderLog: builtin.renderLog,
+      specPath: hirePath,
+      originalSpecPath: origPath,
+      pptxPath: builtin.pptxPath,
+      xlsxPath: builtin.xlsxPath,
+    };
+    if (!qa.schemaValid) {
+      bundle.blocked = 'Built-in deck schema validation failed; render blocked.';
+    }
+    return bundle;
+  }
+
+  const pythonExe = deckPy.executable;
+  const pythonEnv = deckPy.env;
   const checkRun = await runHireCli(pythonExe, ['check', hirePath], 120_000, pythonEnv);
   const checkLog = `${checkRun.stdout}${checkRun.stderr ? `\n${checkRun.stderr}` : ''}`.slice(-6000);
   const qa: HireQa = { ...parseHireCheckOutput(checkRun.stdout), returnCode: checkRun.code, notes };
@@ -458,12 +488,6 @@ async function processDeckJob(job: DeckJob, wealthrioSpec: Record<string, any>):
   touch(job);
   try {
     const py = await resolveDeckPython();
-    if (!py.executable) {
-      job.status = 'failed';
-      job.error = py.error || 'Runtime Python deck engine tidak tersedia.';
-      touch(job);
-      return;
-    }
     const jobDir = path.join(getDeckRoot(), job.jobId);
     const bundle = await renderDeckBundle({
       wealthrioSpec,
@@ -500,6 +524,21 @@ async function processDeckJob(job: DeckJob, wealthrioSpec: Record<string, any>):
   touch(job);
   pruneJobs();
 }
+
+deckRouter.get('/status', async (_req, res) => {
+  const py = await resolveDeckPython();
+  res.json({
+    ok: true,
+    engine: py.executable ? 'hire-your-mck' : 'builtin-ooxml',
+    pythonAvailable: Boolean(py.executable),
+    pythonSource: py.source ?? null,
+    pythonExecutable: py.executable,
+    fallbackActive: !py.executable,
+    message: py.executable
+      ? `Deck engine Python (${py.source}) aktif.`
+      : 'Runtime Python hire-your-mck tidak tersedia; engine OOXML bawaan (PPTX + XLSX) aktif otomatis.',
+  });
+});
 
 deckRouter.post('/jobs', (req, res) => {
   const spec = req.body?.spec;
@@ -577,10 +616,6 @@ deckRouter.post('/render', async (req, res) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wealthrio-deck-'));
   try {
     const py = await resolveDeckPython();
-    if (!py.executable) {
-      res.status(503).json({ error: py.error || 'Runtime Python deck engine tidak tersedia.' });
-      return;
-    }
     const bundle = await renderDeckBundle({
       wealthrioSpec: spec as Record<string, any>,
       filenameBase,

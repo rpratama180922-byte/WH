@@ -266,7 +266,7 @@ export function MultiPerspectivePanel({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4" data-testid="multi-perspective-panel">
       <Panel>
-        <SectionHeader title="Alur Sekuensial 6 Lensa + Adversarial" meta={['Grounded PostgreSQL']} />
+        <SectionHeader title="Alur Sekuensial 6 Lensa + Adversarial" meta={['Grounded Server Data']} />
         <div className="p-3 sm:p-4 space-y-3 text-[11px] sm:text-xs">
           <div>
             <label htmlFor="mp-sym" className="block text-[11px] font-medium text-[#475569] dark:text-[#8C95AA] mb-1">
@@ -349,7 +349,7 @@ export function MultiPerspectivePanel({
                 <strong className="text-[#B91C1C] dark:text-[#F05A66]">"WHAT COULD MAKE THIS ANALYSIS WRONG?"</strong>.
               </p>
               <p>
-                Seluruh angka harga, PER, PBV, ROE, arus kas bebas, dan struktur pemegang saham diambil langsung dari PostgreSQL server-side agar analisis tidak mengarang data.
+                Seluruh angka harga, PER, PBV, ROE, arus kas bebas, dan struktur pemegang saham diambil langsung dari penyimpanan server-side agar analisis tidak mengarang data.
               </p>
             </div>
           )}

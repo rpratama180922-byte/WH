@@ -775,11 +775,11 @@ export function ExperimentsComparisonPage() {
         )}
       </Panel>
 
-      {/* SECTION 3: RESEARCH EXPERIMENTS REGISTRY (PostgreSQL) */}
+      {/* SECTION 3: RESEARCH EXPERIMENTS REGISTRY */}
       <Panel className="p-3.5 space-y-3" data-testid="research-experiments-registry">
         <SectionHeader
           title="Registri Eksperimen Riset Kuantitatif (Seed · Data Hash · Hipotesis)"
-          meta={[`${experiments.length} Eksperimen Tersimpan`, 'PostgreSQL Persisted']}
+          meta={[`${experiments.length} Eksperimen Tersimpan`, 'Server Persisted']}
         />
         <form onSubmit={handleRegisterExperiment} className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-end text-xs">
           <div className="lg:col-span-3">

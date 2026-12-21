@@ -458,11 +458,11 @@ export function BacktestBuilderPage() {
         </Panel>
 
         <Panel>
-          <SectionHeader title="Riwayat Backtest Tersimpan" meta={['Cloud SQL']} />
+          <SectionHeader title="Riwayat Backtest Tersimpan" meta={['Penyimpanan Server']} />
           <div className="text-xs">
             {history.length === 0 ? (
               <div className="p-4 text-[#475569] dark:text-[#8C95AA] leading-relaxed">
-                Belum ada riwayat backtest tersimpan untuk user aktif ini. Jalankan simulasi untuk menyimpannya ke PostgreSQL.
+                Belum ada riwayat backtest tersimpan untuk user aktif ini. Jalankan simulasi untuk menyimpannya ke riwayat server.
               </div>
             ) : (
               <div className="divide-y divide-[#E2E7F0] dark:divide-[#232A3B]">

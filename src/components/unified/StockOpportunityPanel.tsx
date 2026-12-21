@@ -32,32 +32,32 @@ interface ApiOpportunitiesResponse {
 
 const PERSPECTIVE_LABELS: Record<OpportunityPerspective, { title: string; subtitle: string; ctaLabel: string }> = {
   MARKET_OPPORTUNITY: {
-    title: 'Stock Opportunity Overview (BEI)',
+    title: 'Ringkasan Peluang Saham (BEI)',
     subtitle: 'Peringkat kandidat saham berdasarkan momentum, likuiditas ADV, kekuatan relatif, valuasi & kualitas.',
     ctaLabel: 'Buka Riset',
   },
   EQUITY_RESEARCH: {
     title: 'Prioritas Riset Fundamental & Valuasi',
     subtitle: 'Kandidat berbobot tinggi pada kualitas ROE, disiplin utang, serta margin valuasi PER/PBV.',
-    ctaLabel: 'Buka Workspace',
+    ctaLabel: 'Buka Ruang Riset',
   },
   QUANT_STRATEGY: {
     title: 'Kandidat Sinyal Kuantitatif Terverifikasi',
     subtitle: 'Saham berlikuiditas sehat dengan karakteristik momentum, tren dan volatilitas yang layak uji backtest.',
-    ctaLabel: 'Uji di Quant',
+    ctaLabel: 'Uji di Lab Kuantitatif',
   },
   SMART_MONEY: {
-    title: 'Radar Anomali Volume & Likuiditas (Proxy OHLCV)',
-    subtitle: 'Emiten berlikuiditas & kekuatan relatif menonjol untuk inspeksi aliran institusional di Smart Money Lab.',
-    ctaLabel: 'Inspeksi Flow',
+    title: 'Radar Anomali Volume & Likuiditas (Proksi OHLCV)',
+    subtitle: 'Emiten berlikuiditas & kekuatan relatif menonjol untuk inspeksi aliran institusional di Lab Smart Money.',
+    ctaLabel: 'Inspeksi Aliran Dana',
   },
   PORTFOLIO_SUITABILITY: {
-    title: 'Kandidat Optimal Berdasarkan Portfolio Fit',
+    title: 'Kandidat Optimal Berdasarkan Kecocokan Portofolio',
     subtitle: 'Menggabungkan daya tarik emiten dengan uji batas konsentrasi IPS, korelasi sektor & kapasitas likuidasi.',
-    ctaLabel: 'Cek Suitability',
+    ctaLabel: 'Cek Kecocokan',
   },
   DECISION_CONVICTION: {
-    title: 'Kandidat Siap Komite Investasi (Conviction & Fit)',
+    title: 'Kandidat Siap Komite Investasi (Keyakinan & Kecocokan)',
     subtitle: 'Daftar pendek terkurasi dengan kepatuhan tata kelola data dan keselarasan mandat portofolio aktif.',
     ctaLabel: 'Bawa ke Keputusan',
   },
@@ -273,7 +273,7 @@ export function StockOpportunityPanel({
                   {fit && (
                     <div className="mt-2 px-2.5 py-1.5 rounded-lg border border-[var(--wt-border)] bg-[var(--wt-elevated)]/40 text-[10.5px] flex items-center justify-between gap-2">
                       <span className="text-[var(--wt-muted)]">
-                        Portfolio Fit:{' '}
+                        Kecocokan Portofolio:{' '}
                         <strong
                           className={
                             fit.verdict === 'FIT_OPTIMAL'
@@ -286,7 +286,7 @@ export function StockOpportunityPanel({
                           {fit.verdict.replaceAll('_', ' ')} ({fit.suitabilityScore})
                         </strong>
                       </span>
-                      <span className="font-mono text-[var(--wt-muted)]">Post: {fit.postTradeWeightPct.toFixed(1)}%</span>
+                      <span className="font-mono text-[var(--wt-muted)]">Pasca-Beli: {fit.postTradeWeightPct.toFixed(1)}%</span>
                     </div>
                   )}
 
@@ -353,15 +353,15 @@ export function DataEligibilityGateBanner() {
           <ShieldCheck className="w-4 h-4 text-[var(--wt-blue-text)] shrink-0" />
           <div>
             <h3 className="font-heading text-sm font-semibold text-[var(--wt-text)]">
-              Data Eligibility Gate (Gerbang Kelayakan Data Lintas Modul)
+              Gerbang Kelayakan Data (Lintas Modul)
             </h3>
             <p className="text-xs text-[var(--wt-muted)]">
-              Tata kelola menentukan kelayakan data input untuk Modul 01–06 dan tidak pernah menerbitkan sinyal BELI atau JUAL.
+              Tata kelola menentukan kelayakan data masukan untuk Modul 01–06 dan tidak pernah menerbitkan sinyal BELI atau JUAL.
             </p>
           </div>
         </div>
         <span className="px-2.5 py-1 rounded-full text-[10.5px] font-mono bg-[var(--wt-elevated)] border border-[var(--wt-border)] text-[var(--wt-text)] shrink-0">
-          Universe BEI: {summary.total} Emiten
+          Cakupan BEI: {summary.total} Emiten
         </span>
       </div>
 
@@ -369,7 +369,7 @@ export function DataEligibilityGateBanner() {
         <div className="p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs font-medium text-emerald-400">
             <CheckCircle2 className="w-4 h-4" />
-            <span>VERIFIED ELIGIBLE</span>
+            <span>TERVERIFIKASI LAYAK</span>
           </div>
           <span className="font-mono text-base font-bold text-[var(--wt-text)]">{summary.verified}</span>
         </div>
@@ -377,7 +377,7 @@ export function DataEligibilityGateBanner() {
         <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/5 flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs font-medium text-amber-400">
             <AlertTriangle className="w-4 h-4" />
-            <span>PARTIAL CAUTION</span>
+            <span>PARSIAL (PERHATIAN)</span>
           </div>
           <span className="font-mono text-base font-bold text-[var(--wt-text)]">{summary.partial}</span>
         </div>
@@ -385,7 +385,7 @@ export function DataEligibilityGateBanner() {
         <div className="p-3 rounded-lg border border-rose-500/30 bg-rose-500/5 flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs font-medium text-rose-400">
             <Ban className="w-4 h-4" />
-            <span>BLOCKED BY GOVERNANCE</span>
+            <span>TERBLOKIR TATA KELOLA</span>
           </div>
           <span className="font-mono text-base font-bold text-[var(--wt-text)]">{summary.blocked}</span>
         </div>

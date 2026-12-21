@@ -14,7 +14,7 @@ import firebaseConfig from '../../firebase-applet-config.json';
 export const GOOGLE_DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'] as const;
 export const GOOGLE_IDENTITY_SCOPES = [] as const;
 
-const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+export const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const googleIdentityProvider = new GoogleAuthProvider();
 googleIdentityProvider.setCustomParameters({ prompt: 'select_account' });
@@ -30,6 +30,34 @@ let cachedDriveAccessToken: string | null = null;
 
 export async function googleIdentitySignIn(): Promise<void> {
   await signInWithRedirect(auth, googleIdentityProvider);
+}
+
+export async function googleCloudSignIn(): Promise<User> {
+  isSigningIn = true;
+  try {
+    const result = await signInWithPopup(auth, googleIdentityProvider);
+    return result.user;
+  } catch (err) {
+    const code = (err as { code?: string } | null)?.code;
+    if (code === 'auth/unauthorized-domain') {
+      const host = typeof window !== 'undefined' ? window.location.hostname : 'domain ini';
+      throw new Error(
+        `Domain "${host}" belum diizinkan di Firebase Authentication (proyek ${firebaseConfig.projectId}). Tambahkan domain tersebut di Firebase Console → Authentication → Settings → Authorized domains.`
+      );
+    }
+    if (code === 'auth/popup-blocked') {
+      throw new Error('Popup login Google diblokir oleh browser. Izinkan popup untuk situs ini lalu coba lagi.');
+    }
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      throw new Error('Proses masuk Google dibatalkan sebelum selesai.');
+    }
+    if (code === 'auth/network-request-failed') {
+      throw new Error('Gagal terhubung ke layanan autentikasi Google. Periksa koneksi internet Anda.');
+    }
+    throw err;
+  } finally {
+    isSigningIn = false;
+  }
 }
 
 export async function getRedirectIdentityResult(): Promise<User | null> {

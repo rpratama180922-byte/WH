@@ -234,10 +234,10 @@ export function QuantStrategyModulePage({
                 <ShieldCheck className="w-4 h-4 text-[var(--wt-blue-text)]" />
                 <div>
                   <h3 className="font-heading text-sm font-semibold text-[var(--wt-text)]">
-                    Strategy Deployment Risk Gate — {gateInput.strategyName}
+                    Gerbang Risiko Deployment Strategi — {gateInput.strategyName}
                   </h3>
                   <p className="text-xs text-[var(--wt-muted)]">
-                    Strategi tidak boleh dipromosikan ke Paper/Algo Desk tanpa melewati validasi statistik, OOS &amp; Monte Carlo.
+                    Strategi tidak boleh dipromosikan ke Meja Paper/Algo tanpa melewati validasi statistik, OOS &amp; Monte Carlo.
                   </p>
                 </div>
               </div>
@@ -297,10 +297,10 @@ export function QuantStrategyModulePage({
           <div className="wt-glass rounded-xl border border-[var(--wt-border)] p-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               {[
-                { id: 'dsl-backtest' as const, label: 'Quant Engine V2 (DSL Backtest)' },
-                { id: 'python-backtest' as const, label: 'Python Multi-Asset Backtester' },
-                { id: 'strategy-builder' as const, label: 'Strategy Builder DSL' },
-                { id: 'strategy-library' as const, label: 'Strategy Library' },
+                { id: 'dsl-backtest' as const, label: 'Quant Engine V2 (Backtest DSL)' },
+                { id: 'python-backtest' as const, label: 'Backtester Multi-Aset Python' },
+                { id: 'strategy-builder' as const, label: 'Pembuat Strategi DSL' },
+                { id: 'strategy-library' as const, label: 'Pustaka Strategi' },
               ].map((b) => (
                 <button
                   key={b.id}
@@ -317,7 +317,7 @@ export function QuantStrategyModulePage({
               ))}
             </div>
             <span className="text-[11px] font-mono text-[var(--wt-muted)]">
-              Gate Status: {gateResult.gateStatus} ({gateResult.score}%)
+              Status Gerbang Risiko: {gateResult.gateStatus} ({gateResult.score}%)
             </span>
           </div>
 
@@ -333,19 +333,19 @@ export function QuantStrategyModulePage({
         <div className="space-y-4">
           <div className="wt-glass rounded-xl border border-[var(--wt-border)] p-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {[
-              { id: 'forecasting' as const, label: 'Stock Forecasting' },
-              { id: 'optimization' as const, label: 'Optimization' },
+              { id: 'forecasting' as const, label: 'Peramalan Saham' },
+              { id: 'optimization' as const, label: 'Optimasi' },
               { id: 'walk-forward' as const, label: 'Walk-Forward' },
               { id: 'monte-carlo' as const, label: 'Monte Carlo' },
-              { id: 'portfolio-backtest' as const, label: 'Portfolio Backtest' },
-              { id: 'performance' as const, label: 'Performance' },
-              { id: 'risk-analysis' as const, label: 'Risk Analysis' },
-              { id: 'trade-journal' as const, label: 'Trade Journal' },
-              { id: 'experiments' as const, label: 'Experiments' },
-              { id: 'market-regime' as const, label: 'Market Regime' },
-              { id: 'factors' as const, label: 'Factors & Signals' },
-              { id: 'market-data' as const, label: 'Market Data' },
-              { id: 'indicators' as const, label: 'Indicators' },
+              { id: 'portfolio-backtest' as const, label: 'Backtest Portofolio' },
+              { id: 'performance' as const, label: 'Analitik Performa' },
+              { id: 'risk-analysis' as const, label: 'Analisis Risiko' },
+              { id: 'trade-journal' as const, label: 'Jurnal Transaksi' },
+              { id: 'experiments' as const, label: 'Perbandingan Eksperimen' },
+              { id: 'market-regime' as const, label: 'Rezim Pasar' },
+              { id: 'factors' as const, label: 'Faktor & Sinyal' },
+              { id: 'market-data' as const, label: 'Data Pasar' },
+              { id: 'indicators' as const, label: 'Indikator Teknikal' },
             ].map((v) => (
               <button
                 key={v.id}

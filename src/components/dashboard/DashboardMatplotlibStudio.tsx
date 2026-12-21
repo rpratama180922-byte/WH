@@ -43,9 +43,13 @@ export const DashboardMatplotlibStudio: React.FC<DashboardMatplotlibStudioProps>
   function DashboardMatplotlibStudio({ stocks, theme }) {
     const [mode, setMode] = useState<'matplotlib' | 'diagrams'>('matplotlib');
     const [charts, setCharts] = useState<MatplotlibChartItem[]>([]);
+    const [engine, setEngine] = useState<string>('matplotlib');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [zoomed, setZoomed] = useState<MatplotlibChartItem | null>(null);
+    const [downloadingAll, setDownloadingAll] = useState(false);
+
+    const isSvgFallback = engine === 'svg-stdlib' || charts.some((c) => c.image.startsWith('data:image/svg+xml'));
 
     const loadMatplotlib = useCallback(
       async (forceRefresh = false) => {
@@ -56,11 +60,12 @@ export const DashboardMatplotlibStudio: React.FC<DashboardMatplotlibStudioProps>
           const res = await fetch(url);
           const data = await res.json();
           if (!res.ok || !data.ok) {
-            throw new Error(data.error || 'Gagal memuat grafik Matplotlib.');
+            throw new Error(data.error || 'Gagal memuat grafik analitik.');
           }
+          setEngine(typeof data.engine === 'string' ? data.engine : 'matplotlib');
           setCharts(Array.isArray(data.charts) ? data.charts : []);
         } catch (err) {
-          setError(err instanceof Error ? err.message : 'Gagal memuat visualisasi Matplotlib.');
+          setError(err instanceof Error ? err.message : 'Gagal memuat visualisasi grafik.');
         } finally {
           setLoading(false);
         }
@@ -116,11 +121,66 @@ export const DashboardMatplotlibStudio: React.FC<DashboardMatplotlibStudioProps>
         .slice(0, 8);
     }, [stocks]);
 
-    const handleDownloadPng = (chart: MatplotlibChartItem) => {
+    const triggerDownload = (href: string, filename: string) => {
       const a = document.createElement('a');
-      a.href = chart.image;
-      a.download = `wealthrio_${chart.id}_${theme}.png`;
+      a.href = href;
+      a.download = filename;
+      document.body.appendChild(a);
       a.click();
+      document.body.removeChild(a);
+    };
+
+    const handleDownloadPng = async (chart: MatplotlibChartItem) => {
+      const filename = `wealthrio_${chart.id}_${theme}.png`;
+      if (!chart.image.startsWith('data:image/svg+xml')) {
+        triggerDownload(chart.image, filename);
+        return;
+      }
+      try {
+        const img = new Image();
+        img.decoding = 'sync';
+        await new Promise<void>((resolve, reject) => {
+          img.onload = () => resolve();
+          img.onerror = () => reject(new Error('Gagal merender SVG ke PNG.'));
+          img.src = chart.image;
+        });
+        const scale = 2;
+        const w = (img.naturalWidth || 680) * scale;
+        const h = (img.naturalHeight || 400) * scale;
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas tidak tersedia.');
+        ctx.fillStyle = theme === 'dark' ? '#1B1B27' : '#FFFFFF';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+        if (!blob) throw new Error('Gagal membuat file PNG.');
+        const url = URL.createObjectURL(blob);
+        triggerDownload(url, filename);
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Gagal mengekspor grafik PNG.');
+      }
+    };
+
+    const handleDownloadSvg = (chart: MatplotlibChartItem) => {
+      if (!chart.image.startsWith('data:image/svg+xml')) return;
+      triggerDownload(chart.image, `wealthrio_${chart.id}_${theme}.svg`);
+    };
+
+    const handleDownloadAllPng = async () => {
+      if (charts.length === 0) return;
+      setDownloadingAll(true);
+      try {
+        for (const chart of charts) {
+          await handleDownloadPng(chart);
+          await new Promise((r) => window.setTimeout(r, 150));
+        }
+      } finally {
+        setDownloadingAll(false);
+      }
     };
 
     return (
@@ -131,19 +191,27 @@ export const DashboardMatplotlibStudio: React.FC<DashboardMatplotlibStudioProps>
             <div className="flex flex-wrap items-center gap-2 text-[10.5px] font-mono">
               <span className="inline-flex items-center gap-1 uppercase tracking-[0.08em] font-semibold text-[var(--wt-blue)]">
                 <Sparkles className="w-3 h-3" />
-                Python Matplotlib &amp; Visual Studio
+                {isSvgFallback ? 'Visual Studio (SVG Fallback)' : 'Python Matplotlib & Visual Studio'}
               </span>
               <span className="text-[var(--wt-muted)]" aria-hidden="true">·</span>
               <span className="text-[var(--wt-muted)]">
-                {stocks.length} Emiten BEI · 150 DPI
+                {stocks.length} Emiten BEI · {isSvgFallback ? 'PNG 2× & SVG Vektor' : '150 DPI'}
               </span>
+              {isSvgFallback && (
+                <span
+                  className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[9.5px] font-semibold"
+                  title="Paket Python matplotlib/numpy tidak terpasang di environment ini; grafik dirender dengan mesin SVG Python stdlib."
+                >
+                  Mode Fallback
+                </span>
+              )}
             </div>
             <h2 className="font-heading text-sm font-bold uppercase tracking-[0.04em] text-[var(--wt-text)]">
-              Studio Visualisasi Dashboard — Matplotlib, Radar Sektor &amp; Diagram Kuantitatif
+              Studio Visualisasi Dashboard — {isSvgFallback ? 'Grafik Kuantitatif' : 'Matplotlib'}, Radar Sektor &amp; Diagram Interaktif
             </h2>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-lg bg-[var(--wt-bg)] p-0.5 border border-[var(--wt-border)]">
               <button
                 type="button"
@@ -155,7 +223,7 @@ export const DashboardMatplotlibStudio: React.FC<DashboardMatplotlibStudioProps>
                 }`}
               >
                 <BarChart3 className="w-3.5 h-3.5" />
-                Matplotlib (4 Grafik)
+                {isSvgFallback ? 'Grafik Pasar (4)' : 'Matplotlib (4 Grafik)'}
               </button>
               <button
                 type="button"
@@ -170,6 +238,19 @@ export const DashboardMatplotlibStudio: React.FC<DashboardMatplotlibStudioProps>
                 Radar &amp; Diagram Interaktif
               </button>
             </div>
+
+            {mode === 'matplotlib' && charts.length > 0 && (
+              <button
+                type="button"
+                onClick={() => void handleDownloadAllPng()}
+                disabled={downloadingAll || loading}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--wt-border)] bg-[var(--wt-surface)] text-[var(--wt-text)] hover:bg-[var(--wt-elevated)] disabled:opacity-50 cursor-pointer"
+                title="Unduh semua 4 grafik sebagai file PNG"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {downloadingAll ? 'Mengunduh...' : 'Unduh Semua'}
+              </button>
+            )}
 
             {mode === 'matplotlib' && (
               <button
@@ -226,10 +307,20 @@ export const DashboardMatplotlibStudio: React.FC<DashboardMatplotlibStudioProps>
                         >
                           <Maximize2 className="w-3.5 h-3.5" />
                         </button>
+                        {c.image.startsWith('data:image/svg+xml') && (
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadSvg(c)}
+                            title="Unduh SVG vektor"
+                            className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold text-[var(--wt-muted)] hover:text-[var(--wt-text)] hover:bg-[var(--wt-elevated)] cursor-pointer"
+                          >
+                            SVG
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => handleDownloadPng(c)}
-                          title="Unduh PNG 150 DPI"
+                          onClick={() => void handleDownloadPng(c)}
+                          title={c.image.startsWith('data:image/svg+xml') ? 'Unduh PNG (2× HiDPI)' : 'Unduh PNG 150 DPI'}
                           className="p-1 rounded-md text-[var(--wt-muted)] hover:text-[var(--wt-text)] hover:bg-[var(--wt-elevated)] cursor-pointer"
                         >
                           <Download className="w-3.5 h-3.5" />
@@ -361,9 +452,19 @@ export const DashboardMatplotlibStudio: React.FC<DashboardMatplotlibStudioProps>
               <div className="px-4 py-3 border-b border-[var(--wt-border)] flex items-center justify-between">
                 <span className="text-sm font-semibold text-[var(--wt-text)]">{zoomed.title}</span>
                 <div className="flex items-center gap-2">
+                  {zoomed.image.startsWith('data:image/svg+xml') && (
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadSvg(zoomed)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border border-[var(--wt-border)] bg-[var(--wt-elevated)] text-[var(--wt-text)] cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Unduh SVG
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => handleDownloadPng(zoomed)}
+                    onClick={() => void handleDownloadPng(zoomed)}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--wt-blue-fill)] text-white cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />

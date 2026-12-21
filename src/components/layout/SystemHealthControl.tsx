@@ -36,7 +36,7 @@ export interface SystemHealthSnapshot {
     providersHealthy: number;
   };
   websocket: { status: SubsystemBadgeStatus; connectedClients: number };
-  ai: { status: SubsystemBadgeStatus; configured: boolean };
+  ai: { status: SubsystemBadgeStatus; configured: boolean; provider?: string; providerLabel?: string };
   pythonEngine: { status: SubsystemBadgeStatus; version: string | null };
 }
 
@@ -102,7 +102,7 @@ export function SystemHealthControl() {
         ? 'Checking...'
         : 'Offline'
       : health.database.isMock
-        ? 'Local DB'
+        ? 'In-Memory'
         : health.marketData.status === 'STALE'
           ? 'Stale Data'
           : 'Live';
@@ -170,18 +170,18 @@ export function SystemHealthControl() {
                   <Database className="w-3.5 h-3.5 text-[var(--wt-muted)] shrink-0" />
                   <div className="min-w-0">
                     <div className="font-medium text-[var(--wt-text)] truncate">
-                      {health.database.isMock ? 'Penyimpanan Lokal (.data)' : health.database.engine}
+                      {health.database.isMock ? 'Mode In-Memory (Mock Snapshot)' : health.database.engine}
                     </div>
                     <div className="font-mono text-[10px] text-[var(--wt-muted)]">
                       {health.database.isMock
                         ? health.database.fallbackReason === 'CONNECTION_UNREACHABLE'
-                          ? 'Mode lokal aktif · PostgreSQL belum terjangkau'
-                          : `Snapshot persisten lokal aktif · ${health.database.latencyMs} ms`
+                          ? 'PostgreSQL belum terjangkau · data tersimpan sementara'
+                          : `Tanpa SQL · snapshot lokal (.data) · ${health.database.latencyMs} ms`
                         : `Latensi ${health.database.latencyMs} ms`}
                     </div>
                   </div>
                 </div>
-                <StatusTextBadge label={dbBadgeLabel} tone={health.database.isMock ? 'neutral' : statusToTone(dbStatus)} />
+                <StatusTextBadge label={dbBadgeLabel} tone={health.database.isMock ? 'warning' : statusToTone(dbStatus)} />
               </div>
 
               <div className="flex items-center justify-between gap-2 p-2 rounded border border-[var(--wt-border)] bg-[var(--wt-surface)]">
@@ -208,14 +208,17 @@ export function SystemHealthControl() {
                     tone={realtimeConnected ? 'positive' : 'warning'}
                   />
                 </div>
-                <div className="p-2 rounded border border-[var(--wt-border)] bg-[var(--wt-surface)] space-y-1">
+                <div
+                  className="p-2 rounded border border-[var(--wt-border)] bg-[var(--wt-surface)] space-y-1"
+                  title={health.ai.providerLabel || 'Mesin AI'}
+                >
                   <div className="flex items-center gap-1 text-[var(--wt-muted)]">
                     <Sparkles className="w-3 h-3" />
-                    <span>Gemini AI</span>
+                    <span>{health.ai.provider === 'WEALTHRIO_QUANT_AI' ? 'AI Lokal' : 'Gemini AI'}</span>
                   </div>
                   <StatusTextBadge
-                    label={health.ai.status}
-                    tone={statusToTone(health.ai.status)}
+                    label={health.ai.provider === 'WEALTHRIO_QUANT_AI' ? 'RULES' : health.ai.status}
+                    tone={health.ai.provider === 'WEALTHRIO_QUANT_AI' ? 'neutral' : statusToTone(health.ai.status)}
                   />
                 </div>
                 <div className="p-2 rounded border border-[var(--wt-border)] bg-[var(--wt-surface)] space-y-1">

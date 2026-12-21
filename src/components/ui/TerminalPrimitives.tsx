@@ -40,7 +40,6 @@ import {
   type ChartRangeKey,
 } from '../../lib/responsiveTerminal.ts';
 import { DEFAULT_UI_PREFERENCES, type TerminalUiPreferences } from '../../lib/uiPreferences.ts';
-import { exportToCSV } from '../../lib/exporters.ts';
 
 function useSafeUiPreferences(): TerminalUiPreferences {
   const ctx = useTerminal() as unknown as { uiPreferences?: TerminalUiPreferences };
@@ -499,16 +498,14 @@ export function FinancialTable<T>({
 
   const handleCsvExport = () => {
     if (!exportFileName) return;
-    exportToCSV(
-      exportFileName,
-      visibleColumns.map((c) => c.label),
-      sortedRows.map((row) =>
-        visibleColumns.map((c) => {
-          const val = c.exportValue ? c.exportValue(row) : c.sortValue ? c.sortValue(row) : '';
-          return val ?? '';
-        })
-      )
+    const headers = visibleColumns.map((c) => c.label);
+    const rows = sortedRows.map((row) =>
+      visibleColumns.map((c) => {
+        const val = c.exportValue ? c.exportValue(row) : c.sortValue ? c.sortValue(row) : '';
+        return val ?? '';
+      })
     );
+    void import('../../lib/exporters.ts').then((m) => m.exportToCSV(exportFileName, headers, rows));
   };
 
   return (
@@ -1783,10 +1780,10 @@ export function LightweightPriceChart({
   };
 
   const handleExportBarsCsv = () => {
-    exportToCSV(
-      `${exportFilename ?? 'WealthTerminal_OHLCV'}_${new Date().toISOString().slice(0, 10)}.csv`,
-      ['Date', 'Open', 'High', 'Low', 'Close', 'Volume'],
-      rangedBars.map((b) => [b.date, b.open, b.high, b.low, b.close, b.volume ?? 0])
+    const fname = `${exportFilename ?? 'WealthTerminal_OHLCV'}_${new Date().toISOString().slice(0, 10)}.csv`;
+    const rows = rangedBars.map((b) => [b.date, b.open, b.high, b.low, b.close, b.volume ?? 0]);
+    void import('../../lib/exporters.ts').then((m) =>
+      m.exportToCSV(fname, ['Date', 'Open', 'High', 'Low', 'Close', 'Volume'], rows)
     );
   };
 

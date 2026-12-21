@@ -2,6 +2,9 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Trash2,
+  Pencil,
+  Check,
+  X,
   Plus,
   RefreshCw,
   FileSpreadsheet,
@@ -10,6 +13,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   Play,
+  Pause,
   Database,
   Terminal as TerminalIcon,
 } from 'lucide-react';
@@ -60,22 +64,41 @@ import { WatchlistIntelligencePanels } from '../components/market/WatchlistIntel
 
 // 1. /watchlists — Watchlists & Price/RSI Alerts
 export function WatchlistsPage() {
-  const { watchlists, alerts, stocks, theses, addWatchlistItem, removeWatchlistItem, createAlert, deleteAlert } = useTerminal();
+  const {
+    watchlists,
+    alerts,
+    stocks,
+    theses,
+    addWatchlistItem,
+    updateWatchlistItem,
+    removeWatchlistItem,
+    createAlert,
+    updateAlert,
+    toggleAlert,
+    deleteAlert,
+    cloudSyncEnabled,
+  } = useTerminal();
   const [sym, setSym] = useState('BBCA');
   const [targetBuy, setTargetBuy] = useState('');
   const [note, setNote] = useState('');
 
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [editItemTarget, setEditItemTarget] = useState('');
+  const [editItemNote, setEditItemNote] = useState('');
+
   const [alertSym, setAlertSym] = useState('BBRI');
   const [condType, setCondType] = useState('PRICE_BELOW');
   const [threshold, setThreshold] = useState('4200');
+  const [editingAlertId, setEditingAlertId] = useState<string | null>(null);
+  const [editAlertCond, setEditAlertCond] = useState('PRICE_BELOW');
+  const [editAlertThreshold, setEditAlertThreshold] = useState('');
 
   const stockMap = useMemo(() => new Map(stocks.map((s) => [s.symbol, s])), [stocks]);
   const activeWl = watchlists[0];
 
   const handleAddWl = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeWl) return;
-    await addWatchlistItem(activeWl.id, sym, targetBuy ? Number(targetBuy) : undefined, note || undefined);
+    await addWatchlistItem(activeWl?.id ?? '', sym, targetBuy ? Number(targetBuy) : undefined, note || undefined);
     setTargetBuy('');
     setNote('');
   };
@@ -91,7 +114,8 @@ export function WatchlistsPage() {
     <div className="space-y-4">
       <PageHeader
         title="Watchlist & Price Alert Saham Incaran"
-        subtitle="Kumpulkan saham target Anda, catat area buy on weakness, dan pasang alarm biar tidak ketinggalan momen."
+        subtitle="Kumpulkan saham target Anda, catat area buy on weakness, dan pasang alarm agar tidak ketinggalan momen."
+        meta={[cloudSyncEnabled ? 'Tersimpan di Firestore' : 'Mode In-Memory Lokal']}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -145,6 +169,7 @@ export function WatchlistsPage() {
                 {(activeWl?.items ?? []).map((item) => {
                   const st = stockMap.get(item.symbol);
                   const nearBuy = item.targetBuyPrice && st && st.close <= item.targetBuyPrice;
+                  const isEditing = editingItemId === item.id;
                   return (
                     <tr key={item.id} className="wt-table-row">
                       <td className="px-3 sm:px-4 py-2.5 wt-sticky-col">
@@ -171,18 +196,83 @@ export function WatchlistsPage() {
                           nearBuy ? 'text-[#065F46] dark:text-[#1FD195] font-semibold' : ''
                         }`}
                       >
-                        {formatIDR(item.targetBuyPrice)}
+                        {isEditing ? (
+                          <NominalInput
+                            value={editItemTarget}
+                            onValueChange={(_, raw) => setEditItemTarget(raw)}
+                            placeholder="Target Beli"
+                            aria-label={`Edit target beli ${item.symbol}`}
+                            className="wt-input !h-7 w-28 font-mono text-right"
+                          />
+                        ) : (
+                          formatIDR(item.targetBuyPrice)
+                        )}
                       </td>
-                      <td className="px-3 py-2.5 text-[#475569] dark:text-[#8C95AA]">{item.note ?? '—'}</td>
-                      <td className="px-4 py-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => activeWl && removeWatchlistItem(activeWl.id, item.id)}
-                          aria-label={`Hapus ${item.symbol} dari watchlist`}
-                          className="p-1 text-[#475569] dark:text-[#8C95AA] hover:text-[#B91C1C] dark:hover:text-[#F05A66] transition-colors"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                      <td className="px-3 py-2.5 text-[#475569] dark:text-[#8C95AA]">
+                        {isEditing ? (
+                          <input
+                            type="text"
+                            value={editItemNote}
+                            onChange={(e) => setEditItemNote(e.target.value)}
+                            placeholder="Catatan..."
+                            aria-label={`Edit catatan ${item.symbol}`}
+                            className="wt-input !h-7 w-full min-w-[120px]"
+                          />
+                        ) : (
+                          item.note ?? '—'
+                        )}
+                      </td>
+                      <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                        {isEditing ? (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              aria-label={`Simpan perubahan ${item.symbol}`}
+                              onClick={async () => {
+                                if (!activeWl) return;
+                                await updateWatchlistItem(activeWl.id, item.id, {
+                                  targetBuyPrice: editItemTarget.trim() ? Number(editItemTarget) : null,
+                                  note: editItemNote.trim() || null,
+                                });
+                                setEditingItemId(null);
+                              }}
+                              className="p-1 text-[#065F46] dark:text-[#1FD195] hover:opacity-80"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Batal edit ${item.symbol}`}
+                              onClick={() => setEditingItemId(null)}
+                              className="p-1 text-[#475569] dark:text-[#8C95AA] hover:opacity-80"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingItemId(item.id);
+                                setEditItemTarget(item.targetBuyPrice ? String(item.targetBuyPrice) : '');
+                                setEditItemNote(item.note ?? '');
+                              }}
+                              aria-label={`Edit ${item.symbol} di watchlist`}
+                              className="p-1 text-[#475569] dark:text-[#8C95AA] hover:text-[var(--wt-blue)] transition-colors"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => activeWl && removeWatchlistItem(activeWl.id, item.id)}
+                              aria-label={`Hapus ${item.symbol} dari watchlist`}
+                              className="p-1 text-[#475569] dark:text-[#8C95AA] hover:text-[#B91C1C] dark:hover:text-[#F05A66] transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -193,7 +283,10 @@ export function WatchlistsPage() {
         </Panel>
 
         <Panel>
-          <SectionHeader title="Pemicu Alert Harga & RSI" meta={[`${alerts.length} Aktif`]} />
+          <SectionHeader
+            title="Pemicu Alert Harga & RSI"
+            meta={[`${alerts.filter((a) => a.isActive).length}/${alerts.length} Aktif`]}
+          />
           <form onSubmit={handleAddAlert} className="px-4 py-3 border-b border-[#E2E7F0] dark:border-[#232A3B] space-y-2 text-xs">
             <div className="grid grid-cols-2 gap-2">
               <select
@@ -237,38 +330,109 @@ export function WatchlistsPage() {
             {alerts.map((al) => {
               const st = stockMap.get(al.symbol);
               const triggered =
-                (al.conditionType === 'PRICE_BELOW' && st && st.close <= al.thresholdValue) ||
-                (al.conditionType === 'PRICE_ABOVE' && st && st.close >= al.thresholdValue) ||
-                (al.conditionType === 'RSI_BELOW' && st?.technicals.rsi14 !== null && st?.technicals.rsi14 !== undefined && st.technicals.rsi14 <= al.thresholdValue) ||
-                (al.conditionType === 'RSI_ABOVE' && st?.technicals.rsi14 !== null && st?.technicals.rsi14 !== undefined && st.technicals.rsi14 >= al.thresholdValue);
+                al.isActive &&
+                ((al.conditionType === 'PRICE_BELOW' && st && st.close <= al.thresholdValue) ||
+                  (al.conditionType === 'PRICE_ABOVE' && st && st.close >= al.thresholdValue) ||
+                  (al.conditionType === 'RSI_BELOW' && st?.technicals.rsi14 !== null && st?.technicals.rsi14 !== undefined && st.technicals.rsi14 <= al.thresholdValue) ||
+                  (al.conditionType === 'RSI_ABOVE' && st?.technicals.rsi14 !== null && st?.technicals.rsi14 !== undefined && st.technicals.rsi14 >= al.thresholdValue));
+              const isEditing = editingAlertId === al.id;
 
               return (
-                <div
-                  key={al.id}
-                  className="px-4 py-3 flex items-center justify-between"
-                >
-                  <div>
-                    <div className="font-mono font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
-                      {al.symbol} · {al.conditionType} {al.thresholdValue.toLocaleString('id-ID')}
+                <div key={al.id} className={`px-4 py-3 space-y-2 ${!al.isActive ? 'opacity-65' : ''}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-mono font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
+                        {al.symbol} · {al.conditionType} {al.thresholdValue.toLocaleString('id-ID')}
+                      </div>
+                      <div
+                        className={`text-[11px] mt-0.5 ${
+                          !al.isActive
+                            ? 'text-[#475569] dark:text-[#8C95AA]'
+                            : triggered
+                            ? 'text-[#065F46] dark:text-[#1FD195] font-semibold'
+                            : 'text-[#475569] dark:text-[#8C95AA]'
+                        }`}
+                      >
+                        {!al.isActive
+                          ? 'Dijeda'
+                          : triggered
+                          ? 'TERPICU (Kondisi terpenuhi)'
+                          : 'Menunggu kondisi pasar'}
+                      </div>
                     </div>
-                    <div
-                      className={`text-[11px] mt-0.5 ${
-                        triggered
-                          ? 'text-[#065F46] dark:text-[#1FD195] font-semibold'
-                          : 'text-[#475569] dark:text-[#8C95AA]'
-                      }`}
-                    >
-                      {triggered ? 'TERPICU (Kondisi terpenuhi)' : 'Menunggu kondisi pasar'}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void toggleAlert(al.id, !al.isActive)}
+                        aria-label={al.isActive ? `Jeda alert ${al.symbol}` : `Aktifkan alert ${al.symbol}`}
+                        className={`inline-flex items-center gap-1 px-2 h-6 rounded text-[10px] font-medium border transition-colors ${
+                          al.isActive
+                            ? 'border-[#1FD195]/40 text-[#065F46] dark:text-[#1FD195] bg-[#1FD195]/10'
+                            : 'border-[#CBD5E1] dark:border-[#323C54] text-[#475569] dark:text-[#8C95AA]'
+                        }`}
+                      >
+                        {al.isActive ? <Pause className="w-2.5 h-2.5" /> : <Play className="w-2.5 h-2.5" />}
+                        <span>{al.isActive ? 'Aktif' : 'Jeda'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isEditing) {
+                            setEditingAlertId(null);
+                          } else {
+                            setEditingAlertId(al.id);
+                            setEditAlertCond(al.conditionType);
+                            setEditAlertThreshold(String(al.thresholdValue));
+                          }
+                        }}
+                        aria-label={`Edit alert ${al.symbol}`}
+                        className="p-1 text-[#475569] dark:text-[#8C95AA] hover:text-[var(--wt-blue)] transition-colors"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteAlert(al.id)}
+                        aria-label={`Hapus alert ${al.symbol}`}
+                        className="p-1 text-[#475569] dark:text-[#8C95AA] hover:text-[#B91C1C] dark:hover:text-[#F05A66] transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => deleteAlert(al.id)}
-                    aria-label={`Hapus alert ${al.symbol}`}
-                    className="p-1 text-[#475569] dark:text-[#8C95AA] hover:text-[#B91C1C] dark:hover:text-[#F05A66] transition-colors"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {isEditing && (
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const val = Number(editAlertThreshold);
+                        if (!val || val <= 0) return;
+                        await updateAlert(al.id, { conditionType: editAlertCond, thresholdValue: val });
+                        setEditingAlertId(null);
+                      }}
+                      className="flex flex-wrap items-center gap-1.5"
+                    >
+                      <select
+                        value={editAlertCond}
+                        onChange={(e) => setEditAlertCond(e.target.value)}
+                        aria-label={`Ubah kondisi alert ${al.symbol}`}
+                        className="wt-select !h-7 text-[11px]"
+                      >
+                        <option value="PRICE_BELOW">Harga &lt;=</option>
+                        <option value="PRICE_ABOVE">Harga &gt;=</option>
+                        <option value="RSI_BELOW">RSI(14) &lt;=</option>
+                        <option value="RSI_ABOVE">RSI(14) &gt;=</option>
+                      </select>
+                      <NominalInput
+                        allowDecimal={!editAlertCond.startsWith('PRICE')}
+                        value={editAlertThreshold}
+                        onValueChange={(_, raw) => setEditAlertThreshold(raw)}
+                        aria-label={`Ubah ambang alert ${al.symbol}`}
+                        className="wt-input !h-7 w-24 font-mono"
+                      />
+                      <button type="submit" className="wt-btn-primary !h-7 !px-2 text-[11px]">Simpan</button>
+                      <button type="button" onClick={() => setEditingAlertId(null)} className="wt-btn-secondary !h-7 !px-2 text-[11px]">Batal</button>
+                    </form>
+                  )}
                 </div>
               );
             })}
@@ -290,7 +454,19 @@ export function WatchlistsPage() {
 const THESIS_HISTORY_STORAGE_KEY = 'wt_thesis_history_v1';
 
 export function JournalPage() {
-  const { theses, notes, stocks, createThesis, createNote, notify } = useTerminal();
+  const {
+    theses,
+    notes,
+    stocks,
+    createThesis,
+    updateThesis,
+    deleteThesis,
+    createNote,
+    updateNote,
+    deleteNote,
+    notify,
+    cloudSyncEnabled,
+  } = useTerminal();
   const [search, setSearch] = useState('');
   const [versionHistory, setVersionHistory] = useState<Record<string, ThesisSnapshotRecord[]>>(() => {
     try {
@@ -304,6 +480,22 @@ export function JournalPage() {
   const [revConviction, setRevConviction] = useState<'HIGH' | 'MEDIUM' | 'LOW'>('HIGH');
   const [revTarget, setRevTarget] = useState('');
   const [revRationale, setRevRationale] = useState('');
+
+  const [editingThesisId, setEditingThesisId] = useState<string | null>(null);
+  const [etTitle, setEtTitle] = useState('');
+  const [etConviction, setEtConviction] = useState<'HIGH' | 'MEDIUM' | 'LOW'>('MEDIUM');
+  const [etHorizon, setEtHorizon] = useState('');
+  const [etTarget, setEtTarget] = useState('');
+  const [etEntry, setEtEntry] = useState('');
+  const [etRisk, setEtRisk] = useState('');
+  const [etStatus, setEtStatus] = useState<'ACTIVE' | 'UNDER_REVIEW' | 'CLOSED' | 'INVALIDATED'>('ACTIVE');
+  const [confirmDelThesisId, setConfirmDelThesisId] = useState<string | null>(null);
+
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [enTitle, setEnTitle] = useState('');
+  const [enCat, setEnCat] = useState('RESEARCH');
+  const [enContent, setEnContent] = useState('');
+  const [confirmDelNoteId, setConfirmDelNoteId] = useState<string | null>(null);
 
   const stockPriceMap = useMemo(() => new Map(stocks.map((s) => [s.symbol, s.close])), [stocks]);
 
@@ -377,7 +569,8 @@ export function JournalPage() {
     <div className="space-y-4">
       <PageHeader
         title="Trading & Investing Journal — Catat Alasan Keputusan Anda"
-        subtitle="Dokumentasikan alasan beli, target jual, dan evaluasi setiap transaksi supaya strategi Anda makin tajam dari waktu ke waktu."
+        subtitle="Dokumentasikan alasan beli, target jual, dan evaluasi setiap transaksi agar strategi Anda semakin terukur dari waktu ke waktu."
+        meta={[cloudSyncEnabled ? 'Tersimpan di Firestore' : 'Mode In-Memory Lokal']}
         actions={
           <input
             type="text"
@@ -449,8 +642,19 @@ export function JournalPage() {
                       <span className="px-1.5 py-0.5 rounded border border-[#E2E7F0] dark:border-[#323C54] font-mono text-[10px] text-[#475569] dark:text-[#8C95AA]">
                         v{latestSnap.version}
                       </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded font-mono text-[10px] border ${
+                          t.status === 'CLOSED'
+                            ? 'border-[#CBD5E1] dark:border-[#323C54] text-[#475569] dark:text-[#8C95AA]'
+                            : t.status === 'INVALIDATED'
+                            ? 'border-[#F05A66]/40 text-[#B91C1C] dark:text-[#F05A66]'
+                            : 'border-[#1FD195]/40 text-[#065F46] dark:text-[#1FD195]'
+                        }`}
+                      >
+                        {t.status === 'CLOSED' ? 'Terkunci (CLOSED)' : t.status}
+                      </span>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono tabular-nums text-[11px] text-[#475569] dark:text-[#8C95AA]">
                         {latestSnap.conviction} · {latestSnap.horizon} · Target {formatIDR(latestSnap.targetPrice)}
                       </span>
@@ -461,6 +665,7 @@ export function JournalPage() {
                             setRevisingId(null);
                           } else {
                             setRevisingId(t.id);
+                            setEditingThesisId(null);
                             setRevConviction(latestSnap.conviction);
                             setRevTarget(latestSnap.targetPrice ? String(latestSnap.targetPrice) : '');
                             setRevRationale(latestSnap.entryRationale);
@@ -470,11 +675,161 @@ export function JournalPage() {
                       >
                         {revisingId === t.id ? 'Batal' : 'Catat Revisi'}
                       </button>
+                      {t.status !== 'CLOSED' && (
+                        <button
+                          type="button"
+                          aria-label={`Edit tesis ${t.title}`}
+                          onClick={() => {
+                            if (editingThesisId === t.id) {
+                              setEditingThesisId(null);
+                            } else {
+                              setEditingThesisId(t.id);
+                              setRevisingId(null);
+                              setEtTitle(t.title);
+                              setEtConviction(t.conviction);
+                              setEtHorizon(t.horizon);
+                              setEtTarget(t.targetPrice ? String(t.targetPrice) : '');
+                              setEtEntry(t.entryRationale);
+                              setEtRisk(t.riskFactors);
+                              setEtStatus(
+                                (['ACTIVE', 'UNDER_REVIEW', 'CLOSED', 'INVALIDATED'].includes(t.status)
+                                  ? t.status
+                                  : 'ACTIVE') as 'ACTIVE' | 'UNDER_REVIEW' | 'CLOSED' | 'INVALIDATED'
+                              );
+                            }
+                          }}
+                          className="p-1 text-[#475569] dark:text-[#8C95AA] hover:text-[var(--wt-blue)] transition-colors"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {confirmDelThesisId === t.id ? (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await deleteThesis(t.id);
+                              setConfirmDelThesisId(null);
+                            }}
+                            className="h-6 px-2 rounded bg-[#DC2626] text-white text-[10px] font-medium"
+                          >
+                            Hapus
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDelThesisId(null)}
+                            className="wt-btn-secondary !h-6 !px-1.5 !text-[10px]"
+                          >
+                            Batal
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label={`Hapus tesis ${t.title}`}
+                          onClick={() => setConfirmDelThesisId(t.id)}
+                          className="p-1 text-[#475569] dark:text-[#8C95AA] hover:text-[#B91C1C] dark:hover:text-[#F05A66] transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
-                  <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">{t.title}</div>
-                  <p className="text-[#475569] dark:text-[#8C95AA] leading-relaxed">{latestSnap.entryRationale}</p>
-                  <div className="text-[11px] text-[#B91C1C] dark:text-[#F05A66]">Risiko: {latestSnap.riskFactors}</div>
+                  {editingThesisId === t.id ? (
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!etTitle.trim() || !etEntry.trim()) return;
+                        await updateThesis(t.id, {
+                          title: etTitle.trim(),
+                          conviction: etConviction,
+                          horizon: etHorizon.trim() || '1-3 Tahun',
+                          targetPrice: etTarget.trim() ? Number(etTarget) : null,
+                          entryRationale: etEntry.trim(),
+                          riskFactors: etRisk.trim() || 'Risiko pasar.',
+                          status: etStatus,
+                        });
+                        setEditingThesisId(null);
+                      }}
+                      className="p-2.5 rounded border border-[var(--wt-blue)]/35 bg-[var(--wt-blue)]/5 space-y-2"
+                    >
+                      <input
+                        required
+                        value={etTitle}
+                        onChange={(e) => setEtTitle(e.target.value)}
+                        aria-label="Edit judul tesis"
+                        className="wt-input w-full"
+                      />
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <select
+                          value={etConviction}
+                          onChange={(e) => setEtConviction(e.target.value as 'HIGH' | 'MEDIUM' | 'LOW')}
+                          aria-label="Edit keyakinan tesis"
+                          className="wt-select w-full"
+                        >
+                          <option value="HIGH">HIGH</option>
+                          <option value="MEDIUM">MEDIUM</option>
+                          <option value="LOW">LOW</option>
+                        </select>
+                        <select
+                          value={etStatus}
+                          onChange={(e) =>
+                            setEtStatus(e.target.value as 'ACTIVE' | 'UNDER_REVIEW' | 'CLOSED' | 'INVALIDATED')
+                          }
+                          aria-label="Edit status tesis"
+                          className="wt-select w-full"
+                        >
+                          <option value="ACTIVE">ACTIVE</option>
+                          <option value="UNDER_REVIEW">UNDER_REVIEW</option>
+                          <option value="INVALIDATED">INVALIDATED</option>
+                          <option value="CLOSED">CLOSED (Kunci)</option>
+                        </select>
+                        <NominalInput
+                          value={etTarget}
+                          onValueChange={(_, raw) => setEtTarget(raw)}
+                          placeholder="Target Harga"
+                          aria-label="Edit target harga tesis"
+                          className="wt-input w-full font-mono"
+                        />
+                        <input
+                          value={etHorizon}
+                          onChange={(e) => setEtHorizon(e.target.value)}
+                          placeholder="Horizon"
+                          aria-label="Edit horizon tesis"
+                          className="wt-input w-full"
+                        />
+                      </div>
+                      <textarea
+                        required
+                        rows={2}
+                        value={etEntry}
+                        onChange={(e) => setEtEntry(e.target.value)}
+                        aria-label="Edit alasan entry tesis"
+                        className="wt-input !h-auto w-full py-1.5"
+                      />
+                      <input
+                        value={etRisk}
+                        onChange={(e) => setEtRisk(e.target.value)}
+                        placeholder="Faktor risiko"
+                        aria-label="Edit risiko tesis"
+                        className="wt-input w-full"
+                      />
+                      <div className="flex justify-end gap-2">
+                        <button type="button" onClick={() => setEditingThesisId(null)} className="wt-btn-secondary !h-7 !px-2.5">
+                          Batal
+                        </button>
+                        <button type="submit" className="wt-btn-primary !h-7 !px-2.5">
+                          Simpan Perubahan
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">{t.title}</div>
+                      <p className="text-[#475569] dark:text-[#8C95AA] leading-relaxed">{latestSnap.entryRationale}</p>
+                      <div className="text-[11px] text-[#B91C1C] dark:text-[#F05A66]">Risiko: {latestSnap.riskFactors}</div>
+                    </>
+                  )}
 
                   {(drift.hasDrift || drift.invalidationAlert || drift.upsideToTargetPct !== null) && (
                     <div className="p-2 rounded border border-[#E2E7F0] dark:border-[#232A3B] bg-[#F1F4F9] dark:bg-[#0B0D13] text-[10px] sm:text-[11px] space-y-0.5">
@@ -573,13 +928,118 @@ export function JournalPage() {
 
           <div className="divide-y divide-[#E2E7F0] dark:divide-[#232A3B] text-xs">
             {filteredNotes.map((n) => (
-              <div key={n.id} className="px-4 py-3">
-                <div className="flex items-center justify-between text-[11px] text-[#475569] dark:text-[#8C95AA]">
+              <div key={n.id} className="px-4 py-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-[#475569] dark:text-[#8C95AA]">
                   <span className="font-mono font-semibold text-[var(--wt-blue)]">{n.symbol ?? 'PORTOFOLIO'} · {n.category}</span>
-                  <span className="font-mono tabular-nums">{n.createdAt.slice(0, 10)}</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono tabular-nums">{n.createdAt.slice(0, 10)}</span>
+                    <button
+                      type="button"
+                      aria-label={`Edit catatan ${n.title}`}
+                      onClick={() => {
+                        if (editingNoteId === n.id) {
+                          setEditingNoteId(null);
+                        } else {
+                          setEditingNoteId(n.id);
+                          setEnTitle(n.title);
+                          setEnCat(n.category);
+                          setEnContent(n.content);
+                        }
+                      }}
+                      className="p-1 text-[#475569] dark:text-[#8C95AA] hover:text-[var(--wt-blue)] transition-colors"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    {confirmDelNoteId === n.id ? (
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await deleteNote(n.id);
+                            setConfirmDelNoteId(null);
+                          }}
+                          className="h-6 px-2 rounded bg-[#DC2626] text-white text-[10px] font-medium"
+                        >
+                          Hapus
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDelNoteId(null)}
+                          className="wt-btn-secondary !h-6 !px-1.5 !text-[10px]"
+                        >
+                          Batal
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label={`Hapus catatan ${n.title}`}
+                        onClick={() => setConfirmDelNoteId(n.id)}
+                        className="p-1 text-[#475569] dark:text-[#8C95AA] hover:text-[#B91C1C] dark:hover:text-[#F05A66] transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9] mt-1">{n.title}</div>
-                <p className="mt-1 text-[#475569] dark:text-[#8C95AA] leading-relaxed">{n.content}</p>
+                {editingNoteId === n.id ? (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!enTitle.trim() || !enContent.trim()) return;
+                      await updateNote(n.id, {
+                        title: enTitle.trim(),
+                        category: enCat,
+                        content: enContent.trim(),
+                      });
+                      setEditingNoteId(null);
+                    }}
+                    className="p-2.5 rounded border border-[var(--wt-blue)]/35 bg-[var(--wt-blue)]/5 space-y-2"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <input
+                        required
+                        value={enTitle}
+                        onChange={(e) => setEnTitle(e.target.value)}
+                        aria-label="Edit judul catatan"
+                        className="wt-input sm:col-span-2"
+                      />
+                      <select
+                        value={enCat}
+                        onChange={(e) => setEnCat(e.target.value)}
+                        aria-label="Edit kategori catatan"
+                        className="wt-select w-full"
+                      >
+                        <option value="RESEARCH">RESEARCH</option>
+                        <option value="ENTRY">ENTRY</option>
+                        <option value="EXIT">EXIT</option>
+                        <option value="POST_MORTEM">POST_MORTEM</option>
+                        <option value="CATALYST">CATALYST</option>
+                      </select>
+                    </div>
+                    <textarea
+                      required
+                      rows={3}
+                      value={enContent}
+                      onChange={(e) => setEnContent(e.target.value)}
+                      aria-label="Edit isi catatan"
+                      className="wt-input !h-auto w-full py-1.5"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button type="button" onClick={() => setEditingNoteId(null)} className="wt-btn-secondary !h-7 !px-2.5">
+                        Batal
+                      </button>
+                      <button type="submit" className="wt-btn-primary !h-7 !px-2.5">
+                        Simpan Perubahan
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">{n.title}</div>
+                    <p className="text-[#475569] dark:text-[#8C95AA] leading-relaxed">{n.content}</p>
+                  </>
+                )}
               </div>
             ))}
           </div>
@@ -1929,14 +2389,14 @@ export function SettingsPage() {
                 data-testid="settings-check-updates-btn"
               >
                 <RefreshCw className="w-3 h-3" />
-                <span>Check for Updates</span>
+                <span>Periksa Pembaruan</span>
               </button>
               <button
                 type="button"
                 onClick={() => openUpdateCenter('about')}
                 className="wt-btn-secondary !h-7.5 !px-2.5 text-[11px]"
               >
-                About Application
+                Tentang Aplikasi
               </button>
             </div>
           }

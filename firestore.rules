@@ -1,0 +1,825 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Reusable hardened primitives
+    // ------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isEmailVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSymbol(sym) {
+      return sym is string && sym.size() >= 1 && sym.size() <= 24 && sym.matches('^[A-Za-z0-9._\\-]+$');
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptNumber(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidStringList(list, maxItems) {
+      return list is list &&
+        list.size() <= maxItems &&
+        (list.size() == 0 || (list[0] is string && list[0].size() <= 60));
+    }
+
+    function ownsParentPortfolio(userId, portfolioId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/portfolios/$(portfolioId)) &&
+        get(/databases/$(database)/documents/users/$(userId)/portfolios/$(portfolioId)).data.ownerId == request.auth.uid;
+    }
+
+    function ownsParentWatchlist(userId, watchlistId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/watchlists/$(watchlistId)) &&
+        get(/databases/$(database)/documents/users/$(userId)/watchlists/$(watchlistId)).data.ownerId == request.auth.uid;
+    }
+
+    // ------------------------------------------------------------------
+    // Entity validation blueprints (never reference resource/diff inside)
+    // ------------------------------------------------------------------
+    function isValidPortfolio(data, userId, portfolioId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'strategyType', 'baseCurrency',
+          'costBasisMethod', 'benchmarkSymbol', 'isDefault', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'description', 'strategyType', 'baseCurrency',
+          'costBasisMethod', 'benchmarkSymbol', 'isDefault', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == portfolioId && isValidId(data.id) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        isOptString(data, 'description', 500) &&
+        data.strategyType is string && data.strategyType.size() >= 1 && data.strategyType.size() <= 60 &&
+        data.baseCurrency is string && data.baseCurrency.size() >= 3 && data.baseCurrency.size() <= 10 &&
+        data.costBasisMethod in ['AVG_COST', 'FIFO'] &&
+        isValidSymbol(data.benchmarkSymbol) &&
+        data.isDefault is bool &&
+        isOptString(data, 'notes', 1000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBrokerAccount(data, userId, portfolioId, accountId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'portfolioId', 'brokerName', 'buyFeePct', 'sellFeePct', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'portfolioId', 'brokerName', 'accountCode', 'rdnBank',
+          'buyFeePct', 'sellFeePct', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == accountId && isValidId(data.id) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.portfolioId is string && data.portfolioId == portfolioId && isValidId(data.portfolioId) &&
+        data.brokerName is string && data.brokerName.size() >= 1 && data.brokerName.size() <= 80 &&
+        isOptString(data, 'accountCode', 60) &&
+        isOptString(data, 'rdnBank', 60) &&
+        data.buyFeePct is string && data.buyFeePct.size() >= 1 && data.buyFeePct.size() <= 20 &&
+        data.sellFeePct is string && data.sellFeePct.size() >= 1 && data.sellFeePct.size() <= 20 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPortfolioTarget(data, userId, portfolioId) {
+      return data.keys().hasAll(['ownerId', 'portfolioId', 'symbol', 'targetWeightPct', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'portfolioId', 'symbol', 'targetWeightPct', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.portfolioId is string && data.portfolioId == portfolioId && isValidId(data.portfolioId) &&
+        isValidSymbol(data.symbol) &&
+        data.targetWeightPct is number && data.targetWeightPct >= 0 && data.targetWeightPct <= 100 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data, userId, portfolioId, txId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'portfolioId', 'txType', 'txDate', 'units', 'price',
+          'feeAmount', 'taxAmount', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'portfolioId', 'accountId', 'symbol', 'assetName', 'sectorName',
+          'txType', 'txDate', 'units', 'price', 'feeAmount', 'taxAmount', 'splitRatio',
+          'notes', 'createdAt'
+        ]) &&
+        data.id is string && data.id == txId && isValidId(data.id) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.portfolioId is string && data.portfolioId == portfolioId && isValidId(data.portfolioId) &&
+        isOptString(data, 'accountId', 128) &&
+        isOptString(data, 'symbol', 24) &&
+        isOptString(data, 'assetName', 120) &&
+        isOptString(data, 'sectorName', 80) &&
+        data.txType in [
+          'BUY', 'SELL', 'DEPOSIT', 'WITHDRAWAL', 'DIVIDEND', 'INTEREST',
+          'FEE', 'TAX', 'STOCK_SPLIT', 'REVERSE_SPLIT', 'RIGHTS_ISSUE',
+          'BONUS_SHARES', 'TRANSFER_IN', 'TRANSFER_OUT'
+        ] &&
+        data.txDate is string && data.txDate.size() >= 8 && data.txDate.size() <= 40 &&
+        data.units is number && data.units >= 0 && data.units <= 1000000000000 &&
+        data.price is number && data.price >= 0 && data.price <= 1000000000000000 &&
+        data.feeAmount is number && data.feeAmount >= 0 && data.feeAmount <= 1000000000000 &&
+        data.taxAmount is number && data.taxAmount >= 0 && data.taxAmount <= 1000000000000 &&
+        isOptNumber(data, 'splitRatio', 0.0001, 10000) &&
+        isOptString(data, 'notes', 500) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWatchlist(data, userId, watchlistId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'name', 'description', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id == watchlistId && isValidId(data.id) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        isOptString(data, 'description', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWatchlistItem(data, userId, watchlistId, itemId) {
+      return data.keys().hasAll(['id', 'ownerId', 'watchlistId', 'symbol', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'watchlistId', 'symbol', 'name',
+          'targetBuyPrice', 'targetSellPrice', 'note', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == itemId && isValidId(data.id) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.watchlistId is string && data.watchlistId == watchlistId && isValidId(data.watchlistId) &&
+        isValidSymbol(data.symbol) &&
+        isOptString(data, 'name', 120) &&
+        isOptNumber(data, 'targetBuyPrice', 0, 1000000000) &&
+        isOptNumber(data, 'targetSellPrice', 0, 1000000000) &&
+        isOptString(data, 'note', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAlert(data, userId, alertId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'symbol', 'conditionType', 'thresholdValue', 'isActive', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'symbol', 'conditionType', 'thresholdValue', 'isActive', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == alertId && isValidId(data.id) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        isValidSymbol(data.symbol) &&
+        data.conditionType is string && data.conditionType.size() >= 1 && data.conditionType.size() <= 40 &&
+        data.thresholdValue is number && data.thresholdValue >= 0 && data.thresholdValue <= 1000000000000 &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidThesis(data, userId, thesisId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'conviction', 'horizon',
+          'entryRationale', 'riskFactors', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'symbol', 'portfolioId', 'title', 'conviction', 'horizon',
+          'targetPrice', 'entryRationale', 'exitRationale', 'riskFactors', 'catalysts',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == thesisId && isValidId(data.id) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        isOptString(data, 'symbol', 24) &&
+        isOptString(data, 'portfolioId', 128) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.conviction in ['HIGH', 'MEDIUM', 'LOW'] &&
+        data.horizon is string && data.horizon.size() >= 1 && data.horizon.size() <= 60 &&
+        isOptNumber(data, 'targetPrice', 0, 1000000000) &&
+        data.entryRationale is string && data.entryRationale.size() >= 1 && data.entryRationale.size() <= 2000 &&
+        isOptString(data, 'exitRationale', 2000) &&
+        data.riskFactors is string && data.riskFactors.size() >= 1 && data.riskFactors.size() <= 1500 &&
+        isOptString(data, 'catalysts', 1500) &&
+        data.status in ['ACTIVE', 'UNDER_REVIEW', 'CLOSED', 'INVALIDATED'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNote(data, userId, noteId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'category', 'content', 'tags', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'symbol', 'portfolioId', 'title', 'category', 'content', 'tags', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == noteId && isValidId(data.id) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        isOptString(data, 'symbol', 24) &&
+        isOptString(data, 'portfolioId', 128) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 8000 &&
+        isValidStringList(data.tags, 20) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPortfolioAlertRule(data, userId, ruleId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'portfolioId', 'symbol', 'direction', 'metric',
+          'thresholdValue', 'cooldownMinutes', 'isActive', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'portfolioId', 'symbol', 'direction', 'metric',
+          'thresholdValue', 'cooldownMinutes', 'isActive', 'lastTriggeredAt',
+          'lastEvaluatedAt', 'note', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == ruleId && isValidId(data.id) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.portfolioId is string && isValidId(data.portfolioId) &&
+        isValidSymbol(data.symbol) &&
+        data.direction in ['DROP_BELOW', 'TARGET_PROFIT_ABOVE'] &&
+        data.metric in ['PRICE', 'PNL_PCT'] &&
+        data.thresholdValue is number && data.thresholdValue >= -100 && data.thresholdValue <= 1000000000000 &&
+        data.cooldownMinutes is int && data.cooldownMinutes >= 0 && data.cooldownMinutes <= 10080 &&
+        data.isActive is bool &&
+        isOptString(data, 'lastTriggeredAt', 40) &&
+        isOptString(data, 'lastEvaluatedAt', 40) &&
+        isOptString(data, 'note', 240) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidScreenerConditions(list) {
+      return list is list &&
+        list.size() <= 30 &&
+        (list.size() == 0 || (
+          list[0] is map &&
+          list[0].keys().hasAll(['id', 'field', 'op', 'value']) &&
+          list[0].keys().hasOnly(['id', 'field', 'op', 'value']) &&
+          list[0].id is string && list[0].id.size() >= 1 && list[0].id.size() <= 64 &&
+          list[0].field is string && list[0].field.size() >= 1 && list[0].field.size() <= 40 &&
+          list[0].op in ['<=', '>=', '<', '>'] &&
+          list[0].value is number && list[0].value >= -1000000000 && list[0].value <= 1000000000
+        ));
+    }
+
+    function isValidCustomScreener(data, userId, screenerId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'logicOperator', 'conditions', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'description', 'logicOperator', 'conditions',
+          'customFormula', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == screenerId && isValidId(data.id) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        isOptString(data, 'description', 300) &&
+        data.logicOperator in ['AND', 'OR'] &&
+        isValidScreenerConditions(data.conditions) &&
+        isOptString(data, 'customFormula', 300) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUiInterfaceMap(m) {
+      return m is map &&
+        m.keys().hasAll([
+          'density', 'fontScale', 'sidebarCollapsed', 'stickyHeader',
+          'reducedMotion', 'showSecondaryInfo', 'showEmptyWidgets', 'surfaceStyle'
+        ]) &&
+        m.keys().hasOnly([
+          'density', 'fontScale', 'sidebarCollapsed', 'stickyHeader',
+          'reducedMotion', 'showSecondaryInfo', 'showEmptyWidgets', 'surfaceStyle'
+        ]) &&
+        m.density in ['compact', 'default', 'comfortable'] &&
+        m.fontScale in ['small', 'medium', 'large'] &&
+        m.sidebarCollapsed is bool &&
+        m.stickyHeader is bool &&
+        m.reducedMotion is bool &&
+        m.showSecondaryInfo is bool &&
+        m.showEmptyWidgets is bool &&
+        m.surfaceStyle in ['terminal', 'glass'];
+    }
+
+    function isValidUiDashboardWidgetsList(list) {
+      return list is list &&
+        list.size() <= 20 &&
+        (list.size() == 0 || (
+          list[0] is map &&
+          list[0].keys().hasAll(['id', 'visible', 'colSpan', 'order']) &&
+          list[0].keys().hasOnly(['id', 'label', 'description', 'visible', 'colSpan', 'order']) &&
+          list[0].id is string && list[0].id.size() >= 1 && list[0].id.size() <= 40 &&
+          isOptString(list[0], 'label', 120) &&
+          isOptString(list[0], 'description', 300) &&
+          list[0].visible is bool &&
+          list[0].colSpan in [4, 6, 8, 12] &&
+          list[0].order is int && list[0].order >= 0 && list[0].order <= 30
+        ));
+    }
+
+    function isValidUiDashboardMap(m) {
+      return m is map &&
+        m.keys().hasAll([
+          'showMarketOverview', 'showPortfolioKpis', 'showWatchlist',
+          'showMarketBreadth', 'showTopGainersLosers', 'showPortfolioAllocation',
+          'showRecentTransactions', 'showAiInsights', 'showRiskSummary',
+          'activePreset', 'widgets'
+        ]) &&
+        m.keys().hasOnly([
+          'showMarketOverview', 'showPortfolioKpis', 'showWatchlist',
+          'showMarketBreadth', 'showTopGainersLosers', 'showPortfolioAllocation',
+          'showRecentTransactions', 'showAiInsights', 'showRiskSummary',
+          'activePreset', 'widgets'
+        ]) &&
+        m.showMarketOverview is bool &&
+        m.showPortfolioKpis is bool &&
+        m.showWatchlist is bool &&
+        m.showMarketBreadth is bool &&
+        m.showTopGainersLosers is bool &&
+        m.showPortfolioAllocation is bool &&
+        m.showRecentTransactions is bool &&
+        m.showAiInsights is bool &&
+        m.showRiskSummary is bool &&
+        m.activePreset is string && m.activePreset.size() >= 1 && m.activePreset.size() <= 40 &&
+        isValidUiDashboardWidgetsList(m.widgets);
+    }
+
+    function isValidUiChartsMap(m) {
+      return m is map &&
+        m.keys().hasAll([
+          'showVolume', 'showGrid', 'showCrosshair', 'showIndicators', 'autoScale', 'syncCrosshair'
+        ]) &&
+        m.keys().hasOnly([
+          'showVolume', 'showGrid', 'showCrosshair', 'showIndicators', 'autoScale', 'syncCrosshair', 'savedPresets'
+        ]) &&
+        m.showVolume is bool &&
+        m.showGrid is bool &&
+        m.showCrosshair is bool &&
+        m.showIndicators is bool &&
+        m.autoScale is bool &&
+        m.syncCrosshair is bool &&
+        (!('savedPresets' in m) || (
+          m.savedPresets is list &&
+          m.savedPresets.size() <= 12 &&
+          (m.savedPresets.size() == 0 || (
+            m.savedPresets[0] is map &&
+            m.savedPresets[0].keys().hasAll(['id', 'name', 'indicators', 'chartType', 'showVwap', 'showVolume']) &&
+            m.savedPresets[0].keys().hasOnly(['id', 'name', 'indicators', 'chartType', 'showVwap', 'showVolume']) &&
+            m.savedPresets[0].id is string && m.savedPresets[0].id.size() <= 64 &&
+            m.savedPresets[0].name is string && m.savedPresets[0].name.size() <= 80 &&
+            isValidStringList(m.savedPresets[0].indicators, 20) &&
+            m.savedPresets[0].chartType in ['candlestick', 'ohlc', 'line', 'area'] &&
+            m.savedPresets[0].showVwap is bool &&
+            m.savedPresets[0].showVolume is bool
+          ))
+        ));
+    }
+
+    function isValidUiNotificationsMap(m) {
+      return m is map &&
+        m.keys().hasAll([
+          'enabled', 'sound', 'desktop', 'priceAlerts', 'portfolioAlerts',
+          'technicalAlerts', 'fundamentalAlerts', 'dividendAlerts', 'backtestAlerts',
+          'systemAlerts', 'quietHoursEnabled', 'quietHoursStart', 'quietHoursEnd'
+        ]) &&
+        m.keys().hasOnly([
+          'enabled', 'sound', 'desktop', 'priceAlerts', 'portfolioAlerts',
+          'technicalAlerts', 'fundamentalAlerts', 'dividendAlerts', 'backtestAlerts',
+          'systemAlerts', 'quietHoursEnabled', 'quietHoursStart', 'quietHoursEnd'
+        ]) &&
+        m.enabled is bool &&
+        m.sound is bool &&
+        m.desktop is bool &&
+        m.priceAlerts is bool &&
+        m.portfolioAlerts is bool &&
+        m.technicalAlerts is bool &&
+        m.fundamentalAlerts is bool &&
+        m.dividendAlerts is bool &&
+        m.backtestAlerts is bool &&
+        m.systemAlerts is bool &&
+        m.quietHoursEnabled is bool &&
+        m.quietHoursStart is string && m.quietHoursStart.size() <= 10 &&
+        m.quietHoursEnd is string && m.quietHoursEnd.size() <= 10;
+    }
+
+    function isValidUserSettings(data, userId, settingId) {
+      return settingId == 'default' &&
+        data.keys().hasAll([
+          'id', 'ownerId', 'costBasisMethod', 'allowShortPositions',
+          'defaultBuyFeePct', 'defaultSellFeePct', 'dividendTaxPct',
+          'riskMaxVolatilityPct', 'riskMaxSingleStockPct', 'riskMaxSectorPct',
+          'riskMaxDrawdownPct', 'theme', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'costBasisMethod', 'allowShortPositions',
+          'defaultBuyFeePct', 'defaultSellFeePct', 'dividendTaxPct',
+          'riskMaxVolatilityPct', 'riskMaxSingleStockPct', 'riskMaxSectorPct',
+          'riskMaxDrawdownPct', 'theme', 'uiInterface', 'uiDashboard',
+          'uiCharts', 'uiNotifications', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == 'default' &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.costBasisMethod in ['AVG_COST', 'FIFO'] &&
+        data.allowShortPositions is bool &&
+        data.defaultBuyFeePct is number && data.defaultBuyFeePct >= 0 && data.defaultBuyFeePct <= 0.05 &&
+        data.defaultSellFeePct is number && data.defaultSellFeePct >= 0 && data.defaultSellFeePct <= 0.05 &&
+        data.dividendTaxPct is number && data.dividendTaxPct >= 0 && data.dividendTaxPct <= 0.3 &&
+        data.riskMaxVolatilityPct is number && data.riskMaxVolatilityPct >= 1 && data.riskMaxVolatilityPct <= 100 &&
+        data.riskMaxSingleStockPct is number && data.riskMaxSingleStockPct >= 5 && data.riskMaxSingleStockPct <= 100 &&
+        data.riskMaxSectorPct is number && data.riskMaxSectorPct >= 10 && data.riskMaxSectorPct <= 100 &&
+        data.riskMaxDrawdownPct is number && data.riskMaxDrawdownPct >= 5 && data.riskMaxDrawdownPct <= 90 &&
+        data.theme in ['dark', 'light'] &&
+        (!('uiInterface' in data) || isValidUiInterfaceMap(data.uiInterface)) &&
+        (!('uiDashboard' in data) || isValidUiDashboardMap(data.uiDashboard)) &&
+        (!('uiCharts' in data) || isValidUiChartsMap(data.uiCharts)) &&
+        (!('uiNotifications' in data) || isValidUiNotificationsMap(data.uiNotifications)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // Portfolios & subcollections
+    // ------------------------------------------------------------------
+    match /users/{userId}/portfolios/{portfolioId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(portfolioId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(portfolioId) &&
+        isValidPortfolio(incoming(), userId, portfolioId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(portfolioId) &&
+        isValidPortfolio(incoming(), userId, portfolioId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'description', 'strategyType', 'costBasisMethod',
+          'benchmarkSymbol', 'isDefault', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(portfolioId) &&
+        existing().ownerId == request.auth.uid;
+
+      match /accounts/{accountId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(portfolioId) && isValidId(accountId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(portfolioId) &&
+          isValidId(accountId) &&
+          isValidBrokerAccount(incoming(), userId, portfolioId, accountId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          ownsParentPortfolio(userId, portfolioId);
+        allow update: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(portfolioId) &&
+          isValidBrokerAccount(incoming(), userId, portfolioId, accountId) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().portfolioId == existing().portfolioId &&
+          incoming().id == existing().id &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'brokerName', 'accountCode', 'rdnBank', 'buyFeePct', 'sellFeePct', 'updatedAt'
+          ]) &&
+          ownsParentPortfolio(userId, portfolioId);
+        allow delete: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(portfolioId) &&
+          isValidId(accountId) &&
+          existing().ownerId == request.auth.uid;
+      }
+
+      match /targets/{targetId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(portfolioId) && isValidId(targetId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(portfolioId) &&
+          isValidId(targetId) &&
+          isValidPortfolioTarget(incoming(), userId, portfolioId) &&
+          incoming().updatedAt == request.time &&
+          ownsParentPortfolio(userId, portfolioId);
+        allow update: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(portfolioId) &&
+          isValidPortfolioTarget(incoming(), userId, portfolioId) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().portfolioId == existing().portfolioId &&
+          incoming().symbol == existing().symbol &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['targetWeightPct', 'updatedAt']) &&
+          ownsParentPortfolio(userId, portfolioId);
+        allow delete: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(portfolioId) &&
+          isValidId(targetId) &&
+          existing().ownerId == request.auth.uid;
+      }
+
+      match /transactions/{txId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(portfolioId) && isValidId(txId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(portfolioId) &&
+          isValidId(txId) &&
+          isValidTransaction(incoming(), userId, portfolioId, txId) &&
+          incoming().createdAt == request.time &&
+          ownsParentPortfolio(userId, portfolioId);
+        allow update: if false; // Ledger transactions are append-only; delete & recreate to correct.
+        allow delete: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(portfolioId) &&
+          isValidId(txId) &&
+          existing().ownerId == request.auth.uid;
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // Watchlists & items
+    // ------------------------------------------------------------------
+    match /users/{userId}/watchlists/{watchlistId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(watchlistId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(watchlistId) &&
+        isValidWatchlist(incoming(), userId, watchlistId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(watchlistId) &&
+        isValidWatchlist(incoming(), userId, watchlistId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'updatedAt']);
+      allow delete: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(watchlistId) &&
+        existing().ownerId == request.auth.uid;
+
+      match /items/{itemId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(watchlistId) && isValidId(itemId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(watchlistId) &&
+          isValidId(itemId) &&
+          isValidWatchlistItem(incoming(), userId, watchlistId, itemId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          ownsParentWatchlist(userId, watchlistId);
+        allow update: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(watchlistId) &&
+          isValidWatchlistItem(incoming(), userId, watchlistId, itemId) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().watchlistId == existing().watchlistId &&
+          incoming().id == existing().id &&
+          incoming().symbol == existing().symbol &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'targetBuyPrice', 'targetSellPrice', 'note', 'updatedAt'
+          ]) &&
+          ownsParentWatchlist(userId, watchlistId);
+        allow delete: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(watchlistId) &&
+          isValidId(itemId) &&
+          existing().ownerId == request.auth.uid;
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // Price Alerts
+    // ------------------------------------------------------------------
+    match /users/{userId}/alerts/{alertId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(alertId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(alertId) &&
+        isValidAlert(incoming(), userId, alertId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(alertId) &&
+        isValidAlert(incoming(), userId, alertId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'conditionType', 'thresholdValue', 'isActive', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(alertId) &&
+        existing().ownerId == request.auth.uid;
+    }
+
+    // ------------------------------------------------------------------
+    // Investment Journal: Theses & Notes
+    // ------------------------------------------------------------------
+    match /users/{userId}/theses/{thesisId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(thesisId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(thesisId) &&
+        isValidThesis(incoming(), userId, thesisId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(thesisId) &&
+        isValidThesis(incoming(), userId, thesisId) &&
+        existing().ownerId == request.auth.uid &&
+        existing().status != 'CLOSED' &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'symbol', 'portfolioId', 'title', 'conviction', 'horizon',
+          'targetPrice', 'entryRationale', 'exitRationale', 'riskFactors',
+          'catalysts', 'status', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(thesisId) &&
+        existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/notes/{noteId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(noteId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(noteId) &&
+        isValidNote(incoming(), userId, noteId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(noteId) &&
+        isValidNote(incoming(), userId, noteId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'symbol', 'portfolioId', 'title', 'category', 'content', 'tags', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(noteId) &&
+        existing().ownerId == request.auth.uid;
+    }
+
+    // ------------------------------------------------------------------
+    // Portfolio Holding Alert Rules
+    // ------------------------------------------------------------------
+    match /users/{userId}/portfolioAlertRules/{ruleId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(ruleId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(ruleId) &&
+        isValidPortfolioAlertRule(incoming(), userId, ruleId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        ownsParentPortfolio(userId, incoming().portfolioId);
+      allow update: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(ruleId) &&
+        isValidPortfolioAlertRule(incoming(), userId, ruleId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        incoming().portfolioId == existing().portfolioId &&
+        incoming().symbol == existing().symbol &&
+        incoming().direction == existing().direction &&
+        incoming().metric == existing().metric &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'isActive', 'thresholdValue', 'cooldownMinutes', 'note',
+          'lastTriggeredAt', 'lastEvaluatedAt', 'updatedAt'
+        ]) &&
+        ownsParentPortfolio(userId, existing().portfolioId);
+      allow delete: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(ruleId) &&
+        existing().ownerId == request.auth.uid;
+    }
+
+    // ------------------------------------------------------------------
+    // Saved Custom Screeners
+    // ------------------------------------------------------------------
+    match /users/{userId}/screeners/{screenerId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(screenerId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(screenerId) &&
+        isValidCustomScreener(incoming(), userId, screenerId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(screenerId) &&
+        isValidCustomScreener(incoming(), userId, screenerId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'description', 'logicOperator', 'conditions', 'customFormula', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(screenerId) &&
+        existing().ownerId == request.auth.uid;
+    }
+
+    // ------------------------------------------------------------------
+    // User Settings & UI Preferences (Canonical single document: 'default')
+    // ------------------------------------------------------------------
+    match /users/{userId}/settings/{settingId} {
+      allow get: if isOwner(userId) && isValidId(userId) && settingId == 'default';
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        settingId == 'default' &&
+        isValidUserSettings(incoming(), userId, settingId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        settingId == 'default' &&
+        isValidUserSettings(incoming(), userId, settingId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'costBasisMethod', 'allowShortPositions', 'defaultBuyFeePct', 'defaultSellFeePct',
+          'dividendTaxPct', 'riskMaxVolatilityPct', 'riskMaxSingleStockPct',
+          'riskMaxSectorPct', 'riskMaxDrawdownPct', 'theme',
+          'uiInterface', 'uiDashboard', 'uiCharts', 'uiNotifications', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        settingId == 'default' &&
+        existing().ownerId == request.auth.uid;
+    }
+  }
+}

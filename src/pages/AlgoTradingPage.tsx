@@ -55,15 +55,15 @@ const ALGO_TABS: Array<{
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'intelligence-command', label: 'Intelligence Command', icon: Bot },
-  { id: 'market-screening', label: 'Market & Screening', icon: Globe },
+  { id: 'intelligence-command', label: 'Komando Intelijen', icon: Bot },
+  { id: 'market-screening', label: 'Pasar & Screening', icon: Globe },
   { id: 'signal-detail', label: 'Analisis & Sinyal', icon: Target },
-  { id: 'strategy-backtest', label: 'Strategy & Backtest', icon: FlaskConical },
-  { id: 'risk-governance', label: 'Risk & Governance', icon: ShieldAlert },
-  { id: 'paper-approval', label: 'Paper & Approval', icon: ClipboardCheck },
-  { id: 'ai-analyst', label: 'AI Quant Analyst', icon: Bot },
+  { id: 'strategy-backtest', label: 'Strategi & Backtest', icon: FlaskConical },
+  { id: 'risk-governance', label: 'Risiko & Tata Kelola', icon: ShieldAlert },
+  { id: 'paper-approval', label: 'Paper & Persetujuan', icon: ClipboardCheck },
+  { id: 'ai-analyst', label: 'Analis Kuantitatif AI', icon: Bot },
   { id: 'architecture-kpi', label: 'Arsitektur & KPI', icon: Workflow },
-  { id: 'audit-log', label: 'Audit Log', icon: Activity },
+  { id: 'audit-log', label: 'Log Audit', icon: Activity },
 ];
 
 const POPULAR_IDX_TICKERS = ['BBCA', 'BBRI', 'BMRI', 'TLKM', 'ASII', 'ICBP'];

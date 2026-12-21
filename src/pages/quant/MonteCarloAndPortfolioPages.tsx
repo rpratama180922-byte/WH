@@ -507,7 +507,7 @@ export function PortfolioBacktestPage() {
               </div>
               {backtestHistory.length < 2 ? (
                 <div className="p-3 rounded border border-[var(--wt-border)] text-[11px] text-[var(--wt-muted)]">
-                  Jalankan minimal 2 simulasi backtest berbeda terlebih dahulu agar riwayat tersimpan di PostgreSQL dan dapat digabungkan di sini.
+                  Jalankan minimal 2 simulasi backtest berbeda terlebih dahulu agar riwayat tersimpan di server dan dapat digabungkan di sini.
                 </div>
               ) : (
                 <div className="divide-y divide-[var(--wt-border)] border border-[var(--wt-border)] rounded max-h-48 overflow-y-auto">

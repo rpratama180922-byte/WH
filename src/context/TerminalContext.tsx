@@ -1,12 +1,41 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import type { User } from 'firebase/auth';
 import { fetchJson, isTransientProxyError, resolveWsUrl, type FetchJsonOptions } from '../lib/apiClient.ts';
 import { readSelectedIssuerSymbols } from '../lib/selectedIssuers.ts';
 import { useSecurity } from './SecurityContext.tsx';
 import {
+  reconcilePortfolioLedger,
   type CostBasisMethod,
   type LedgerTransaction,
   type LedgerReconciliationResult,
 } from '../lib/finance.ts';
+import {
+  googleCloudSignIn,
+  googleIdentitySignOut,
+  subscribeToGoogleIdentity,
+} from '../lib/firebase.ts';
+import type {
+  CloudScreener,
+  CloudScreenerCondition,
+  RawCloudPortfolio,
+} from '../lib/firestoreStore.ts';
+
+let fsStorePromise: Promise<typeof import('../lib/firestoreStore.ts')> | null = null;
+function getFirestoreStore() {
+  if (!fsStorePromise) {
+    fsStorePromise = import('../lib/firestoreStore.ts');
+  }
+  return fsStorePromise;
+}
+
+async function formatCloudErr(err: unknown): Promise<string> {
+  try {
+    const mod = await getFirestoreStore();
+    return mod.formatFriendlyFirestoreError(err);
+  } catch {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
 import type {
   AlertRuleDirection,
   AlertRuleMetric,
@@ -16,8 +45,10 @@ import type {
   PortfolioNotificationEvent,
 } from '../lib/portfolioAlerts.ts';
 import {
+  evaluatePortfolioAlertRules,
   evaluateSmartTerminalSignals,
   inferNotificationCategory,
+  type HoldingAlertSnapshot,
 } from '../lib/portfolioAlerts.ts';
 import {
   DEFAULT_UI_PREFERENCES,
@@ -250,6 +281,16 @@ export interface UserSettingsData {
   riskMaxDrawdownPct: number;
 }
 
+export interface SavedScreenerRecord {
+  id: string;
+  name: string;
+  description?: string | null;
+  logicOperator: 'AND' | 'OR';
+  conditions: CloudScreenerCondition[];
+  customFormula?: string | null;
+  createdAt?: string;
+}
+
 interface ToastMessage {
   id: string;
   type: 'info' | 'success' | 'error';
@@ -271,6 +312,16 @@ interface TerminalContextValue {
   deleteWorkspaceUser: (userId: string) => void;
   isAuthenticated: boolean;
   authLoading: boolean;
+  cloudUser: User | null;
+  cloudAuthReady: boolean;
+  cloudSyncEnabled: boolean;
+  cloudSyncStatus: 'idle' | 'syncing' | 'synced' | 'error';
+  cloudSyncError: string | null;
+  cloudLastSyncedAt: string | null;
+  signInToCloud: () => Promise<void>;
+  signOutFromCloud: () => Promise<void>;
+  importLocalToCloud: () => Promise<void>;
+  refreshCloudData: () => Promise<void>;
   apiFetch: <T = unknown>(url: string, init?: RequestInit, options?: FetchJsonOptions) => Promise<T>;
   stocks: StockSummary[];
   overview: MarketOverview | null;
@@ -305,6 +356,16 @@ interface TerminalContextValue {
     costBasisMethod: CostBasisMethod;
     initialCash?: number;
   }) => Promise<void>;
+  updatePortfolio: (
+    portfolioId: string,
+    patch: {
+      name?: string;
+      description?: string | null;
+      strategyType?: string;
+      costBasisMethod?: CostBasisMethod;
+      notes?: string | null;
+    }
+  ) => Promise<void>;
   deletePortfolio: (portfolioId: string) => Promise<void>;
   createBrokerAccount: (input: {
     portfolioId: string;
@@ -319,14 +380,44 @@ interface TerminalContextValue {
   alerts: Array<{ id: string; symbol: string; conditionType: string; thresholdValue: number; isActive: boolean }>;
   refreshWatchlists: () => Promise<void>;
   addWatchlistItem: (watchlistId: string, symbol: string, targetBuyPrice?: number, note?: string) => Promise<void>;
+  updateWatchlistItem: (
+    watchlistId: string,
+    itemId: string,
+    patch: { targetBuyPrice?: number | null; targetSellPrice?: number | null; note?: string | null }
+  ) => Promise<void>;
   removeWatchlistItem: (watchlistId: string, itemId: string) => Promise<void>;
   createAlert: (symbol: string, conditionType: string, thresholdValue: number) => Promise<void>;
+  updateAlert: (
+    alertId: string,
+    patch: { conditionType?: string; thresholdValue?: number; isActive?: boolean }
+  ) => Promise<void>;
+  toggleAlert: (alertId: string, isActive: boolean) => Promise<void>;
   deleteAlert: (alertId: string) => Promise<void>;
   theses: ThesisRecord[];
   notes: NoteRecord[];
   refreshJournal: () => Promise<void>;
   createThesis: (input: Omit<ThesisRecord, 'id' | 'status' | 'createdAt'>) => Promise<void>;
+  updateThesis: (
+    thesisId: string,
+    patch: Partial<{
+      title: string;
+      conviction: 'HIGH' | 'MEDIUM' | 'LOW';
+      horizon: string;
+      targetPrice: number | null;
+      entryRationale: string;
+      exitRationale: string | null;
+      riskFactors: string;
+      catalysts: string | null;
+      status: 'ACTIVE' | 'UNDER_REVIEW' | 'CLOSED' | 'INVALIDATED';
+    }>
+  ) => Promise<void>;
+  deleteThesis: (thesisId: string) => Promise<void>;
   createNote: (input: { symbol?: string | null; title: string; category: string; content: string; tags: string[] }) => Promise<void>;
+  updateNote: (
+    noteId: string,
+    patch: Partial<{ title: string; category: string; content: string; tags: string[] }>
+  ) => Promise<void>;
+  deleteNote: (noteId: string) => Promise<void>;
   settings: UserSettingsData;
   updateSettings: (patch: Partial<UserSettingsData>) => Promise<void>;
   refreshWorkspaceSettingsAndState: () => Promise<void>;
@@ -338,6 +429,16 @@ interface TerminalContextValue {
   ) => Promise<void>;
   applyDashboardWorkspacePreset: (presetId: DashboardPresetId) => Promise<void>;
   resetUiPreferences: () => Promise<void>;
+  screeners: SavedScreenerRecord[];
+  refreshScreeners: () => Promise<void>;
+  createScreener: (input: {
+    name: string;
+    description?: string | null;
+    logicOperator: 'AND' | 'OR';
+    conditions: CloudScreenerCondition[];
+    customFormula?: string | null;
+  }) => Promise<SavedScreenerRecord>;
+  deleteScreener: (screenerId: string) => Promise<void>;
   lastBacktestResult: Record<string, unknown> | null;
   setLastBacktestResult: (res: Record<string, unknown> | null) => void;
   portfolioAlertRules: PortfolioAlertRule[];
@@ -438,6 +539,16 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
   activeUserRef.current = workspaceUser;
 
   const [authLoading, setAuthLoading] = useState(true);
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [cloudAuthReady, setCloudAuthReady] = useState(false);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+  const [cloudLastSyncedAt, setCloudLastSyncedAt] = useState<string | null>(null);
+  const [rawCloudPortfolios, setRawCloudPortfolios] = useState<RawCloudPortfolio[]>([]);
+  const cloudSyncEnabled = Boolean(cloudUser && cloudUser.emailVerified);
+  const cloudUidRef = useRef<string | null>(null);
+  cloudUidRef.current = cloudSyncEnabled ? cloudUser!.uid : null;
+
   const [stocks, setStocks] = useState<StockSummary[]>([]);
   const [overview, setOverview] = useState<MarketOverview | null>(null);
   const [marketLoading, setMarketLoading] = useState(true);
@@ -453,6 +564,7 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
   const [theses, setTheses] = useState<ThesisRecord[]>([]);
   const [notes, setNotes] = useState<NoteRecord[]>([]);
   const [settings, setSettings] = useState<UserSettingsData>(DEFAULT_SETTINGS);
+  const [screeners, setScreeners] = useState<SavedScreenerRecord[]>([]);
   const [uiPreferences, setUiPreferences] = useState<TerminalUiPreferences>(() =>
     normalizeUiPreferences(readStorage(`wt_ui_prefs_${initialWorkspace.activeId}`, null))
   );
@@ -469,6 +581,17 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
   const uiPrefsRef = useRef<TerminalUiPreferences>(uiPreferences);
   uiPrefsRef.current = uiPreferences;
+  const settingsRef = useRef<UserSettingsData>(settings);
+  settingsRef.current = settings;
+  const themeRef = useRef<'dark' | 'light'>(theme);
+  themeRef.current = theme;
+  const rawCloudPortfoliosRef = useRef<RawCloudPortfolio[]>(rawCloudPortfolios);
+  rawCloudPortfoliosRef.current = rawCloudPortfolios;
+  const stocksRef = useRef<StockSummary[]>(stocks);
+  stocksRef.current = stocks;
+  const alertRulesRef = useRef<PortfolioAlertRule[]>(dbPortfolioAlertRules);
+  alertRulesRef.current = dbPortfolioAlertRules;
+  const uiPrefSyncTimerRef = useRef<number | null>(null);
 
   const notify = useCallback((type: 'info' | 'success' | 'error', text: string) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -516,8 +639,31 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
     }
   }, [activePortfolioId, workspaceUser.id]);
 
+  useEffect(() => {
+    return () => {
+      if (uiPrefSyncTimerRef.current !== null) {
+        window.clearTimeout(uiPrefSyncTimerRef.current);
+      }
+    };
+  }, []);
+
   const toggleTheme = useCallback(() => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    const nextTheme: 'dark' | 'light' = themeRef.current === 'dark' ? 'light' : 'dark';
+    setTheme(nextTheme);
+    const uid = cloudUidRef.current;
+    if (uid) {
+      void getFirestoreStore()
+        .then((fsStore) =>
+          fsStore.saveCloudUserSettings(uid, {
+            ...settingsRef.current,
+            theme: nextTheme,
+            uiPreferences: uiPrefsRef.current,
+          })
+        )
+        .catch(() => {
+          // keep local theme active if transient network error
+        });
+    }
   }, []);
 
   const apiFetch = useCallback(
@@ -619,8 +765,58 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
     };
   }, [canLoadWorkspaceData, refreshMarket]);
 
+  // Auth subscription & deferred Firestore connectivity probe (keeps initial chunk lean)
+  useEffect(() => {
+    const unsub = subscribeToGoogleIdentity((user) => {
+      setCloudUser(user);
+      setCloudAuthReady(true);
+      if (user) {
+        void getFirestoreStore().then((m) => m.testFirestoreConnection());
+      } else {
+        setRawCloudPortfolios([]);
+        setCloudSyncStatus('idle');
+        setCloudSyncError(null);
+        setCloudLastSyncedAt(null);
+      }
+    });
+    const probeTimer = window.setTimeout(() => {
+      void getFirestoreStore()
+        .then((m) => m.testFirestoreConnection())
+        .catch(() => {});
+    }, 1800);
+    return () => {
+      window.clearTimeout(probeTimer);
+      unsub();
+    };
+  }, []);
+
   const refreshPortfolios = useCallback(
     async (opts?: { throwOnError?: boolean }) => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        setCloudSyncStatus('syncing');
+        try {
+          const fsStore = await getFirestoreStore();
+          const list = await fsStore.fetchCloudPortfolios(uid);
+          setRawCloudPortfolios(list);
+          setCloudSyncStatus('synced');
+          setCloudSyncError(null);
+          setCloudLastSyncedAt(new Date().toISOString());
+          if (list.length > 0) {
+            setActivePortfolioId((prev) =>
+              list.some((p) => p.id === prev) ? prev : list[0].id
+            );
+          }
+          return;
+        } catch (err) {
+          const msg = await formatCloudErr(err);
+          setCloudSyncStatus('error');
+          setCloudSyncError(msg);
+          if (opts?.throwOnError) throw err;
+          notify('error', msg);
+          return;
+        }
+      }
       try {
         const data = await apiFetch<{ portfolios: PortfolioRecord[] }>('/api/portfolios');
         setDbPortfolios(data.portfolios);
@@ -637,13 +833,30 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
         }
         console.error('Failed loading portfolios:', err);
         if (opts?.throwOnError) throw err;
-        notify('error', err instanceof Error ? err.message : 'Gagal memuat portofolio dari Cloud SQL.');
+        notify('error', err instanceof Error ? err.message : 'Gagal memuat portofolio.');
       }
     },
     [apiFetch, notify]
   );
 
   const refreshWatchlists = useCallback(async () => {
+    const uid = cloudUidRef.current;
+    if (uid) {
+      try {
+        const fsStore = await getFirestoreStore();
+        const data = await fsStore.fetchCloudWatchlistsAndAlerts(uid);
+        setWatchlists(data.watchlists);
+        setAlerts(data.alerts);
+        setCloudLastSyncedAt(new Date().toISOString());
+        return;
+      } catch (err) {
+        const msg = await formatCloudErr(err);
+        setCloudSyncStatus('error');
+        setCloudSyncError(msg);
+        notify('error', msg);
+        return;
+      }
+    }
     try {
       const data = await apiFetch<{ watchlists: WatchlistRecord[]; alerts: typeof alerts }>('/api/watchlists');
       setWatchlists(data.watchlists);
@@ -655,9 +868,26 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
       }
       console.error('Failed loading watchlists:', err);
     }
-  }, [apiFetch]);
+  }, [apiFetch, notify]);
 
   const refreshJournal = useCallback(async () => {
+    const uid = cloudUidRef.current;
+    if (uid) {
+      try {
+        const fsStore = await getFirestoreStore();
+        const data = await fsStore.fetchCloudJournal(uid);
+        setTheses(data.theses);
+        setNotes(data.notes);
+        setCloudLastSyncedAt(new Date().toISOString());
+        return;
+      } catch (err) {
+        const msg = await formatCloudErr(err);
+        setCloudSyncStatus('error');
+        setCloudSyncError(msg);
+        notify('error', msg);
+        return;
+      }
+    }
     try {
       const data = await apiFetch<{ theses: ThesisRecord[]; notes: NoteRecord[] }>('/api/journal');
       setTheses(data.theses);
@@ -669,9 +899,24 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
       }
       console.error('Failed loading journal:', err);
     }
-  }, [apiFetch]);
+  }, [apiFetch, notify]);
 
   const refreshPortfolioAlerts = useCallback(async () => {
+    const uid = cloudUidRef.current;
+    if (uid) {
+      try {
+        const fsStore = await getFirestoreStore();
+        const rules = await fsStore.fetchCloudPortfolioAlertRules(uid);
+        setDbPortfolioAlertRules(rules);
+        return;
+      } catch (err) {
+        const msg = await formatCloudErr(err);
+        setCloudSyncStatus('error');
+        setCloudSyncError(msg);
+        notify('error', msg);
+        return;
+      }
+    }
     try {
       const data = await apiFetch<{
         rules: PortfolioAlertRule[];
@@ -689,21 +934,61 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
       }
       console.error('Failed loading portfolio alerts:', err);
     }
-  }, [apiFetch]);
+  }, [apiFetch, notify]);
 
-  // Load isolated workspace data from PostgreSQL whenever active workspace user changes
+  const refreshScreeners = useCallback(async () => {
+    const uid = cloudUidRef.current;
+    if (uid) {
+      try {
+        const fsStore = await getFirestoreStore();
+        const list: CloudScreener[] = await fsStore.fetchCloudScreeners(uid);
+        setScreeners(
+          list.map((s) => ({
+            id: s.id,
+            name: s.name,
+            description: s.description,
+            logicOperator: s.logicOperator,
+            conditions: s.conditions,
+            customFormula: s.customFormula,
+            createdAt: s.createdAt,
+          }))
+        );
+        return;
+      } catch (err) {
+        const msg = await formatCloudErr(err);
+        setCloudSyncStatus('error');
+        setCloudSyncError(msg);
+        notify('error', msg);
+        return;
+      }
+    }
+    try {
+      const res = await apiFetch<{ screeners?: SavedScreenerRecord[] }>('/api/screeners');
+      setScreeners(Array.isArray(res.screeners) ? res.screeners : []);
+    } catch (err) {
+      if (isTransientProxyError(err)) {
+        console.warn('Screeners API sedang warming up...');
+        return;
+      }
+      console.error('Failed loading screeners:', err);
+    }
+  }, [apiFetch, notify]);
+
+  // Load isolated workspace data (Firestore when signed in, local API otherwise)
   useEffect(() => {
-    if (!canLoadWorkspaceData) {
+    if (!canLoadWorkspaceData || !cloudAuthReady) {
       setAuthLoading(false);
       return;
     }
     let active = true;
     setAuthLoading(true);
     setDbPortfolios([]);
+    setRawCloudPortfolios([]);
     setWatchlists([]);
     setAlerts([]);
     setTheses([]);
     setNotes([]);
+    setScreeners([]);
     setDbPortfolioAlertRules([]);
     setDbPortfolioNotifications([]);
     setLastBacktestResult(null);
@@ -716,20 +1001,37 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
       readStorage<PortfolioNotificationEvent[]>(`wt_local_notifs_${workspaceUser.id}`, [])
     );
 
-    Promise.allSettled([
-      refreshPortfolios(),
-      refreshWatchlists(),
-      refreshJournal(),
-      refreshPortfolioAlerts(),
-      apiFetch<{
-        settings?: Record<string, unknown>;
-        preferences?: {
-          theme?: 'dark' | 'light';
-          dashboardLayout?: Record<string, unknown>;
-          technicalConfigs?: Record<string, unknown>;
-        };
-      }>('/api/settings')
-        .then((res) => {
+    const activeUid = cloudUidRef.current;
+    const loadSettingsPromise = activeUid
+      ? getFirestoreStore()
+          .then((fsStore) => fsStore.fetchCloudUserSettings(activeUid))
+          .then((cloudCfg) => {
+            if (!active || !cloudCfg) return;
+            setSettings({
+              costBasisMethod: cloudCfg.costBasisMethod,
+              allowShortPositions: cloudCfg.allowShortPositions,
+              defaultBuyFeePct: cloudCfg.defaultBuyFeePct,
+              defaultSellFeePct: cloudCfg.defaultSellFeePct,
+              dividendTaxPct: cloudCfg.dividendTaxPct,
+              riskMaxVolatilityPct: cloudCfg.riskMaxVolatilityPct,
+              riskMaxSingleStockPct: cloudCfg.riskMaxSingleStockPct,
+              riskMaxSectorPct: cloudCfg.riskMaxSectorPct,
+              riskMaxDrawdownPct: cloudCfg.riskMaxDrawdownPct,
+            });
+            setTheme(cloudCfg.theme);
+            if (cloudCfg.uiPreferences) {
+              setUiPreferences(normalizeUiPreferences(cloudCfg.uiPreferences));
+            }
+          })
+          .catch(() => {})
+      : apiFetch<{
+          settings?: Record<string, unknown>;
+          preferences?: {
+            theme?: 'dark' | 'light';
+            dashboardLayout?: Record<string, unknown>;
+            technicalConfigs?: Record<string, unknown>;
+          };
+        }>('/api/settings').then((res) => {
           if (!active) return;
           if (res.settings) {
             setSettings({
@@ -758,7 +1060,15 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
               );
             }
           }
-        }),
+        });
+
+    Promise.allSettled([
+      refreshPortfolios(),
+      refreshWatchlists(),
+      refreshJournal(),
+      refreshPortfolioAlerts(),
+      refreshScreeners(),
+      loadSettingsPromise,
     ]).finally(() => {
       if (active) setAuthLoading(false);
     });
@@ -768,15 +1078,40 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
     };
   }, [
     canLoadWorkspaceData,
+    cloudAuthReady,
+    cloudSyncEnabled,
+    cloudUser?.uid,
     workspaceUser.id,
     refreshPortfolios,
     refreshWatchlists,
     refreshJournal,
     refreshPortfolioAlerts,
+    refreshScreeners,
     apiFetch,
   ]);
 
-  const portfolios = dbPortfolios;
+  const stockPriceMap = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const s of stocks) {
+      map[s.symbol] = s.close;
+    }
+    return map;
+  }, [stocks]);
+
+  const cloudPortfolios = useMemo<PortfolioRecord[]>(() => {
+    if (!cloudSyncEnabled) return [];
+    return rawCloudPortfolios.map((p) => ({
+      ...p,
+      summary: reconcilePortfolioLedger(
+        p.transactions,
+        stockPriceMap,
+        p.costBasisMethod,
+        settings.allowShortPositions
+      ),
+    }));
+  }, [cloudSyncEnabled, rawCloudPortfolios, stockPriceMap, settings.allowShortPositions]);
+
+  const portfolios = cloudSyncEnabled ? cloudPortfolios : dbPortfolios;
 
   useEffect(() => {
     if (portfolios.length > 0 && !portfolios.some((p) => p.id === activePortfolioId)) {
@@ -1080,22 +1415,220 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
     [workspaceUsers, notify]
   );
 
+  const refreshCloudData = useCallback(async () => {
+    const uid = cloudUidRef.current;
+    if (!uid) return;
+    setCloudSyncStatus('syncing');
+    await Promise.all([
+      refreshPortfolios(),
+      refreshWatchlists(),
+      refreshJournal(),
+      refreshPortfolioAlerts(),
+      refreshScreeners(),
+      getFirestoreStore()
+        .then((fsStore) => fsStore.fetchCloudUserSettings(uid))
+        .then((cloudCfg) => {
+          if (!cloudCfg) return;
+          setSettings({
+            costBasisMethod: cloudCfg.costBasisMethod,
+            allowShortPositions: cloudCfg.allowShortPositions,
+            defaultBuyFeePct: cloudCfg.defaultBuyFeePct,
+            defaultSellFeePct: cloudCfg.defaultSellFeePct,
+            dividendTaxPct: cloudCfg.dividendTaxPct,
+            riskMaxVolatilityPct: cloudCfg.riskMaxVolatilityPct,
+            riskMaxSingleStockPct: cloudCfg.riskMaxSingleStockPct,
+            riskMaxSectorPct: cloudCfg.riskMaxSectorPct,
+            riskMaxDrawdownPct: cloudCfg.riskMaxDrawdownPct,
+          });
+          setTheme(cloudCfg.theme);
+          if (cloudCfg.uiPreferences) {
+            setUiPreferences(normalizeUiPreferences(cloudCfg.uiPreferences));
+          }
+        }),
+    ]);
+    setCloudSyncStatus('synced');
+    setCloudLastSyncedAt(new Date().toISOString());
+    notify('success', 'Data Firestore berhasil dimuat ulang.');
+  }, [refreshPortfolios, refreshWatchlists, refreshJournal, refreshPortfolioAlerts, refreshScreeners, notify]);
+
+  const signInToCloud = useCallback(async () => {
+    try {
+      const user = await googleCloudSignIn();
+      if (!user.emailVerified) {
+        notify('error', 'Email akun Google belum terverifikasi. Verifikasi email untuk mengaktifkan sinkronisasi Firestore.');
+        return;
+      }
+      notify('success', `Firestore Cloud Sync aktif untuk ${user.email ?? 'akun Google Anda'}.`);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Gagal masuk dengan Google.');
+    }
+  }, [notify]);
+
+  const signOutFromCloud = useCallback(async () => {
+    if (uiPrefSyncTimerRef.current !== null) {
+      window.clearTimeout(uiPrefSyncTimerRef.current);
+      uiPrefSyncTimerRef.current = null;
+    }
+    await googleIdentitySignOut();
+    setRawCloudPortfolios([]);
+    setCloudSyncStatus('idle');
+    setCloudSyncError(null);
+    setCloudLastSyncedAt(null);
+    notify('info', 'Keluar dari Firestore Cloud Sync. Kembali ke mode lokal.');
+  }, [notify]);
+
+  const importLocalToCloud = useCallback(async () => {
+    const uid = cloudUidRef.current;
+    if (!uid) {
+      notify('error', 'Masuk dengan Google terlebih dahulu untuk mengimpor data ke Firestore.');
+      return;
+    }
+    setCloudSyncStatus('syncing');
+    try {
+      const [localPortsRes, localWlRes, localJournalRes, localAlertRulesRes, localScreenersRes, localSettingsRes] =
+        await Promise.all([
+          apiFetch<{ portfolios: PortfolioRecord[] }>('/api/portfolios'),
+          apiFetch<{ watchlists: WatchlistRecord[]; alerts: typeof alerts }>('/api/watchlists'),
+          apiFetch<{ theses: ThesisRecord[]; notes: NoteRecord[] }>('/api/journal'),
+          apiFetch<{ rules?: PortfolioAlertRule[] }>('/api/portfolio-alerts').catch(() => ({ rules: [] })),
+          apiFetch<{ screeners?: SavedScreenerRecord[] }>('/api/screeners').catch(() => ({ screeners: [] })),
+          apiFetch<{
+            settings?: Partial<UserSettingsData>;
+            preferences?: { theme?: 'dark' | 'light'; dashboardLayout?: Record<string, unknown>; technicalConfigs?: Record<string, unknown> };
+          }>('/api/settings').catch(
+            (): {
+              settings?: Partial<UserSettingsData>;
+              preferences?: { theme?: 'dark' | 'light'; dashboardLayout?: Record<string, unknown>; technicalConfigs?: Record<string, unknown> };
+            } => ({})
+          ),
+        ]);
+      const localCfg = localSettingsRes?.settings;
+      const localPrefsLayout = localSettingsRes?.preferences?.dashboardLayout ?? {};
+      const localPrefsTech = localSettingsRes?.preferences?.technicalConfigs ?? {};
+      const mergedLocalUiPrefs =
+        Object.keys(localPrefsLayout).length > 0 || Object.keys(localPrefsTech).length > 0
+          ? normalizeUiPreferences({
+              ...localPrefsLayout,
+              ...(localPrefsTech.charts ? { charts: localPrefsTech.charts } : {}),
+            })
+          : uiPrefsRef.current;
+
+      const fsStore = await getFirestoreStore();
+      const counts = await fsStore.importLocalWorkspaceToCloud(uid, {
+        portfolios: (localPortsRes.portfolios ?? []).map((p) => ({
+          id: p.id,
+          name: p.name,
+          description: p.description,
+          strategyType: p.strategyType,
+          baseCurrency: p.baseCurrency,
+          costBasisMethod: p.costBasisMethod,
+          benchmarkSymbol: p.benchmarkSymbol,
+          isDefault: p.isDefault,
+          notes: p.notes,
+          accounts: p.accounts,
+          targets: p.targets,
+          transactions: p.transactions,
+        })),
+        watchlists: localWlRes.watchlists ?? [],
+        alerts: localWlRes.alerts ?? [],
+        theses: localJournalRes.theses ?? [],
+        notes: localJournalRes.notes ?? [],
+        portfolioAlertRules: localAlertRulesRes.rules ?? [],
+        screeners: localScreenersRes.screeners ?? [],
+        userSettings: {
+          costBasisMethod: (localCfg?.costBasisMethod as CostBasisMethod) || settingsRef.current.costBasisMethod,
+          allowShortPositions: localCfg?.allowShortPositions ?? settingsRef.current.allowShortPositions,
+          defaultBuyFeePct: Number(localCfg?.defaultBuyFeePct ?? settingsRef.current.defaultBuyFeePct),
+          defaultSellFeePct: Number(localCfg?.defaultSellFeePct ?? settingsRef.current.defaultSellFeePct),
+          dividendTaxPct: Number(localCfg?.dividendTaxPct ?? settingsRef.current.dividendTaxPct),
+          riskMaxVolatilityPct: Number(localCfg?.riskMaxVolatilityPct ?? settingsRef.current.riskMaxVolatilityPct),
+          riskMaxSingleStockPct: Number(localCfg?.riskMaxSingleStockPct ?? settingsRef.current.riskMaxSingleStockPct),
+          riskMaxSectorPct: Number(localCfg?.riskMaxSectorPct ?? settingsRef.current.riskMaxSectorPct),
+          riskMaxDrawdownPct: Number(localCfg?.riskMaxDrawdownPct ?? settingsRef.current.riskMaxDrawdownPct),
+          theme: localSettingsRes?.preferences?.theme ?? themeRef.current,
+          uiPreferences: mergedLocalUiPrefs,
+        },
+      });
+      await Promise.all([
+        refreshPortfolios(),
+        refreshWatchlists(),
+        refreshJournal(),
+        refreshPortfolioAlerts(),
+        refreshScreeners(),
+      ]);
+      setCloudSyncStatus('synced');
+      setCloudSyncError(null);
+      setCloudLastSyncedAt(new Date().toISOString());
+      notify(
+        'success',
+        `Impor selesai: ${counts.portfolios} portofolio (${counts.transactions} tx), ${counts.watchlists} watchlist, ${counts.alertRules} alert rule, ${counts.screeners} screener, ${counts.theses} tesis, ${counts.notes} catatan.`
+      );
+    } catch (err) {
+      const msg = await formatCloudErr(err);
+      setCloudSyncStatus('error');
+      setCloudSyncError(msg);
+      notify('error', msg);
+    }
+  }, [
+    apiFetch,
+    refreshPortfolios,
+    refreshWatchlists,
+    refreshJournal,
+    refreshPortfolioAlerts,
+    refreshScreeners,
+    notify,
+  ]);
+
   const addTransaction: TerminalContextValue['addTransaction'] = useCallback(
     async (input) => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          const matchedStock = input.symbol ? stocks.find((s) => s.symbol === input.symbol?.toUpperCase()) : null;
+          await fsStore.addCloudTransaction(uid, {
+            ...input,
+            assetName: matchedStock?.name ?? null,
+            sectorName: matchedStock?.sectorName ?? null,
+          });
+          await refreshPortfolios();
+          notify('success', `Transaksi ${input.txType} ${input.symbol ?? ''} disimpan ke Firestore.`);
+          return;
+        } catch (err) {
+          const msg = await formatCloudErr(err);
+          notify('error', msg);
+          throw new Error(msg);
+        }
+      }
       await apiFetch('/api/transactions', { method: 'POST', body: JSON.stringify(input) });
       await refreshPortfolios();
-      notify('success', `Transaksi ${input.txType} ${input.symbol ?? ''} berhasil disimpan ke PostgreSQL.`);
+      notify('success', `Transaksi ${input.txType} ${input.symbol ?? ''} berhasil disimpan.`);
     },
-    [apiFetch, refreshPortfolios, notify]
+    [apiFetch, refreshPortfolios, notify, stocks]
   );
 
   const deleteTransaction = useCallback(
     async (txId: string) => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        const ownerPort = rawCloudPortfolios.find((p) => p.transactions.some((tx) => tx.id === txId));
+        if (!ownerPort) return;
+        try {
+          const fsStore = await getFirestoreStore();
+          await fsStore.deleteCloudTransaction(uid, ownerPort.id, txId);
+          await refreshPortfolios();
+          notify('success', 'Transaksi dihapus dari Firestore dan posisi direkonsiliasi ulang.');
+          return;
+        } catch (err) {
+          notify('error', await formatCloudErr(err));
+          return;
+        }
+      }
       await apiFetch(`/api/transactions/${txId}`, { method: 'DELETE' });
       await refreshPortfolios();
       notify('success', 'Transaksi dihapus dan posisi direkonsiliasi ulang.');
     },
-    [apiFetch, refreshPortfolios, notify]
+    [apiFetch, refreshPortfolios, notify, rawCloudPortfolios]
   );
 
   const createPortfolio: TerminalContextValue['createPortfolio'] = useCallback(
@@ -1112,6 +1645,29 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
           ? input.initialCash
           : 0;
 
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          const pid = await fsStore.createCloudPortfolio(uid, {
+            name: cleanName,
+            description: cleanDesc,
+            strategyType: input.strategyType,
+            costBasisMethod: input.costBasisMethod,
+            isDefault: rawCloudPortfolios.length === 0,
+            initialCash: initialCash > 0 ? initialCash : undefined,
+          });
+          await refreshPortfolios({ throwOnError: true });
+          setActivePortfolioId(pid);
+          notify('success', `Portofolio "${cleanName}" berhasil dibuat di Firestore.`);
+          return;
+        } catch (err) {
+          const msg = await formatCloudErr(err);
+          notify('error', msg);
+          throw new Error(msg);
+        }
+      }
+
       try {
         const created = await apiFetch<{ id: string }>('/api/portfolios', {
           method: 'POST',
@@ -1125,9 +1681,41 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
         });
         await refreshPortfolios({ throwOnError: true });
         setActivePortfolioId(created.id);
-        notify('success', `Portofolio "${cleanName}" berhasil dibuat di Cloud SQL.`);
+        notify('success', `Portofolio "${cleanName}" berhasil dibuat.`);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'Gagal membuat portofolio baru.';
+        notify('error', msg);
+        throw err;
+      }
+    },
+    [apiFetch, refreshPortfolios, notify, rawCloudPortfolios.length]
+  );
+
+  const updatePortfolio: TerminalContextValue['updatePortfolio'] = useCallback(
+    async (portfolioId, patch) => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          await fsStore.updateCloudPortfolio(uid, portfolioId, patch);
+          await refreshPortfolios({ throwOnError: true });
+          notify('success', 'Portofolio diperbarui di Firestore.');
+          return;
+        } catch (err) {
+          const msg = await formatCloudErr(err);
+          notify('error', msg);
+          throw new Error(msg);
+        }
+      }
+      try {
+        await apiFetch(`/api/portfolios/${portfolioId}`, {
+          method: 'PATCH',
+          body: JSON.stringify(patch),
+        });
+        await refreshPortfolios({ throwOnError: true });
+        notify('success', 'Portofolio berhasil diperbarui.');
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Gagal memperbarui portofolio.';
         notify('error', msg);
         throw err;
       }
@@ -1137,6 +1725,20 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
 
   const deletePortfolio = useCallback(
     async (portfolioId: string) => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          await fsStore.deleteCloudPortfolio(uid, portfolioId);
+          await refreshPortfolios({ throwOnError: true });
+          notify('info', 'Portofolio berhasil dihapus dari Firestore.');
+          return;
+        } catch (err) {
+          const msg = await formatCloudErr(err);
+          notify('error', msg);
+          throw new Error(msg);
+        }
+      }
       try {
         await apiFetch(`/api/portfolios/${portfolioId}`, { method: 'DELETE' });
         await refreshPortfolios({ throwOnError: true });
@@ -1152,6 +1754,19 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
 
   const createBrokerAccount: TerminalContextValue['createBrokerAccount'] = useCallback(
     async (input) => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          await fsStore.createCloudBrokerAccount(uid, input);
+          await refreshPortfolios();
+          notify('success', `Akun sekuritas ${input.brokerName} disimpan ke Firestore.`);
+          return;
+        } catch (err) {
+          notify('error', await formatCloudErr(err));
+          return;
+        }
+      }
       await apiFetch('/api/accounts', { method: 'POST', body: JSON.stringify(input) });
       await refreshPortfolios();
       notify('success', `Akun sekuritas ${input.brokerName} ditambahkan.`);
@@ -1161,6 +1776,19 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
 
   const savePortfolioTargets = useCallback(
     async (portfolioId: string, targets: Array<{ symbol: string; targetWeightPct: number }>) => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          await fsStore.saveCloudPortfolioTargets(uid, portfolioId, targets);
+          await refreshPortfolios();
+          notify('success', 'Target bobot rebalancing disimpan ke Firestore.');
+          return;
+        } catch (err) {
+          notify('error', await formatCloudErr(err));
+          return;
+        }
+      }
       await apiFetch(`/api/portfolios/${portfolioId}/targets`, {
         method: 'PUT',
         body: JSON.stringify({ targets }),
@@ -1174,6 +1802,29 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
   const addWatchlistItem = useCallback(
     async (watchlistId: string, symbol: string, targetBuyPrice?: number, note?: string) => {
       const sym = symbol.toUpperCase();
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          let targetWid = watchlistId;
+          if (!targetWid || !watchlists.some((w) => w.id === targetWid)) {
+            targetWid = await fsStore.createCloudWatchlist(uid, { name: 'Daftar Pantauan Utama' });
+          }
+          const st = stocks.find((s) => s.symbol === sym);
+          await fsStore.addCloudWatchlistItem(uid, targetWid, {
+            symbol: sym,
+            name: st?.name ?? sym,
+            targetBuyPrice,
+            note,
+          });
+          await refreshWatchlists();
+          notify('success', `${sym} ditambahkan ke watchlist Firestore.`);
+          return;
+        } catch (err) {
+          notify('error', await formatCloudErr(err));
+          return;
+        }
+      }
       await apiFetch(`/api/watchlists/${watchlistId}/items`, {
         method: 'POST',
         body: JSON.stringify({ symbol: sym, targetBuyPrice, note }),
@@ -1181,11 +1832,50 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
       await refreshWatchlists();
       notify('success', `${sym} ditambahkan ke watchlist.`);
     },
+    [apiFetch, refreshWatchlists, notify, watchlists, stocks]
+  );
+
+  const updateWatchlistItem: TerminalContextValue['updateWatchlistItem'] = useCallback(
+    async (watchlistId, itemId, patch) => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          await fsStore.updateCloudWatchlistItem(uid, watchlistId, itemId, patch);
+          await refreshWatchlists();
+          notify('success', 'Item watchlist diperbarui di Firestore.');
+          return;
+        } catch (err) {
+          const msg = await formatCloudErr(err);
+          notify('error', msg);
+          throw new Error(msg);
+        }
+      }
+      await apiFetch(`/api/watchlists/${watchlistId}/items/${itemId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+      await refreshWatchlists();
+      notify('success', 'Item watchlist diperbarui.');
+    },
     [apiFetch, refreshWatchlists, notify]
   );
 
   const removeWatchlistItem = useCallback(
     async (watchlistId: string, itemId: string) => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          await fsStore.removeCloudWatchlistItem(uid, watchlistId, itemId);
+          await refreshWatchlists();
+          notify('info', 'Item dihapus dari watchlist Firestore.');
+          return;
+        } catch (err) {
+          notify('error', await formatCloudErr(err));
+          return;
+        }
+      }
       await apiFetch(`/api/watchlists/${watchlistId}/items/${itemId}`, { method: 'DELETE' });
       await refreshWatchlists();
       notify('info', 'Item dihapus dari watchlist.');
@@ -1196,6 +1886,19 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
   const createAlert = useCallback(
     async (symbol: string, conditionType: string, thresholdValue: number) => {
       const sym = symbol.toUpperCase();
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          await fsStore.createCloudAlert(uid, { symbol: sym, conditionType, thresholdValue });
+          await refreshWatchlists();
+          notify('success', `Alert harga ${sym} disimpan ke Firestore.`);
+          return;
+        } catch (err) {
+          notify('error', await formatCloudErr(err));
+          return;
+        }
+      }
       await apiFetch('/api/alerts', {
         method: 'POST',
         body: JSON.stringify({ symbol: sym, conditionType, thresholdValue }),
@@ -1206,8 +1909,54 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
     [apiFetch, refreshWatchlists, notify]
   );
 
+  const updateAlert: TerminalContextValue['updateAlert'] = useCallback(
+    async (alertId, patch) => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          await fsStore.updateCloudAlert(uid, alertId, patch);
+          await refreshWatchlists();
+          notify('success', 'Alert diperbarui di Firestore.');
+          return;
+        } catch (err) {
+          const msg = await formatCloudErr(err);
+          notify('error', msg);
+          throw new Error(msg);
+        }
+      }
+      await apiFetch(`/api/alerts/${alertId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+      await refreshWatchlists();
+      notify('success', 'Alert berhasil diperbarui.');
+    },
+    [apiFetch, refreshWatchlists, notify]
+  );
+
+  const toggleAlert = useCallback(
+    async (alertId: string, isActive: boolean) => {
+      await updateAlert(alertId, { isActive });
+    },
+    [updateAlert]
+  );
+
   const deleteAlert = useCallback(
     async (alertId: string) => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          await fsStore.deleteCloudAlert(uid, alertId);
+          await refreshWatchlists();
+          notify('info', 'Alert dihapus dari Firestore.');
+          return;
+        } catch (err) {
+          notify('error', await formatCloudErr(err));
+          return;
+        }
+      }
       await apiFetch(`/api/alerts/${alertId}`, { method: 'DELETE' });
       await refreshWatchlists();
       notify('info', 'Alert dihapus.');
@@ -1217,6 +1966,19 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
 
   const createThesis: TerminalContextValue['createThesis'] = useCallback(
     async (input) => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          await fsStore.createCloudThesis(uid, input);
+          await refreshJournal();
+          notify('success', 'Tesis investasi disimpan ke Firestore.');
+          return;
+        } catch (err) {
+          notify('error', await formatCloudErr(err));
+          return;
+        }
+      }
       await apiFetch('/api/journal/theses', { method: 'POST', body: JSON.stringify(input) });
       await refreshJournal();
       notify('success', 'Tesis investasi disimpan.');
@@ -1224,8 +1986,69 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
     [apiFetch, refreshJournal, notify]
   );
 
+  const updateThesis: TerminalContextValue['updateThesis'] = useCallback(
+    async (thesisId, patch) => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          await fsStore.updateCloudThesis(uid, thesisId, patch);
+          await refreshJournal();
+          notify('success', 'Tesis investasi diperbarui di Firestore.');
+          return;
+        } catch (err) {
+          const msg = await formatCloudErr(err);
+          notify('error', msg);
+          throw new Error(msg);
+        }
+      }
+      await apiFetch(`/api/journal/theses/${thesisId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+      await refreshJournal();
+      notify('success', 'Tesis investasi berhasil diperbarui.');
+    },
+    [apiFetch, refreshJournal, notify]
+  );
+
+  const deleteThesis = useCallback(
+    async (thesisId: string) => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          await fsStore.deleteCloudThesis(uid, thesisId);
+          await refreshJournal();
+          notify('info', 'Tesis investasi dihapus dari Firestore.');
+          return;
+        } catch (err) {
+          notify('error', await formatCloudErr(err));
+          return;
+        }
+      }
+      await apiFetch(`/api/journal/theses/${thesisId}`, { method: 'DELETE' });
+      await refreshJournal();
+      notify('info', 'Tesis investasi dihapus.');
+    },
+    [apiFetch, refreshJournal, notify]
+  );
+
   const createNote: TerminalContextValue['createNote'] = useCallback(
     async (input) => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          await fsStore.createCloudNote(uid, input);
+          await refreshJournal();
+          notify('success', 'Catatan riset disimpan ke Firestore.');
+          return;
+        } catch (err) {
+          notify('error', await formatCloudErr(err));
+          return;
+        }
+      }
       await apiFetch('/api/journal/notes', { method: 'POST', body: JSON.stringify(input) });
       await refreshJournal();
       notify('success', 'Catatan riset disimpan.');
@@ -1233,9 +2056,75 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
     [apiFetch, refreshJournal, notify]
   );
 
+  const updateNote: TerminalContextValue['updateNote'] = useCallback(
+    async (noteId, patch) => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          await fsStore.updateCloudNote(uid, noteId, patch);
+          await refreshJournal();
+          notify('success', 'Catatan riset diperbarui di Firestore.');
+          return;
+        } catch (err) {
+          const msg = await formatCloudErr(err);
+          notify('error', msg);
+          throw new Error(msg);
+        }
+      }
+      await apiFetch(`/api/journal/notes/${noteId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+      await refreshJournal();
+      notify('success', 'Catatan riset berhasil diperbarui.');
+    },
+    [apiFetch, refreshJournal, notify]
+  );
+
+  const deleteNote = useCallback(
+    async (noteId: string) => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          await fsStore.deleteCloudNote(uid, noteId);
+          await refreshJournal();
+          notify('info', 'Catatan riset dihapus dari Firestore.');
+          return;
+        } catch (err) {
+          notify('error', await formatCloudErr(err));
+          return;
+        }
+      }
+      await apiFetch(`/api/journal/notes/${noteId}`, { method: 'DELETE' });
+      await refreshJournal();
+      notify('info', 'Catatan riset dihapus.');
+    },
+    [apiFetch, refreshJournal, notify]
+  );
+
   const updateSettings = useCallback(
     async (patch: Partial<UserSettingsData>) => {
-      setSettings((prev) => ({ ...prev, ...patch }));
+      const nextSettings: UserSettingsData = { ...settingsRef.current, ...patch };
+      setSettings(nextSettings);
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          await fsStore.saveCloudUserSettings(uid, {
+            ...nextSettings,
+            theme: themeRef.current,
+            uiPreferences: uiPrefsRef.current,
+          });
+          notify('success', 'Pengaturan disimpan ke Firestore.');
+          return;
+        } catch (err) {
+          const msg = await formatCloudErr(err);
+          notify('error', msg);
+          throw new Error(msg);
+        }
+      }
       await apiFetch('/api/settings', { method: 'PATCH', body: JSON.stringify(patch) });
       notify('success', 'Pengaturan diperbarui.');
     },
@@ -1260,6 +2149,34 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
     setLocalSystemNotifications(
       readStorage<PortfolioNotificationEvent[]>(`wt_local_notifs_${currentUserId}`, [])
     );
+
+    const uid = cloudUidRef.current;
+    if (uid) {
+      try {
+        const fsStore = await getFirestoreStore();
+        const cloudCfg = await fsStore.fetchCloudUserSettings(uid);
+        if (cloudCfg) {
+          setSettings({
+            costBasisMethod: cloudCfg.costBasisMethod,
+            allowShortPositions: cloudCfg.allowShortPositions,
+            defaultBuyFeePct: cloudCfg.defaultBuyFeePct,
+            defaultSellFeePct: cloudCfg.defaultSellFeePct,
+            dividendTaxPct: cloudCfg.dividendTaxPct,
+            riskMaxVolatilityPct: cloudCfg.riskMaxVolatilityPct,
+            riskMaxSingleStockPct: cloudCfg.riskMaxSingleStockPct,
+            riskMaxSectorPct: cloudCfg.riskMaxSectorPct,
+            riskMaxDrawdownPct: cloudCfg.riskMaxDrawdownPct,
+          });
+          setTheme(cloudCfg.theme);
+          if (cloudCfg.uiPreferences) {
+            setUiPreferences(normalizeUiPreferences(cloudCfg.uiPreferences));
+          }
+        }
+      } catch {
+        // ignore transient errors on settings refresh
+      }
+      return;
+    }
 
     try {
       const res = await apiFetch<{
@@ -1303,9 +2220,120 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
     }
   }, [apiFetch, theme]);
 
+  const dispatchCloudTriggeredAlerts = useCallback(
+    (triggered: PortfolioNotificationEvent[]) => {
+      if (triggered.length === 0) return;
+      setLocalSystemNotifications((prev) => [...triggered, ...prev].slice(0, 80));
+      const prefs = uiPrefsRef.current;
+      let playedSound = false;
+      for (const n of triggered) {
+        if (!seenNotifIdsRef.current.has(n.id)) {
+          seenNotifIdsRef.current.add(n.id);
+          const cat = inferNotificationCategory(n);
+          if (!isCategoryAllowed(cat, prefs)) continue;
+          notify(n.severity === 'positive' ? 'success' : 'error', `${n.title}: ${n.message}`);
+          if (prefs.notifications.sound && !playedSound) {
+            playedSound = true;
+            playNotificationChime();
+          }
+          if (prefs.notifications.desktop) {
+            void triggerBrowserNotification(n.title, n.message, n.actionRoute);
+          }
+        }
+      }
+    },
+    [notify, isCategoryAllowed]
+  );
+
+  const evaluateCloudRulesNow = useCallback(
+    async (uid: string, rulesToEval: PortfolioAlertRule[], portfolioId?: string): Promise<PortfolioNotificationEvent[]> => {
+      const priceMap: Record<string, number> = {};
+      for (const s of stocksRef.current) {
+        priceMap[s.symbol] = s.close;
+      }
+      const targetPorts = portfolioId
+        ? rawCloudPortfoliosRef.current.filter((p) => p.id === portfolioId)
+        : rawCloudPortfoliosRef.current;
+
+      const allNotifs: PortfolioNotificationEvent[] = [];
+      const allTriggeredIds: string[] = [];
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+
+      for (const port of targetPorts) {
+        const portRules = rulesToEval.filter((r) => r.portfolioId === port.id);
+        if (portRules.length === 0) continue;
+        const summary = reconcilePortfolioLedger(
+          port.transactions,
+          priceMap,
+          port.costBasisMethod,
+          settingsRef.current.allowShortPositions
+        );
+        const snapshots: HoldingAlertSnapshot[] = summary.holdings.map((h) => ({
+          symbol: h.symbol,
+          assetName: h.assetName,
+          units: h.units,
+          avgCost: h.avgCost,
+          marketPrice: h.marketPrice,
+          unrealizedPnl: h.unrealizedPnl,
+          unrealizedPnlPct: h.unrealizedPnlPct,
+        }));
+        const res = evaluatePortfolioAlertRules(
+          portRules,
+          snapshots,
+          nowMs,
+          () => `local-par-${nowMs}-${Math.random().toString(36).slice(2, 7)}`
+        );
+        if (res.notifications.length > 0) {
+          allNotifs.push(...res.notifications);
+          allTriggeredIds.push(...res.triggeredRuleIds);
+        }
+      }
+
+      if (allTriggeredIds.length > 0) {
+        try {
+          const fsStore = await getFirestoreStore();
+          await fsStore.markCloudPortfolioAlertRulesTriggered(uid, allTriggeredIds, nowIso);
+        } catch {
+          // still emit local notification even if timestamp mark encounters transient issue
+        }
+        const triggeredSet = new Set(allTriggeredIds);
+        setDbPortfolioAlertRules((prev) =>
+          prev.map((r) =>
+            triggeredSet.has(r.id) ? { ...r, lastTriggeredAt: nowIso, lastEvaluatedAt: nowIso } : r
+          )
+        );
+        dispatchCloudTriggeredAlerts(allNotifs);
+      }
+
+      return allNotifs;
+    },
+    [dispatchCloudTriggeredAlerts]
+  );
+
   const createPortfolioAlertRule: TerminalContextValue['createPortfolioAlertRule'] = useCallback(
     async (input) => {
       const cleanSymbol = input.symbol.trim().toUpperCase();
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          const created = await fsStore.createCloudPortfolioAlertRule(uid, {
+            ...input,
+            symbol: cleanSymbol,
+          });
+          setDbPortfolioAlertRules((prev) => [created, ...prev]);
+          const triggered = await evaluateCloudRulesNow(uid, [created], input.portfolioId);
+          if (triggered.length === 0) {
+            notify('success', `Aturan alert ${cleanSymbol} disimpan ke Firestore.`);
+          }
+          return created;
+        } catch (err) {
+          const msg = await formatCloudErr(err);
+          notify('error', msg);
+          throw new Error(msg);
+        }
+      }
       const res = await apiFetch<{
         rule: PortfolioAlertRule;
         triggeredNotifications: PortfolioNotificationEvent[];
@@ -1324,11 +2352,35 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
       }
       return res.rule;
     },
-    [apiFetch, refreshPortfolioAlerts, ingestTriggeredNotifications, notify]
+    [apiFetch, refreshPortfolioAlerts, ingestTriggeredNotifications, evaluateCloudRulesNow, notify]
   );
 
   const updatePortfolioAlertRule: TerminalContextValue['updatePortfolioAlertRule'] = useCallback(
     async (ruleId, patch) => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          const shouldResetTrigger =
+            patch.resetTrigger === true || patch.thresholdValue !== undefined || patch.isActive === true;
+          await fsStore.updateCloudPortfolioAlertRule(uid, ruleId, {
+            ...patch,
+            resetTrigger: shouldResetTrigger,
+          });
+          const refreshedRules = await fsStore.fetchCloudPortfolioAlertRules(uid);
+          setDbPortfolioAlertRules(refreshedRules);
+          const updatedRule = refreshedRules.find((r) => r.id === ruleId);
+          if (updatedRule && updatedRule.isActive) {
+            await evaluateCloudRulesNow(uid, [updatedRule], updatedRule.portfolioId);
+          }
+          notify('info', 'Status aturan alert diperbarui di Firestore.');
+          return;
+        } catch (err) {
+          const msg = await formatCloudErr(err);
+          notify('error', msg);
+          throw new Error(msg);
+        }
+      }
       const res = await apiFetch<{
         rule: PortfolioAlertRule;
         triggeredNotifications: PortfolioNotificationEvent[];
@@ -1342,11 +2394,24 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
       }
       notify('info', 'Status aturan alert diperbarui.');
     },
-    [apiFetch, refreshPortfolioAlerts, ingestTriggeredNotifications, notify]
+    [apiFetch, refreshPortfolioAlerts, ingestTriggeredNotifications, evaluateCloudRulesNow, notify]
   );
 
   const deletePortfolioAlertRule = useCallback(
     async (ruleId: string) => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          await fsStore.deleteCloudPortfolioAlertRule(uid, ruleId);
+          setDbPortfolioAlertRules((prev) => prev.filter((r) => r.id !== ruleId));
+          notify('info', 'Aturan alert dihapus dari Firestore.');
+          return;
+        } catch (err) {
+          notify('error', await formatCloudErr(err));
+          return;
+        }
+      }
       await apiFetch(`/api/portfolio-alerts/${ruleId}`, { method: 'DELETE' });
       await refreshPortfolioAlerts();
       notify('info', 'Aturan alert dihapus.');
@@ -1356,6 +2421,14 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
 
   const evaluatePortfolioAlertsNow = useCallback(
     async (portfolioId?: string): Promise<number> => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        const triggered = await evaluateCloudRulesNow(uid, alertRulesRef.current, portfolioId);
+        if (triggered.length === 0) {
+          notify('info', 'Evaluasi selesai: belum ada posisi yang melewati ambang batas.');
+        }
+        return triggered.length;
+      }
       const res = await apiFetch<{ notifications: PortfolioNotificationEvent[] }>('/api/portfolio-alerts/evaluate', {
         method: 'POST',
         body: JSON.stringify({ portfolioId }),
@@ -1368,7 +2441,62 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
       }
       return res.notifications?.length ?? 0;
     },
-    [apiFetch, refreshPortfolioAlerts, ingestTriggeredNotifications, notify]
+    [apiFetch, refreshPortfolioAlerts, ingestTriggeredNotifications, evaluateCloudRulesNow, notify]
+  );
+
+  const createScreener: TerminalContextValue['createScreener'] = useCallback(
+    async (input) => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          const created = await fsStore.createCloudScreener(uid, input);
+          await refreshScreeners();
+          notify('success', `Screener "${created.name}" disimpan ke Firestore.`);
+          return created;
+        } catch (err) {
+          const msg = await formatCloudErr(err);
+          notify('error', msg);
+          throw new Error(msg);
+        }
+      }
+      const created = await apiFetch<SavedScreenerRecord>('/api/screeners', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: input.name,
+          description: input.description ?? undefined,
+          logicOperator: input.logicOperator,
+          conditions: input.conditions,
+          customFormula: input.customFormula ?? undefined,
+        }),
+      });
+      await refreshScreeners();
+      notify('success', `Konfigurasi screener "${input.name}" disimpan.`);
+      return created;
+    },
+    [apiFetch, refreshScreeners, notify]
+  );
+
+  const deleteScreener = useCallback(
+    async (screenerId: string) => {
+      const uid = cloudUidRef.current;
+      if (uid) {
+        try {
+          const fsStore = await getFirestoreStore();
+          await fsStore.deleteCloudScreener(uid, screenerId);
+          setScreeners((prev) => prev.filter((s) => s.id !== screenerId));
+          notify('info', 'Screener dihapus dari Firestore.');
+          return;
+        } catch (err) {
+          notify('error', await formatCloudErr(err));
+          return;
+        }
+      }
+      await apiFetch(`/api/screeners/${screenerId}`, { method: 'DELETE' });
+      setScreeners((prev) => prev.filter((s) => s.id !== screenerId));
+      notify('info', 'Screener dihapus.');
+    },
+    [apiFetch, notify]
   );
 
   const updateUiPreferences = useCallback(
@@ -1391,8 +2519,32 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
                 notifications: { ...prev.notifications, ...(updater.notifications ?? {}) },
               };
         computed = normalizeUiPreferences(nextRaw);
+        uiPrefsRef.current = computed;
         return computed;
       });
+
+      const uid = cloudUidRef.current;
+      if (uid) {
+        if (uiPrefSyncTimerRef.current !== null) {
+          window.clearTimeout(uiPrefSyncTimerRef.current);
+        }
+        uiPrefSyncTimerRef.current = window.setTimeout(() => {
+          uiPrefSyncTimerRef.current = null;
+          void getFirestoreStore()
+            .then((fsStore) =>
+              fsStore.saveCloudUserSettings(uid, {
+                ...settingsRef.current,
+                theme: themeRef.current,
+                uiPreferences: uiPrefsRef.current,
+              })
+            )
+            .catch(() => {
+              // Keep local preference active if transient network error
+            });
+        }, 550);
+        return;
+      }
+
       try {
         await apiFetch('/api/settings', {
           method: 'PATCH',
@@ -1547,10 +2699,12 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
       setDbPortfolioNotifications((prev) =>
         prev.map((n) => (!portfolioId || n.portfolioId === portfolioId ? { ...n, isRead: true, readAt } : n))
       );
-      await apiFetch('/api/portfolio-notifications/read-all', {
-        method: 'POST',
-        body: JSON.stringify({ portfolioId }),
-      });
+      if (!cloudUidRef.current) {
+        await apiFetch('/api/portfolio-notifications/read-all', {
+          method: 'POST',
+          body: JSON.stringify({ portfolioId }),
+        });
+      }
       notify('info', 'Semua notifikasi ditandai sudah dibaca.');
     },
     [apiFetch, notify]
@@ -1594,6 +2748,16 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
         deleteWorkspaceUser,
         isAuthenticated: true,
         authLoading,
+        cloudUser,
+        cloudAuthReady,
+        cloudSyncEnabled,
+        cloudSyncStatus,
+        cloudSyncError,
+        cloudLastSyncedAt,
+        signInToCloud,
+        signOutFromCloud,
+        importLocalToCloud,
+        refreshCloudData,
         apiFetch,
         stocks,
         overview,
@@ -1610,6 +2774,7 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
         addTransaction,
         deleteTransaction,
         createPortfolio,
+        updatePortfolio,
         deletePortfolio,
         createBrokerAccount,
         savePortfolioTargets,
@@ -1617,14 +2782,21 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
         alerts,
         refreshWatchlists,
         addWatchlistItem,
+        updateWatchlistItem,
         removeWatchlistItem,
         createAlert,
+        updateAlert,
+        toggleAlert,
         deleteAlert,
         theses,
         notes,
         refreshJournal,
         createThesis,
+        updateThesis,
+        deleteThesis,
         createNote,
+        updateNote,
+        deleteNote,
         settings,
         updateSettings,
         refreshWorkspaceSettingsAndState,
@@ -1632,6 +2804,10 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
         updateUiPreferences,
         applyDashboardWorkspacePreset,
         resetUiPreferences,
+        screeners,
+        refreshScreeners,
+        createScreener,
+        deleteScreener,
         lastBacktestResult,
         setLastBacktestResult,
         portfolioAlertRules,

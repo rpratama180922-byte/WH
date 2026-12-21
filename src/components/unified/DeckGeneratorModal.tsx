@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Download, FileJson, FileSpreadsheet, Loader2, Presentation, X } from 'lucide-react';
 import type { UnifiedModuleSpec } from '../../lib/core/platformArchitecture.ts';
 import { buildStorylineSpec, downloadJson, specFilename, type DeckContextInput, type DeckMode } from '../../lib/deckIntelligence.ts';
@@ -6,6 +6,7 @@ import { buildStorylineSpec, downloadJson, specFilename, type DeckContextInput, 
 type QaItem = { rule: string; detail: string };
 type QaReport = { status?: string; passed?: boolean; schemaValid?: boolean; failCount?: number; warnCount?: number; passCount?: number; summary?: string; fails?: QaItem[]; warns?: QaItem[]; notes?: string[] };
 type JobState = { jobId?: string; status?: string; check?: string; error?: string; pptxReady?: boolean; xlsxReady?: boolean; qa?: QaReport };
+type DeckEngineStatus = { engine?: 'hire-your-mck' | 'builtin-ooxml'; pythonAvailable?: boolean; fallbackActive?: boolean; message?: string };
 
 export function DeckGeneratorModal({ open, onClose, module, activeTab, deckContext }: { open: boolean; onClose: () => void; module: UnifiedModuleSpec; activeTab: string; deckContext?: Partial<DeckContextInput>; }) {
   const activeTabLabel = module.subTabs.find((t) => t.id === activeTab)?.label ?? activeTab;
@@ -16,6 +17,26 @@ export function DeckGeneratorModal({ open, onClose, module, activeTab, deckConte
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [job, setJob] = useState<JobState>({});
+  const [engineInfo, setEngineInfo] = useState<DeckEngineStatus | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    fetch('/api/deck/status')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!cancelled && d && typeof d === 'object') setEngineInfo(d as DeckEngineStatus);
+      })
+      .catch(() => {
+        if (!cancelled) setEngineInfo(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
+  const engineLabel = engineInfo?.engine === 'hire-your-mck' ? 'hire-your-mck (Python)' : 'Built-in OOXML';
+  const qaTitle = engineInfo?.engine === 'hire-your-mck' ? 'hire-your-mck QA' : 'Built-in OOXML QA';
 
   const context: DeckContextInput = useMemo(() => ({
     moduleId: module.id, moduleTitle: module.title, activeTab, activeTabLabel,
@@ -43,21 +64,22 @@ export function DeckGeneratorModal({ open, onClose, module, activeTab, deckConte
       if (r.ok) {
         const data = await r.json();
         downloadJson(`${filenameBase}.qa.json`, { generatedAt: new Date().toISOString(), module: module.code, quality: spec.quality, jobId: job.jobId, status: data?.status, qa: data?.qa, check: data?.check, renderLog: data?.renderLog });
-        setStatus('QA JSON (hire-your-mck check report) downloaded.');
+        setStatus(`QA JSON (${engineLabel} report) downloaded.`);
         return;
       }
     }
-    downloadJson(`${filenameBase}.qa.json`, { generatedAt: new Date().toISOString(), module: module.code, quality: spec.quality, job, notes: ['hire-your-mck check/render log is included when backend job completes.'] });
-    setStatus('QA JSON downloaded (local quality only; run Render to include hire-your-mck check).');
+    downloadJson(`${filenameBase}.qa.json`, { generatedAt: new Date().toISOString(), module: module.code, quality: spec.quality, job, notes: [`${engineLabel} check/render log is included when backend job completes.`] });
+    setStatus('QA JSON downloaded (local quality only; run Render to include full QA check).');
   };
 
-  const downloadJobFile = async (type: 'pptx' | 'xlsx' | 'json') => {
+  const downloadJobFile = async (type: 'pptx' | 'xlsx' | 'json' | 'original') => {
     if (!job.jobId) return;
     const r = await fetch(`/api/deck/jobs/${encodeURIComponent(job.jobId)}/download?type=${type}`);
     if (!r.ok) { setStatus(`Download ${type} gagal (${r.status}).`); return; }
     const blob = await r.blob();
     const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url;
-    a.download = `${filenameBase}.${type === 'xlsx' ? 'sources.xlsx' : type === 'json' ? 'storyline.json' : 'pptx'}`; a.click(); URL.revokeObjectURL(url);
+    const suffix = type === 'xlsx' ? 'sources.xlsx' : type === 'json' ? 'storyline.json' : type === 'original' ? 'wealthrio.json' : 'pptx';
+    a.download = `${filenameBase}.${suffix}`; a.click(); URL.revokeObjectURL(url);
   };
 
   const renderViaBackend = async () => {
@@ -103,23 +125,45 @@ export function DeckGeneratorModal({ open, onClose, module, activeTab, deckConte
             <label className="block text-[11px] text-[var(--wt-muted)]">Mode<select className="wt-input mt-1 w-full" value={mode} onChange={(e) => setMode(e.target.value as DeckMode)}><option value="executive">Executive Briefing</option><option value="standard">Standard Research Deck</option><option value="deep">Deep Research Deck</option><option value="single">Single-Slide Insight</option><option value="storyline">Storyline Preview</option></select></label>
             <label className="block text-[11px] text-[var(--wt-muted)]">Audience<input className="wt-input mt-1 w-full" value={audience} onChange={(e) => setAudience(e.target.value)} /></label>
             <label className="block text-[11px] text-[var(--wt-muted)]">Theme<select className="wt-input mt-1 w-full" value={theme} onChange={(e) => setTheme(e.target.value)}><option value="navy">Navy</option><option value="crimson">Crimson</option><option value="forest">Forest</option><option value="mono">Mono</option><option value="vivid">Vivid</option><option value="slate">Slate</option><option value="terracotta">Terracotta</option></select></label>
-            <div className="rounded-xl border border-[var(--wt-border)] p-3 text-[11px] text-[var(--wt-muted)] space-y-1"><div><span className="text-[var(--wt-text)]">Module:</span> {module.code} — {module.title}</div><div><span className="text-[var(--wt-text)]">Active tab:</span> {activeTabLabel}</div><div><span className="text-[var(--wt-text)]">Evidence points:</span> {spec.data_points.length} ({spec.quality.missing_count} missing)</div><div><span className="text-[var(--wt-text)]">No fabricated numbers:</span> Yes</div></div>
+            <div className="rounded-xl border border-[var(--wt-border)] p-3 text-[11px] text-[var(--wt-muted)] space-y-1">
+              <div><span className="text-[var(--wt-text)]">Module:</span> {module.code} — {module.title}</div>
+              <div><span className="text-[var(--wt-text)]">Active tab:</span> {activeTabLabel}</div>
+              <div><span className="text-[var(--wt-text)]">Evidence points:</span> {spec.data_points.length} ({spec.quality.missing_count} missing)</div>
+              <div><span className="text-[var(--wt-text)]">No fabricated numbers:</span> Yes</div>
+              <div className="pt-1 border-t border-[var(--wt-border)]/60 flex items-center justify-between gap-2">
+                <span className="text-[var(--wt-text)]">Engine:</span>
+                <span className={`font-mono text-[10px] font-semibold ${engineInfo?.fallbackActive ? 'text-amber-600 dark:text-amber-300' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                  {engineInfo ? engineLabel : 'Checking...'}
+                </span>
+              </div>
+              {engineInfo?.fallbackActive && (
+                <div className="text-[10px] text-amber-700/90 dark:text-amber-300/90 leading-snug">
+                  Mode fallback aktif: Python hire-your-mck tidak tersedia; PPTX &amp; XLSX dibuat langsung oleh renderer OOXML bawaan.
+                </div>
+              )}
+            </div>
             <div className="flex flex-col gap-2">
               <button type="button" onClick={downloadSpec} className="wt-btn-secondary justify-center"><FileJson className="w-4 h-4" />Download Spec JSON</button>
               <button type="button" onClick={downloadQa} className="wt-btn-secondary justify-center"><FileSpreadsheet className="w-4 h-4" />Download QA JSON</button>
               <button type="button" onClick={renderViaBackend} disabled={busy} className="wt-btn-primary justify-center disabled:opacity-60">{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}Render / Download PPTX</button>
-              {job.jobId && job.status === 'completed' && <div className="flex gap-2"><button type="button" onClick={() => downloadJobFile('xlsx')} className="wt-btn-secondary flex-1 justify-center text-[11px]">Sources XLSX</button><button type="button" onClick={() => downloadJobFile('json')} className="wt-btn-secondary flex-1 justify-center text-[11px]">Job Spec JSON</button></div>}
+              {job.jobId && job.status === 'completed' && (
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button type="button" onClick={() => void downloadJobFile('xlsx')} className="wt-btn-secondary justify-center text-[10.5px] !px-1.5">XLSX</button>
+                  <button type="button" onClick={() => void downloadJobFile('json')} className="wt-btn-secondary justify-center text-[10.5px] !px-1.5">Storyline</button>
+                  <button type="button" onClick={() => void downloadJobFile('original')} className="wt-btn-secondary justify-center text-[10.5px] !px-1.5">Raw Spec</button>
+                </div>
+              )}
             </div>
             {status && <div className="text-[11px] text-[var(--wt-muted)] rounded-lg border border-[var(--wt-border)] p-2">{status}</div>}
             {job.qa && <div className="text-[11px] rounded-lg border border-[var(--wt-border)] p-2 space-y-1">
-              <div className="flex items-center justify-between gap-2"><span className="font-semibold text-[var(--wt-text)]">hire-your-mck QA</span><span className={job.qa.status === 'pass' ? 'text-emerald-400' : job.qa.status === 'warn' ? 'text-amber-400' : 'text-red-400'}>{String(job.qa.status || 'unknown').toUpperCase()}</span></div>
+              <div className="flex items-center justify-between gap-2"><span className="font-semibold text-[var(--wt-text)]">{qaTitle}</span><span className={job.qa.status === 'pass' ? 'text-emerald-400' : job.qa.status === 'warn' ? 'text-amber-400' : 'text-red-400'}>{String(job.qa.status || 'unknown').toUpperCase()}</span></div>
               <div className="text-[var(--wt-muted)]">Schema: {job.qa.schemaValid ? 'valid' : 'INVALID'} · fail {job.qa.failCount ?? 0} · warn {job.qa.warnCount ?? 0}</div>
               {job.qa.summary && <div className="text-[10px] text-[var(--wt-muted)]">{job.qa.summary}</div>}
               {!!job.qa.fails?.length && <details className="text-[10px] text-red-400"><summary className="cursor-pointer">{job.qa.fails.length} failure(s)</summary><ul className="mt-1 space-y-0.5">{job.qa.fails.slice(0, 12).map((f, i) => <li key={i}><span className="font-mono">{f.rule}</span> {f.detail}</li>)}</ul></details>}
               {!!job.qa.warns?.length && <details className="text-[10px] text-amber-400/90"><summary className="cursor-pointer">{job.qa.warns.length} warning(s)</summary><ul className="mt-1 space-y-0.5">{job.qa.warns.slice(0, 12).map((w, i) => <li key={i}><span className="font-mono">{w.rule}</span> {w.detail}</li>)}</ul></details>}
               {!!job.qa.notes?.length && <ul className="text-[10px] text-[var(--wt-muted)] list-disc pl-4">{job.qa.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
             </div>}
-            {job.check && <details className="text-[10px] text-[var(--wt-muted)] rounded-lg border border-[var(--wt-border)] p-2"><summary className="cursor-pointer">hire-your-mck check log</summary><pre className="mt-2 whitespace-pre-wrap">{job.check.slice(-2000)}</pre></details>}
+            {job.check && <details className="text-[10px] text-[var(--wt-muted)] rounded-lg border border-[var(--wt-border)] p-2"><summary className="cursor-pointer">{engineLabel} QA log</summary><pre className="mt-2 whitespace-pre-wrap">{job.check.slice(-2000)}</pre></details>}
             {job.error && <div className="text-[11px] text-red-400 rounded-lg border border-red-500/30 p-2">{job.error.slice(-1000)}</div>}
           </div>
           <div className="space-y-3 min-w-0">

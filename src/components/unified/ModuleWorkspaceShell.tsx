@@ -38,9 +38,9 @@ export function ModuleWorkspaceShell({
     subject: deckContext?.subject || module.subTabs.find((t) => t.id === activeTab)?.label || module.title,
     summary: deckContext?.summary || module.description,
     metrics: deckContext?.metrics ?? [
-      { label: 'Module', value: `${module.code} — ${module.title}`, source: 'WealthRio platform architecture' },
-      { label: 'Active tab', value: module.subTabs.find((t) => t.id === activeTab)?.label ?? activeTab, source: 'Current workspace' },
-      { label: 'Market snapshot date', value: overview?.freshness?.latestDate ?? 'INSUFFICIENT DATA', source: 'Local market snapshot' },
+      { label: 'Modul', value: `${module.code} — ${module.title}`, source: 'Arsitektur platform WealthRio' },
+      { label: 'Tab Aktif', value: module.subTabs.find((t) => t.id === activeTab)?.label ?? activeTab, source: 'Ruang kerja aktif' },
+      { label: 'Tanggal Snapshot Pasar', value: overview?.freshness?.latestDate ?? 'DATA BELUM TERSEDIA', source: 'Snapshot pasar lokal' },
     ],
     findings: deckContext?.findings,
     risks: deckContext?.risks ?? module.onlineOnlyActions.map((x) => `Keterbatasan: ${x}`),
@@ -87,7 +87,7 @@ export function ModuleWorkspaceShell({
               data-testid="generate-deck-button"
             >
               <Presentation className="w-3.5 h-3.5 text-[var(--wt-gold-500)]" />
-              <span>Generate Investment Research Deck</span>
+              <span>Buat Dek Riset Investasi</span>
             </button>
             <button
               type="button"
@@ -95,7 +95,7 @@ export function ModuleWorkspaceShell({
               className="wt-btn-secondary"
             >
               <BookOpen className="w-3.5 h-3.5 text-[var(--wt-blue-text)]" />
-              <span>Knowledge &amp; Metodologi</span>
+              <span>Pengetahuan &amp; Metodologi</span>
             </button>
           </div>
         </div>

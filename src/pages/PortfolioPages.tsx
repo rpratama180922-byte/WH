@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Plus, Trash2, ArrowRight, RefreshCw, AlertCircle, Bell, Download, Sparkles } from 'lucide-react';
+import { Plus, Trash2, Pencil, ArrowRight, RefreshCw, AlertCircle, Bell, Download, Sparkles } from 'lucide-react';
 import { useTerminal } from '../context/TerminalContext.tsx';
 import { fetchJson } from '../lib/apiClient.ts';
 import { exportToCSV } from '../lib/exporters.ts';
@@ -52,11 +52,14 @@ export function PortfolioListPage() {
     activePortfolioId,
     setActivePortfolioId,
     createPortfolio,
+    updatePortfolio,
     deletePortfolio,
     createBrokerAccount,
     stocks,
     settings,
     notify,
+    cloudSyncEnabled,
+    importLocalToCloud,
   } = useTerminal();
   const [ihsgBars, setIhsgBars] = useState<Array<{ date: string; close: number }>>([]);
   const [holdingPriceMap, setHoldingPriceMap] = useState<Record<string, Array<{ date: string; close: number }>>>({});
@@ -165,6 +168,12 @@ export function PortfolioListPage() {
   const [submittingPort, setSubmittingPort] = useState(false);
   const [portError, setPortError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [editingPortId, setEditingPortId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editDesc, setEditDesc] = useState('');
+  const [editStrategy, setEditStrategy] = useState('CORE_VALUE');
+  const [editCostBasis, setEditCostBasis] = useState<CostBasisMethod>('AVG_COST');
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const [accPortId, setAccPortId] = useState('');
   const [brokerName, setBrokerName] = useState('');
@@ -214,6 +223,37 @@ export function PortfolioListPage() {
     }
   };
 
+  const startEditPortfolio = (p: (typeof portfolios)[number]) => {
+    setEditingPortId(p.id);
+    setEditName(p.name);
+    setEditDesc(p.description ?? '');
+    setEditStrategy(p.strategyType);
+    setEditCostBasis(p.costBasisMethod);
+  };
+
+  const handleSaveEditPortfolio = async (e: React.FormEvent, portfolioId: string) => {
+    e.preventDefault();
+    const cleanName = editName.trim();
+    if (cleanName.length < 2) {
+      notify('error', 'Nama portofolio minimal 2 karakter.');
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      await updatePortfolio(portfolioId, {
+        name: cleanName,
+        description: editDesc.trim() || null,
+        strategyType: editStrategy,
+        costBasisMethod: editCostBasis,
+      });
+      setEditingPortId(null);
+    } catch {
+      // toast handled in context
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   const handleCreateAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!accPortId || !brokerName.trim()) return;
@@ -239,8 +279,12 @@ export function PortfolioListPage() {
     <div className="space-y-4">
       <PageHeader
         title={`Portofolio & Rekening RDN — ${workspaceUser.name}`}
-        subtitle="Setiap user memiliki ruang portofolio, RDN, dan riwayat transaksi terpisah agar analisis aset makin akurat."
-        meta={[`Pemilik: ${workspaceUser.name}`, `ID: ${workspaceUser.id}`]}
+        subtitle="Setiap user memiliki ruang portofolio, RDN, dan riwayat transaksi terpisah agar analisis aset semakin akurat."
+        meta={[
+          `Pemilik: ${workspaceUser.name}`,
+          `ID: ${workspaceUser.id}`,
+          cloudSyncEnabled ? 'Firestore Cloud Sync' : 'In-Memory Lokal',
+        ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Link to="/portfolio-simulation" className="wt-btn-secondary whitespace-nowrap shrink-0">
@@ -389,6 +433,32 @@ export function PortfolioListPage() {
         </Panel>
       )}
 
+      {portfolios.length === 0 && (
+        <div className="space-y-2.5">
+          <EmptyState
+            title={cloudSyncEnabled ? 'Belum Ada Portofolio di Firestore' : 'Belum Ada Portofolio Aktif'}
+            description={
+              cloudSyncEnabled
+                ? 'Impor portofolio, watchlist, dan jurnal dari workspace lokal Anda ke Firestore atau buat portofolio baru.'
+                : 'Buat portofolio pertama Anda untuk mulai mencatat transaksi dan memantau kinerja aset.'
+            }
+            actionLabel="Buat Portofolio Baru"
+            onAction={() => setShowNewPort(true)}
+          />
+          {cloudSyncEnabled && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => void importLocalToCloud()}
+                className="wt-btn-secondary"
+              >
+                Impor Data Lokal ke Firestore
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       <div className={`grid grid-cols-1 ${portfolios.length > 1 ? 'lg:grid-cols-2' : ''} gap-4`}>
         {portfolios.map((p) => (
           <Panel key={p.id}>
@@ -413,6 +483,14 @@ export function PortfolioListPage() {
                     <span>Detail</span>
                     <ArrowRight className="w-3 h-3" />
                   </Link>
+                  <button
+                    type="button"
+                    onClick={() => (editingPortId === p.id ? setEditingPortId(null) : startEditPortfolio(p))}
+                    aria-label={`Edit portofolio ${p.name}`}
+                    className="p-1.5 rounded text-[#475569] dark:text-[#8C95AA] hover:text-[var(--wt-blue)] transition-colors"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
                   {portfolios.length > 1 &&
                     (confirmDeleteId === p.id ? (
                       <div className="flex items-center gap-1">
@@ -445,6 +523,65 @@ export function PortfolioListPage() {
               }
             />
             <div className="p-4 space-y-3 text-xs">
+              {editingPortId === p.id && (
+                <form
+                  onSubmit={(e) => handleSaveEditPortfolio(e, p.id)}
+                  className="p-3 rounded-md border border-[var(--wt-blue)]/35 bg-[var(--wt-blue)]/5 space-y-2.5"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      required
+                      minLength={2}
+                      maxLength={80}
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      placeholder="Nama portofolio"
+                      aria-label="Edit nama portofolio"
+                      className="wt-input w-full"
+                    />
+                    <select
+                      value={editStrategy}
+                      onChange={(e) => setEditStrategy(e.target.value)}
+                      aria-label="Edit strategi portofolio"
+                      className="wt-select w-full"
+                    >
+                      <option value="CORE_VALUE">Core Value</option>
+                      <option value="DIVIDEND_INCOME">Dividend Income</option>
+                      <option value="GROWTH">Growth Investing</option>
+                      <option value="MOMENTUM_TACTICAL">Tactical Momentum</option>
+                    </select>
+                    <select
+                      value={editCostBasis}
+                      onChange={(e) => setEditCostBasis(e.target.value as CostBasisMethod)}
+                      aria-label="Edit metode cost basis"
+                      className="wt-select w-full"
+                    >
+                      <option value="AVG_COST">Weighted Average Cost</option>
+                      <option value="FIFO">FIFO (First-In First-Out)</option>
+                    </select>
+                    <input
+                      maxLength={400}
+                      value={editDesc}
+                      onChange={(e) => setEditDesc(e.target.value)}
+                      placeholder="Deskripsi singkat (opsional)"
+                      aria-label="Edit deskripsi portofolio"
+                      className="wt-input w-full"
+                    />
+                  </div>
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingPortId(null)}
+                      className="wt-btn-secondary !h-7 !px-2.5"
+                    >
+                      Batal
+                    </button>
+                    <button type="submit" disabled={savingEdit} className="wt-btn-primary !h-7 !px-2.5">
+                      {savingEdit ? 'Menyimpan...' : 'Simpan'}
+                    </button>
+                  </div>
+                </form>
+              )}
               {p.description && <p className="text-[#475569] dark:text-[#8C95AA]">{p.description}</p>}
               <div className="grid grid-cols-3 gap-3 pt-0.5">
                 <div>

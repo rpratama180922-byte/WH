@@ -108,7 +108,7 @@ export function PortfolioRiskModulePage({
                 <Scale className="w-4 h-4 text-[var(--wt-blue-text)] shrink-0 mt-0.5" />
                 <div>
                   <h2 className="font-heading text-sm font-semibold text-[var(--wt-text)]">
-                    Portfolio Suitability Evaluator — Daya Tarik Emiten vs Kecocokan Portofolio Aktif
+                    Evaluator Kecocokan Portofolio — Daya Tarik Emiten vs Portofolio Aktif
                   </h2>
                   <p className="text-xs text-[var(--wt-muted)]">
                     Menguji batas konsentrasi IPS ({settings.riskMaxSingleStockPct}%), eksposur sektor (40%), kapasitas likuidasi ADV, korelasi &amp; penyangga kas RDN sebelum eksekusi ledger.
@@ -145,7 +145,7 @@ export function PortfolioRiskModulePage({
               <div className="space-y-2.5">
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
                   <div className="p-2.5 rounded-lg border border-[var(--wt-border)] bg-[var(--wt-surface)]">
-                    <div className="text-[10.5px] text-[var(--wt-muted)]">Verdict Kecocokan</div>
+                    <div className="text-[10.5px] text-[var(--wt-muted)]">Putusan Kecocokan</div>
                     <div
                       className={`font-mono font-bold mt-0.5 ${
                         suitabilityEvaluation.verdict === 'FIT_OPTIMAL'
@@ -213,7 +213,7 @@ export function PortfolioRiskModulePage({
           <div className="wt-glass rounded-xl border border-[var(--wt-border)] px-4 py-2.5 text-xs text-[var(--wt-muted)] flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-[var(--wt-positive)] shrink-0" />
             <span>
-              <strong className="text-[var(--wt-text)]">Single Canonical Ledger:</strong> Seluruh pencatatan beli, jual,
+              <strong className="text-[var(--wt-text)]">Buku Besar Tunggal Kanonik:</strong> Seluruh pencatatan beli, jual,
               dividen, stock split, deposit, dan penarikan kas diproses melalui satu mesin rekonsiliasi FIFO/AVG Cost.
             </span>
           </div>
