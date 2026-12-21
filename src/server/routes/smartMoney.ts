@@ -22,6 +22,7 @@ import {
   generateSmartMoneyResearchReport,
   sanitizeUntrustedPromptText,
 } from '../services/smartMoneyResearch.ts';
+import { getLiveMacroAndBenchmarkBundle } from '../services/internetMacroAndBenchmarkService.ts';
 
 export const smartMoneyRouter = Router();
 
@@ -158,6 +159,27 @@ async function loadSmartMoneyContext(params: {
       }));
     } catch {
       liveNews = [];
+    }
+    if (liveNews.length < 3) {
+      try {
+        const bundle = await getLiveMacroAndBenchmarkBundle();
+        const existingTitles = new Set(liveNews.map((n) => String(n.title ?? '').toLowerCase()));
+        for (const c of bundle.catalysts) {
+          if (!existingTitles.has(c.title.toLowerCase())) {
+            liveNews.push({
+              title: c.title,
+              url: c.url,
+              sourceName: c.sourceName,
+              publishedAt: c.publishedAt,
+              snippet: c.snippet,
+              symbols: c.matchedSymbols,
+              provenance: c.provenance,
+            });
+          }
+        }
+      } catch {
+        // ignore fallback error
+      }
     }
   }
 

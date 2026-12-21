@@ -268,30 +268,30 @@ export const DashboardMatplotlibStudio: React.FC<DashboardMatplotlibStudioProps>
 
         {/* Mode 1: Python Matplotlib 4-Chart Gallery */}
         {mode === 'matplotlib' && (
-          <div className="p-4">
+          <div className="p-3">
             {error && (
-              <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 mb-3">
+              <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 mb-2.5">
                 {error}
               </div>
             )}
 
             {loading && charts.length === 0 ? (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                 {[1, 2, 3, 4].map((i) => (
                   <div
                     key={i}
-                    className="h-72 rounded-xl border border-[var(--wt-border)] bg-[var(--wt-elevated)]/50 animate-pulse"
+                    className="h-64 rounded-xl border border-[var(--wt-border)] bg-[var(--wt-elevated)]/50 animate-pulse"
                   />
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                 {charts.map((c) => (
                   <article
                     key={c.id}
                     className="rounded-xl border border-[var(--wt-border)] bg-[var(--wt-bg)]/60 overflow-hidden flex flex-col justify-between transition-shadow hover:shadow-md"
                   >
-                    <div className="px-3.5 py-2.5 border-b border-[var(--wt-border)] flex items-center justify-between gap-2 bg-[var(--wt-surface)]">
+                    <div className="px-3 py-2 border-b border-[var(--wt-border)] flex items-center justify-between gap-2 bg-[var(--wt-surface)]">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="text-xs font-semibold text-[var(--wt-text)] truncate">{c.title}</span>
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-[var(--wt-blue-soft)] text-[var(--wt-blue)] border border-[var(--wt-blue)]/25 shrink-0">
@@ -348,8 +348,8 @@ export const DashboardMatplotlibStudio: React.FC<DashboardMatplotlibStudioProps>
 
         {/* Mode 2: Interactive Recharts Radar & Composed Sector Diagram */}
         {mode === 'diagrams' && (
-          <div className="p-4 grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="rounded-xl border border-[var(--wt-border)] bg-[var(--wt-surface)] p-4 space-y-2">
+          <div className="p-3 grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <div className="rounded-xl border border-[var(--wt-border)] bg-[var(--wt-surface)] p-3 space-y-2">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-semibold text-[var(--wt-text)] flex items-center gap-1.5">
                   <RadarIcon className="w-3.5 h-3.5 text-[var(--wt-blue)]" />
@@ -357,7 +357,7 @@ export const DashboardMatplotlibStudio: React.FC<DashboardMatplotlibStudioProps>
                 </h3>
                 <span className="text-[10px] font-mono text-[var(--wt-muted)]">Interaktif</span>
               </div>
-              <div className="h-72">
+              <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <RadarChart data={sectorDiagramData}>
                     <PolarGrid stroke="var(--wt-border)" />
@@ -391,7 +391,7 @@ export const DashboardMatplotlibStudio: React.FC<DashboardMatplotlibStudioProps>
               </div>
             </div>
 
-            <div className="rounded-xl border border-[var(--wt-border)] bg-[var(--wt-surface)] p-4 space-y-2">
+            <div className="rounded-xl border border-[var(--wt-border)] bg-[var(--wt-surface)] p-3 space-y-2">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-semibold text-[var(--wt-text)] flex items-center gap-1.5">
                   <Layers className="w-3.5 h-3.5 text-[var(--wt-positive)]" />
@@ -399,7 +399,7 @@ export const DashboardMatplotlibStudio: React.FC<DashboardMatplotlibStudioProps>
                 </h3>
                 <span className="text-[10px] font-mono text-[var(--wt-muted)]">8 Sektor Terbesar</span>
               </div>
-              <div className="h-72">
+              <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart data={sectorDiagramData} margin={{ top: 8, right: 12, left: 0, bottom: 16 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--wt-border)" opacity={0.5} />

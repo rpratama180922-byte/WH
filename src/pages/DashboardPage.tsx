@@ -89,6 +89,7 @@ export function DashboardPage() {
     resetUiPreferences,
   } = useTerminal();
   const isDark = theme === 'dark';
+  const isProMode = uiPreferences.interface.workspaceMode === 'PRO';
 
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>('executive');
   const [chartMode, setChartMode] = useState<PrimaryChartMode>('equity');
@@ -766,11 +767,11 @@ export function DashboardPage() {
   const periodPerfPct = periodStartIdx > 0 ? ((periodEndIdx - periodStartIdx) / periodStartIdx) * 100 : 0;
 
   return (
-    <div className="wt-reference-dashboard space-y-3.5 sm:space-y-4">
+    <div className="wt-reference-dashboard space-y-2.5 lg:space-y-3">
       {/* OpenUI5 / SAP Fiori Dynamic Object Page Header */}
-      <div className="ui5-dynamic-header px-4 sm:px-5 py-4 flex flex-col lg:flex-row lg:items-end justify-between gap-3.5">
-        <div className="min-w-0 space-y-2">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[var(--wt-muted)]">
+      <div className="ui5-dynamic-header px-3.5 sm:px-4 py-2.5 lg:py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-[var(--wt-muted)]">
             <span className="font-semibold uppercase tracking-[0.06em] text-[var(--wt-blue-text)]">
               Ringkasan Portofolio
             </span>
@@ -796,13 +797,13 @@ export function DashboardPage() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1.5">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h1 className="font-heading text-[18px] sm:text-[20px] font-semibold tracking-tight text-[var(--wt-text)] sr-only">
               Portfolio Manager
             </h1>
             <div
               data-testid="hero-portfolio-balance"
-              className="tabular-nums text-[26px] sm:text-[34px] font-bold tracking-tight text-[var(--wt-text)] leading-none"
+              className="tabular-nums text-[24px] sm:text-[28px] lg:text-[30px] font-bold tracking-tight text-[var(--wt-text)] leading-none"
             >
               {formatIDR(summary?.totalValue)}
             </div>
@@ -811,7 +812,7 @@ export function DashboardPage() {
               label={`${formatIDR(summary?.unrealizedPnl, true)} (${formatPct(summary?.totalReturnPct)})`}
             />
             <span
-              className={`tabular-nums text-[11.5px] font-medium inline-flex items-center gap-0.5 ${
+              className={`tabular-nums text-[11px] font-medium inline-flex items-center gap-0.5 ${
                 periodPerfPct >= 0 ? 'text-[var(--wt-positive)]' : 'text-[var(--wt-negative)]'
               }`}
             >
@@ -827,17 +828,17 @@ export function DashboardPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2 shrink-0">
+        <div className="flex flex-wrap items-center justify-between lg:justify-end gap-1.5 shrink-0">
           <StatusTextBadge
             tone="positive"
             label={`BEI ${overview?.freshness.latestDate ?? '—'}${syncedTimeLabel ? ` ${syncedTimeLabel} WIB` : ''}`}
           />
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => syncLiveMarket()}
               disabled={syncingLive}
-              className="wt-btn-secondary"
+              className="wt-btn-secondary lg:!h-7 lg:!px-2.5 lg:text-[11px]"
               title="Sinkronkan harga live BEI"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${syncingLive ? 'animate-spin' : ''}`} />
@@ -847,7 +848,7 @@ export function DashboardPage() {
               type="button"
               onClick={() => setCustomizerOpen((v) => !v)}
               aria-expanded={customizerOpen}
-              className="wt-btn-secondary"
+              className="wt-btn-secondary lg:!h-7 lg:!px-2.5 lg:text-[11px]"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Kustomisasi</span>
@@ -855,7 +856,7 @@ export function DashboardPage() {
             <button
               type="button"
               onClick={() => setTxModalOpen(true)}
-              className="wt-btn-primary"
+              className="wt-btn-primary lg:!h-7 lg:!px-2.5 lg:text-[11px]"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Catat Transaksi</span>
@@ -864,17 +865,19 @@ export function DashboardPage() {
         </div>
       </div>
 
-      <SemanticLegendBar
-        contextLabel="Legenda Dasbor Eksekutif"
-        items={[
-          { type: 'live', label: 'Nilai Portofolio & Harga Aktual' },
-          { type: 'assumption', label: 'Asumsi & Estimasi Model' },
-          { type: 'quant', label: 'Skor Faktor & Efisiensi Risiko' },
-          { type: 'benchmark', label: 'Acuan Indeks IHSG' },
-          { type: 'risk', label: 'Peringatan Konsentrasi & Drawdown' },
-          { type: 'ai', label: 'Insight & Brief AI' },
-        ]}
-      />
+      {isProMode && (
+        <SemanticLegendBar
+          contextLabel="Legenda Dasbor Eksekutif"
+          items={[
+            { type: 'live', label: 'Nilai Portofolio & Harga Aktual' },
+            { type: 'assumption', label: 'Asumsi & Estimasi Model' },
+            { type: 'quant', label: 'Skor Faktor & Efisiensi Risiko' },
+            { type: 'benchmark', label: 'Acuan Indeks IHSG' },
+            { type: 'risk', label: 'Peringatan Konsentrasi & Drawdown' },
+            { type: 'ai', label: 'Insight & Brief AI' },
+          ]}
+        />
+      )}
 
       {/* Data Freshness Warning if stale (SAP Fiori MessageStrip Warning) */}
       {overview?.freshness.isStale && (
@@ -898,8 +901,8 @@ export function DashboardPage() {
 
       {/* Institutional Workspace Customizer Panel */}
       {customizerOpen && (
-        <Panel className="p-3.5 space-y-3.5" testId="dashboard-customizer-panel">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wt-border)] pb-2.5">
+        <Panel className="p-3 space-y-2.5" testId="dashboard-customizer-panel">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wt-border)] pb-2">
             <div>
               <div className="text-xs font-semibold text-[var(--wt-text)]">
                 Kustomisasi Tata Letak &amp; Template Workspace
@@ -1041,11 +1044,11 @@ export function DashboardPage() {
         </Panel>
       )}
 
-      {/* Bento Analytical KPI Tile Strip */}
+      {/* Bento Analytical KPI Tile Strip (4 focused cards in Ringkas, 6 full metrics in Lanjutan) */}
       {uiPreferences.dashboard.showPortfolioKpis && (
         <MetricStrip
           testId="dashboard-kpi-strip"
-          columns={6}
+          columns={isProMode ? 6 : 4}
           items={[
             {
               label: 'Total Nilai',
@@ -1053,13 +1056,17 @@ export function DashboardPage() {
               subValue: `Modal ${formatCompactIDR(summary?.netExternalCashflow)}`,
             },
             {
-              label: 'Ekuitas dan Kas RDN',
-              value: formatIDR(summary?.equityValue),
-              subValue: `Kas ${formatCompactIDR(summary?.cashBalance)} (${
-                summary && summary.totalValue > 0
-                  ? `${((summary.cashBalance / summary.totalValue) * 100).toFixed(1).replace('.', ',')}%`
-                  : '—'
-              })`,
+              label: isProMode ? 'Ekuitas dan Kas RDN' : 'Kas RDN',
+              value: isProMode ? formatIDR(summary?.equityValue) : formatIDR(summary?.cashBalance),
+              subValue: isProMode
+                ? `Kas ${formatCompactIDR(summary?.cashBalance)} (${
+                    summary && summary.totalValue > 0
+                      ? `${((summary.cashBalance / summary.totalValue) * 100).toFixed(1).replace('.', ',')}%`
+                      : '—'
+                  })`
+                : summary && summary.totalValue > 0
+                  ? `${((summary.cashBalance / summary.totalValue) * 100).toFixed(1).replace('.', ',')}% dari portofolio`
+                  : '—',
             },
             {
               label: 'Unrealized P/L',
@@ -1070,22 +1077,26 @@ export function DashboardPage() {
                   ? formatPct((summary.unrealizedPnl / summary.investedCostBasis) * 100)
                   : '—',
             },
-            {
-              label: 'Dividen & Realized',
-              value: formatIDR((summary?.dividendIncome ?? 0) + (summary?.realizedPnl ?? 0), true),
-              tone: (summary?.dividendIncome ?? 0) + (summary?.realizedPnl ?? 0) >= 0 ? 'positive' : 'negative',
-              subValue: `Dividen: ${formatCompactIDR(summary?.dividendIncome)}`,
-            },
-            {
-              label: 'Sharpe / Beta IHSG',
-              value: `${alignedAnalysis.risk.sharpeRatio?.toFixed(2) ?? '—'} / ${
-                alignedAnalysis.risk.beta?.toFixed(2) ?? '—'
-              }`,
-              subValue: `Vol ${alignedAnalysis.risk.annualizedVolatilityPct.toFixed(1)}% · MaxDD ${formatPct(
-                alignedAnalysis.risk.maxDrawdownPct,
-                1
-              )}`,
-            },
+            ...(isProMode
+              ? [
+                  {
+                    label: 'Dividen & Realized',
+                    value: formatIDR((summary?.dividendIncome ?? 0) + (summary?.realizedPnl ?? 0), true),
+                    tone: ((summary?.dividendIncome ?? 0) + (summary?.realizedPnl ?? 0) >= 0 ? 'positive' : 'negative') as 'positive' | 'negative',
+                    subValue: `Dividen: ${formatCompactIDR(summary?.dividendIncome)}`,
+                  },
+                  {
+                    label: 'Sharpe / Beta IHSG',
+                    value: `${alignedAnalysis.risk.sharpeRatio?.toFixed(2) ?? '—'} / ${
+                      alignedAnalysis.risk.beta?.toFixed(2) ?? '—'
+                    }`,
+                    subValue: `Vol ${alignedAnalysis.risk.annualizedVolatilityPct.toFixed(1)}% · MaxDD ${formatPct(
+                      alignedAnalysis.risk.maxDrawdownPct,
+                      1
+                    )}`,
+                  },
+                ]
+              : []),
             {
               label: 'Total Return / XIRR',
               value: formatPct(summary?.totalReturnPct),
@@ -1177,12 +1188,12 @@ export function DashboardPage() {
 
       {/* TAB 1: EXECUTIVE OVERVIEW (OPENUI5 OVERVIEW PAGE + DYNAMIC 12-COL GRID) */}
       {workspaceTab === 'executive' && (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {/* Interactive Institutional Learning Hub Launcher Card */}
-          <Panel variant="bento" testId="dashboard-learning-bento" className="p-3.5">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <Panel variant="bento" testId="dashboard-learning-bento" className="p-2.5 lg:p-3">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
               <div className="flex items-start gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-[var(--wt-blue-soft)] border border-[var(--wt-blue)]/25 flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-lg bg-[var(--wt-blue-soft)] border border-[var(--wt-blue)]/25 flex items-center justify-center shrink-0">
                   <BookOpenCheck className="w-4 h-4 text-[var(--wt-blue)]" />
                 </div>
                 <div className="min-w-0">
@@ -1221,7 +1232,7 @@ export function DashboardPage() {
           {tickerStripItems.length > 0 && (
             <div
               aria-label="Strip Kartu Saham Interaktif"
-              className="flex items-stretch gap-2 overflow-x-auto wt-no-scrollbar pb-0.5"
+              className="flex items-stretch gap-1.5 overflow-x-auto wt-no-scrollbar pb-0.5"
             >
               {tickerStripItems.map((item) => {
                 const isSelected = item.symbol === resolvedInspectedSymbol;
@@ -1234,7 +1245,7 @@ export function DashboardPage() {
                       setInspectedSymbol(item.symbol);
                       if (chartMode !== 'stock') setChartMode('stock');
                     }}
-                    className={`min-w-[136px] max-w-[164px] shrink-0 text-left px-3 py-2 rounded-xl border transition-all duration-150 ${
+                    className={`min-w-[128px] max-w-[156px] shrink-0 text-left px-2.5 py-1.5 rounded-lg border transition-all duration-150 ${
                       isSelected
                         ? 'bg-[var(--wt-blue-soft)] border-[var(--wt-blue-fill)] shadow-xs'
                         : 'wt-bento-tile'
@@ -1296,7 +1307,7 @@ export function DashboardPage() {
           <DashboardMatplotlibStudio stocks={stocks} theme={theme} />
 
           {/* Customizable 12-Column Dashboard Grid */}
-          <div className="grid grid-cols-12 gap-3 sm:gap-3.5 items-stretch">
+          <div className="grid grid-cols-12 gap-2.5 sm:gap-3 items-stretch">
             {orderedWidgets.map((widget: DashboardWidgetConfig) => {
               if (!widget.visible) return null;
               if (widget.id === 'watchlistWidget' && !uiPreferences.dashboard.showWatchlist) return null;
@@ -1493,7 +1504,7 @@ export function DashboardPage() {
 
                       <Panel className="flex flex-col justify-between overflow-hidden" testId="dashboard-stock-inspector">
                         <div>
-                          <div className="px-3.5 py-2.5 border-b border-[var(--wt-border)] flex items-start justify-between gap-2">
+                          <div className="px-3 py-2 border-b border-[var(--wt-border)] flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
                                 <span className="font-mono text-sm font-bold text-[var(--wt-blue)]">
@@ -1555,7 +1566,7 @@ export function DashboardPage() {
                                 v: inspectedHolding ? formatCompactIDR(inspectedHolding.marketValue) : 'Rp 0',
                               },
                             ].map((cell) => (
-                              <div key={cell.k} className="px-3 py-2 bg-[var(--wt-panel)]">
+                              <div key={cell.k} className="px-2.5 py-1.5 bg-[var(--wt-panel)]">
                                 <div className="text-[10px] text-[var(--wt-muted)]">{cell.k}</div>
                                 <div className="font-mono tabular-nums text-xs font-semibold text-[var(--wt-text)] mt-0.5 truncate">
                                   {cell.v}
@@ -1564,7 +1575,7 @@ export function DashboardPage() {
                             ))}
                           </div>
 
-                          <div className="px-3.5 py-2.5 border-b border-[var(--wt-border)]">
+                          <div className="px-3 py-2 border-b border-[var(--wt-border)]">
                             <RangeTrackBar
                               low={inspectedStock?.low52w}
                               high={inspectedStock?.high52w}
@@ -1573,7 +1584,7 @@ export function DashboardPage() {
                           </div>
                         </div>
 
-                        <div className="p-3 flex flex-wrap items-center justify-between gap-2 bg-[var(--wt-elevated)]/60">
+                        <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 bg-[var(--wt-elevated)]/60">
                           <button
                             type="button"
                             onClick={() => setTxModalOpen(true)}
@@ -2048,7 +2059,7 @@ export function DashboardPage() {
                 return (
                   <div key={widget.id} className={spanClass}>
                     <Panel className="overflow-hidden">
-                      <div className="px-3 sm:px-4 py-2.5 border-b border-[var(--wt-border)] flex flex-wrap items-center justify-between gap-2">
+                      <div className="px-3 py-2 border-b border-[var(--wt-border)] flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <SegmentedControl
                             value={bottomTab}
@@ -2103,17 +2114,17 @@ export function DashboardPage() {
                             <table className="w-full text-[11px] sm:text-xs">
                               <thead>
                                 <tr className="wt-table-head">
-                                  <th className="text-left px-3 sm:px-4 py-2 font-medium wt-sticky-col">Emiten</th>
-                                  <th className={`text-right px-3 py-2 font-medium whitespace-nowrap ${showAllLedgerCols ? '' : 'hidden md:table-cell'}`}>
+                                  <th className="text-left px-3 py-1.5 font-medium wt-sticky-col">Emiten</th>
+                                  <th className={`text-right px-2.5 py-1.5 font-medium whitespace-nowrap ${showAllLedgerCols ? '' : 'hidden md:table-cell'}`}>
                                     Harga
                                   </th>
-                                  <th className="text-right px-2 sm:px-3 py-2 font-medium whitespace-nowrap">1H (%)</th>
-                                  <th className="text-right px-2 sm:px-3 py-2 font-medium whitespace-nowrap">Nilai Pasar</th>
-                                  <th className="text-right px-2 sm:px-3 py-2 font-medium whitespace-nowrap">Unrealized P/L</th>
-                                  <th className={`text-left px-3 py-2 font-medium whitespace-nowrap ${showAllLedgerCols ? '' : 'hidden lg:table-cell'}`}>
+                                  <th className="text-right px-2 sm:px-2.5 py-1.5 font-medium whitespace-nowrap">1H (%)</th>
+                                  <th className="text-right px-2 sm:px-2.5 py-1.5 font-medium whitespace-nowrap">Nilai Pasar</th>
+                                  <th className="text-right px-2 sm:px-2.5 py-1.5 font-medium whitespace-nowrap">Unrealized P/L</th>
+                                  <th className={`text-left px-2.5 py-1.5 font-medium whitespace-nowrap ${showAllLedgerCols ? '' : 'hidden lg:table-cell'}`}>
                                     52W Range
                                   </th>
-                                  <th className="text-right px-3 sm:px-4 py-2 font-medium whitespace-nowrap">Bobot</th>
+                                  <th className="text-right px-3 py-1.5 font-medium whitespace-nowrap">Bobot</th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -2125,7 +2136,7 @@ export function DashboardPage() {
                                       onClick={() => setInspectedSymbol(h.symbol)}
                                       className="wt-table-row cursor-pointer"
                                     >
-                                      <td className="px-3 sm:px-4 py-2 sm:py-2.5 wt-sticky-col">
+                                      <td className="px-3 py-1.5 wt-sticky-col">
                                         <Link
                                           to={`/stocks/${h.symbol}`}
                                           onClick={(e) => e.stopPropagation()}
@@ -2133,15 +2144,15 @@ export function DashboardPage() {
                                         >
                                           {h.symbol}
                                         </Link>
-                                        <div className="text-[10px] sm:text-[11px] text-[var(--wt-muted)] truncate max-w-[100px] sm:max-w-[160px]">
+                                        <div className="text-[10px] sm:text-[10.5px] text-[var(--wt-muted)] truncate max-w-[100px] sm:max-w-[160px]">
                                           {h.assetName}
                                         </div>
                                       </td>
-                                      <td className={`px-3 py-2 sm:py-2.5 text-right font-mono tabular-nums whitespace-nowrap ${showAllLedgerCols ? '' : 'hidden md:table-cell'}`}>
+                                      <td className={`px-2.5 py-1.5 text-right font-mono tabular-nums whitespace-nowrap ${showAllLedgerCols ? '' : 'hidden md:table-cell'}`}>
                                         {formatIDR(st?.close ?? h.marketPrice)}
                                       </td>
                                       <td
-                                        className={`px-2 sm:px-3 py-2 sm:py-2.5 text-right font-mono tabular-nums whitespace-nowrap ${
+                                        className={`px-2 sm:px-2.5 py-1.5 text-right font-mono tabular-nums whitespace-nowrap ${
                                           h.dailyChangePct >= 0
                                             ? 'text-[var(--wt-positive)]'
                                             : 'text-[var(--wt-negative)]'
@@ -2149,11 +2160,11 @@ export function DashboardPage() {
                                       >
                                         {formatPct(h.dailyChangePct)}
                                       </td>
-                                      <td className="px-2 sm:px-3 py-2 sm:py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
+                                      <td className="px-2 sm:px-2.5 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
                                         {formatIDR(h.marketValue)}
                                       </td>
                                       <td
-                                        className={`px-2 sm:px-3 py-2 sm:py-2.5 text-right font-mono tabular-nums whitespace-nowrap ${
+                                        className={`px-2 sm:px-2.5 py-1.5 text-right font-mono tabular-nums whitespace-nowrap ${
                                           h.unrealizedPnl >= 0
                                             ? 'text-[var(--wt-positive)]'
                                             : 'text-[var(--wt-negative)]'
@@ -2162,7 +2173,7 @@ export function DashboardPage() {
                                         <div>{formatIDR(h.unrealizedPnl, true)}</div>
                                         <div className="text-[10px]">{formatPct(h.unrealizedPnlPct)}</div>
                                       </td>
-                                      <td className={`px-3 py-2 sm:py-2.5 ${showAllLedgerCols ? '' : 'hidden lg:table-cell'}`}>
+                                      <td className={`px-2.5 py-1.5 ${showAllLedgerCols ? '' : 'hidden lg:table-cell'}`}>
                                         <RangeTrackBar
                                           compact
                                           low={st?.low52w}
@@ -2170,7 +2181,7 @@ export function DashboardPage() {
                                           current={st?.close ?? h.marketPrice}
                                         />
                                       </td>
-                                      <td className="px-3 sm:px-4 py-2 sm:py-2.5 text-right font-mono tabular-nums font-medium whitespace-nowrap">
+                                      <td className="px-3 py-1.5 text-right font-mono tabular-nums font-medium whitespace-nowrap">
                                         {h.weightPct.toFixed(1)}%
                                       </td>
                                     </tr>
@@ -2187,7 +2198,7 @@ export function DashboardPage() {
                             { title: 'Top Losers', rows: overview?.topLosers ?? [], tone: 'neg' },
                             { title: 'Most Active (Nilai)', rows: overview?.mostActive ?? [], tone: 'neutral' },
                           ].map((col) => (
-                            <div key={col.title} className="p-3.5 space-y-2">
+                            <div key={col.title} className="p-2.5 sm:p-3 space-y-1.5">
                               <div
                                 className={`text-xs font-semibold ${
                                   col.tone === 'pos'
@@ -2235,7 +2246,7 @@ export function DashboardPage() {
 
       {/* TAB 2: CROSS-SECTIONAL FACTOR & SECTOR INTELLIGENCE */}
       {workspaceTab === 'factor' && (
-        <div className="space-y-4">
+        <div className="space-y-3">
           <InteractiveFactorMatrix
             stocks={stocks}
             selectedSector={selectedSector}

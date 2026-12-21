@@ -127,12 +127,12 @@ export function SystemHealthControl() {
             ? `${health.database.engine} (${health.database.latencyMs}ms) · Pasar: ${health.marketData.status}`
             : 'Periksa kesehatan sistem & database'
         }
-        className="wt-btn-secondary !px-2"
+        className="wt-btn-secondary !h-9 sm:!h-7 sm:!min-h-0 !px-2 gap-1.5"
       >
         <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} aria-hidden="true" />
-        <span className="hidden md:inline font-mono text-[11px]">{pillLabel}</span>
+        <span className="hidden lg:inline font-mono text-[10.5px]">{pillLabel}</span>
         {health && (
-          <span className="hidden xl:inline font-mono tabular-nums text-[10px] text-[var(--wt-muted)]">
+          <span className="hidden 2xl:inline font-mono tabular-nums text-[10px] text-[var(--wt-muted)]">
             {health.database.latencyMs}ms
           </span>
         )}

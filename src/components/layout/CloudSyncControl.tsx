@@ -64,7 +64,7 @@ export function CloudSyncControl() {
             ? `Firestore Cloud Sync aktif (${cloudUser?.email ?? 'Google'})`
             : 'Aktifkan sinkronisasi cloud Firestore untuk portofolio, watchlist, dan jurnal'
         }
-        className={`wt-btn-secondary !h-11 sm:!h-8 sm:!min-h-0 !px-2 sm:!px-2.5 gap-1.5 ${
+        className={`wt-btn-secondary !h-9 sm:!h-7 sm:!min-h-0 !px-2 gap-1 ${
           cloudSyncEnabled
             ? hasError
               ? '!border-[var(--wt-negative)]/40 text-[var(--wt-negative)]'
@@ -83,8 +83,8 @@ export function CloudSyncControl() {
         ) : (
           <CloudOff className="w-3.5 h-3.5 text-[var(--wt-muted)] shrink-0" />
         )}
-        <span className="hidden md:inline text-[11px] font-medium whitespace-nowrap">
-          {cloudSyncEnabled ? (isSyncing ? 'Sync...' : 'Firestore') : 'Cloud Sync'}
+        <span className="hidden xl:inline text-[10.5px] font-medium whitespace-nowrap">
+          {cloudSyncEnabled ? (isSyncing ? 'Sync...' : 'Firestore') : 'Cloud'}
         </span>
       </button>
 

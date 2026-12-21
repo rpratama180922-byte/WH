@@ -350,12 +350,23 @@ async function startServer() {
     registerNotificationSocketServer(httpServer);
 
     const warmupTimer = setTimeout(() => {
-      void Promise.all([warmMarketResponseCache(), warmDailyBriefCache()]).catch((err) => {
+      void (async () => {
+        try {
+          const { ensureModule2DataEnriched } = await import('./src/server/services/module2EnrichmentService.ts');
+          const summary = await ensureModule2DataEnriched();
+          logStructured('INFO', 'module2_enrichment_ready', summary as unknown as Record<string, unknown>);
+        } catch (err) {
+          logStructured('WARN', 'module2_enrichment_failed', {
+            message: err instanceof Error ? err.message : String(err),
+          });
+        }
+        await Promise.all([warmMarketResponseCache(), warmDailyBriefCache()]);
+      })().catch((err) => {
         logStructured('WARN', 'initial_market_warmup_failed', {
           message: err instanceof Error ? err.message : String(err),
         });
       });
-    }, 8_000);
+    }, 6_000);
     warmupTimer.unref?.();
 
     const pythonWarmupTimer = setTimeout(() => {

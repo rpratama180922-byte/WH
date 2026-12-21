@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Building2, Calculator, Dna, FileSpreadsheet, Microscope, Network } from 'lucide-react';
+import { Building2, Calculator, Dna, FileSpreadsheet, Loader2, Microscope, Network, ShoppingCart, Sparkles } from 'lucide-react';
 import { UNIFIED_MODULES } from '../../lib/core/platformArchitecture.ts';
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import { useQuantLab } from '../../context/QuantLabContext.tsx';
 import { ModuleWorkspaceShell } from '../../components/unified/ModuleWorkspaceShell.tsx';
 import { StockOpportunityPanel } from '../../components/unified/StockOpportunityPanel.tsx';
+import { EmitenThesisPanel } from '../../components/research/EmitenThesisPanel.tsx';
+import { PeerComparisonPanel } from '../../components/unified/PeerComparisonPanel.tsx';
+import { openQuickTrade } from '../../lib/quickTrade.ts';
 import { StockDetailPage } from '../MarketPages.tsx';
 import { ValuationPage, ResearchPage } from '../ResearchAndValuationPages.tsx';
 import { ResearchWorkbenchPage } from '../ResearchWorkbenchPage.tsx';
@@ -27,11 +30,13 @@ export function EquityResearchModulePage({
   const { tab: paramTab, symbol: paramSymbol } = useParams<{ tab?: string; symbol?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { stocks } = useTerminal();
+  const { stocks, apiFetch, notify } = useTerminal();
   const { activeSymbol, setActiveSymbol } = useQuantLab();
 
   const resolvedTab = initialTab || paramTab || 'workspace';
   const [activeTab, setActiveTab] = useState<string>(resolvedTab);
+  const [enriching, setEnriching] = useState(false);
+  const [enrichTick, setEnrichTick] = useState(0);
 
   const urlSymbol = (symbolOverride || paramSymbol || searchParams.get('symbol') || activeSymbol || 'BBCA')
     .toUpperCase()
@@ -47,6 +52,15 @@ export function EquityResearchModulePage({
     }
   }, [urlSymbol, activeSymbol, setActiveSymbol]);
 
+  useEffect(() => {
+    if (searchParams.get('compare') === '1' && activeTab === 'workspace') {
+      const timer = window.setTimeout(() => {
+        document.getElementById('peer-comparison')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 250);
+      return () => window.clearTimeout(timer);
+    }
+  }, [searchParams, activeTab, urlSymbol]);
+
   const handleSymbolChange = (nextSym: string) => {
     const clean = nextSym.toUpperCase().replace(/\.JK$/i, '');
     setActiveSymbol(clean);
@@ -61,16 +75,38 @@ export function EquityResearchModulePage({
     navigate(nextTab === 'workspace' ? `/equity-research${symQuery}` : `/equity-research/${nextTab}${symQuery}`);
   };
 
+  const handleEnrichModule2 = async () => {
+    if (enriching) return;
+    setEnriching(true);
+    try {
+      const res = await apiFetch<any>(`/api/market/stocks/${encodeURIComponent(urlSymbol)}/enrich-module2`, {
+        method: 'POST',
+        body: JSON.stringify({ useAiWebSearch: true, syncFinancials: true }),
+      });
+      const sum = res?.module2Summary ?? {};
+      const aiMsg = res?.aiWebSearch?.used ? ` Web AI: ${res.aiWebSearch.citations?.length ?? 0} rujukan.` : '';
+      notify(
+        'success',
+        `Data Modul 2 ${urlSymbol} dilengkapi (+${sum.relationshipsAdded ?? 0} relasi, +${sum.eventsAdded ?? 0} sinyal, +${sum.narrativesAdded ?? 0} narasi).${aiMsg}`
+      );
+      setEnrichTick((t) => t + 1);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : `Gagal melengkapi data Modul 2 untuk ${urlSymbol}.`);
+    } finally {
+      setEnriching(false);
+    }
+  };
+
   const tickerToolbar = (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1.5 flex-wrap">
       <label htmlFor="er-active-symbol" className="text-[11px] font-mono text-[var(--wt-muted)]">
-        Workspace Emiten:
+        Emiten:
       </label>
       <select
         id="er-active-symbol"
         value={urlSymbol}
         onChange={(e) => handleSymbolChange(e.target.value)}
-        className="wt-input !py-1 !px-2.5 !text-xs font-mono min-w-[130px]"
+        className="wt-input !h-7 !py-0 !px-2 !text-[11px] font-mono min-w-[125px]"
       >
         {stocks.slice(0, 120).map((s) => (
           <option key={s.symbol} value={s.symbol}>
@@ -79,6 +115,33 @@ export function EquityResearchModulePage({
         ))}
         {!stocks.some((s) => s.symbol === urlSymbol) && <option value={urlSymbol}>{urlSymbol}</option>}
       </select>
+      <button
+        type="button"
+        onClick={handleEnrichModule2}
+        disabled={enriching}
+        title="Perkaya data laporan 39-pos, profil, relasi korporasi, berita/sinyal, narasi, DNA & workbench dari Web/AI"
+        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-[var(--wt-gold-border)] bg-[var(--wt-gold-soft)]/50 text-[11px] font-medium text-[var(--wt-gold-text)] hover:bg-[var(--wt-gold-soft)] transition-colors disabled:opacity-60 wt-press"
+      >
+        {enriching ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+        <span>{enriching ? 'Melengkapi…' : 'Perkaya Web & AI'}</span>
+      </button>
+      <button
+        type="button"
+        data-testid="research-quick-trade-button"
+        onClick={() =>
+          openQuickTrade({
+            symbol: urlSymbol,
+            type: 'BUY',
+            notes: `Riset Modul 02 (${activeTabLabel}) — ${urlSymbol}${selected ? ` @ ${selected.close}` : ''}`,
+            sourceLabel: `Riset Ekuitas · ${urlSymbol}`,
+          })
+        }
+        title={`Catat transaksi beli/jual ${urlSymbol} langsung dari layar riset`}
+        className="wt-btn-primary !h-7 !px-2.5 !text-[11px] wt-press"
+      >
+        <ShoppingCart className="w-3 h-3" />
+        <span>Transaksi {urlSymbol}</span>
+      </button>
     </div>
   );
 
@@ -100,8 +163,8 @@ export function EquityResearchModulePage({
       deckContext={deckContext}
     >
       {activeTab === 'workspace' && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
             {[
               { id: 'workspace', label: `Ringkasan Emiten 360 (${urlSymbol})`, sub: 'Profil, rasio, laporan & tesis', icon: Building2 },
               { id: 'intelligence', label: 'Intelijen Perusahaan', sub: 'DNA bisnis, kualitas laba, valuasi & tesis terpadu', icon: Microscope },
@@ -119,18 +182,18 @@ export function EquityResearchModulePage({
                   key={card.id}
                   type="button"
                   onClick={() => handleTabChange(card.id)}
-                  className={`wt-bento-tile wt-bento-rim-cyan p-3.5 text-left transition-all flex items-start gap-2.5 ${
+                  className={`wt-bento-tile wt-bento-rim-cyan p-2.5 text-left transition-all flex items-start gap-2 ${
                     isAct
                       ? 'border-[var(--wt-blue-text)]/55 bg-[var(--wt-blue-soft)]'
                       : 'hover:border-[var(--wt-blue-text)]/40'
                   }`}
                 >
-                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--wt-border)] bg-[var(--wt-surface)]/80 text-[var(--wt-blue-text)]">
-                    <Icon className="w-4 h-4" />
+                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--wt-border)] bg-[var(--wt-surface)]/80 text-[var(--wt-blue-text)]">
+                    <Icon className="w-3.5 h-3.5" />
                   </span>
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[var(--wt-text)]">{card.label}</div>
-                    <div className="text-[11px] text-[var(--wt-muted)] leading-snug mt-0.5">{card.sub}</div>
+                    <div className="text-[11.5px] font-semibold text-[var(--wt-text)] leading-tight">{card.label}</div>
+                    <div className="text-[10.5px] text-[var(--wt-muted)] leading-snug mt-0.5 line-clamp-2">{card.sub}</div>
                   </div>
                 </button>
               );
@@ -138,6 +201,19 @@ export function EquityResearchModulePage({
           </div>
 
           <StockDetailPage symbol={urlSymbol} />
+
+          <EmitenThesisPanel
+            symbol={urlSymbol}
+            companyName={selected?.name}
+            sectorName={selected?.sectorName}
+            currentPrice={selected?.close}
+            compact
+          />
+
+          <PeerComparisonPanel
+            primarySymbol={urlSymbol}
+            title={`Perbandingan ${urlSymbol} vs Rekan Sektor`}
+          />
 
           <StockOpportunityPanel
             perspective="EQUITY_RESEARCH"
@@ -148,13 +224,13 @@ export function EquityResearchModulePage({
         </div>
       )}
 
-      {activeTab === 'intelligence' && <CompanyIntelligenceProfilePage symbol={urlSymbol} />}
-      {activeTab === 'corporate-intelligence' && <AdvancedFinancialCorporateIntelligencePage symbol={urlSymbol} />}
-      {activeTab === 'financial-dna' && <FinancialDnaEconomicRealityIntelligencePage symbol={urlSymbol} />}
-      {activeTab === 'corporate-thesis' && <CorporateIntelligenceThesisMonitoringPage symbol={urlSymbol} />}
-      {activeTab === 'valuation' && <ValuationPage />}
-      {activeTab === 'statements' && <ResearchPage />}
-      {activeTab === 'workbench' && <ResearchWorkbenchPage />}
+      {activeTab === 'intelligence' && <CompanyIntelligenceProfilePage key={`intel-${urlSymbol}-${enrichTick}`} symbol={urlSymbol} />}
+      {activeTab === 'corporate-intelligence' && <AdvancedFinancialCorporateIntelligencePage key={`corp-${urlSymbol}-${enrichTick}`} symbol={urlSymbol} />}
+      {activeTab === 'financial-dna' && <FinancialDnaEconomicRealityIntelligencePage key={`dna-${urlSymbol}-${enrichTick}`} symbol={urlSymbol} />}
+      {activeTab === 'corporate-thesis' && <CorporateIntelligenceThesisMonitoringPage key={`citm-${urlSymbol}-${enrichTick}`} symbol={urlSymbol} />}
+      {activeTab === 'valuation' && <ValuationPage key={`val-${urlSymbol}-${enrichTick}`} symbolOverride={urlSymbol} />}
+      {activeTab === 'statements' && <ResearchPage key={`res-${urlSymbol}-${enrichTick}`} />}
+      {activeTab === 'workbench' && <ResearchWorkbenchPage key={`wb-${urlSymbol}-${enrichTick}`} />}
     </ModuleWorkspaceShell>
   );
 }

@@ -257,15 +257,15 @@ export function EconomicCalendar({
       />
 
       {/* Category Filter Strip + Active Sector Context */}
-      <div className="px-4 py-2.5 border-b border-[var(--wt-border)] bg-[var(--wt-elevated)]/65 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Kategori Ekonomi">
+      <div className="px-3.5 py-2 border-b border-[var(--wt-border)] bg-[var(--wt-elevated)]/65 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Kategori Ekonomi">
           {CATEGORY_OPTIONS.map((cat) => (
             <button
               key={cat.value}
               type="button"
               aria-pressed={categoryFilter === cat.value}
               onClick={() => setCategoryFilter(cat.value)}
-              className={`h-7 px-2.5 rounded-md text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wt-blue)]/40 ${
+              className={`h-6.5 px-2.5 rounded-md text-[11px] font-medium transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wt-blue)]/40 ${
                 categoryFilter === cat.value
                   ? 'bg-[var(--wt-blue-fill)] text-white'
                   : 'bg-[var(--wt-surface)] border border-[var(--wt-border)] text-[var(--wt-muted)] hover:text-[var(--wt-text)]'
@@ -294,14 +294,14 @@ export function EconomicCalendar({
       </div>
 
       {loading && rawEvents.length === 0 ? (
-        <div role="status" className="p-4 space-y-3" aria-busy="true" aria-label="Memuat Kalender Ekonomi Indonesia">
+        <div role="status" className="p-3 space-y-2.5" aria-busy="true" aria-label="Memuat Kalender Ekonomi Indonesia">
           <div className="h-5 w-1/3 rounded bg-[var(--wt-elevated)] animate-pulse" />
           <div className="h-10 w-full rounded bg-[var(--wt-elevated)] animate-pulse" />
           <div className="h-10 w-full rounded bg-[var(--wt-elevated)] animate-pulse" />
           <div className="h-10 w-full rounded bg-[var(--wt-elevated)] animate-pulse" />
         </div>
       ) : filteredEvents.length === 0 ? (
-        <div className="p-6">
+        <div className="p-4">
           <EmptyState
             title="Tidak Ada Agenda Ekonomi Sesuai Filter"
             description="Ubah filter waktu, topik, atau hapus filter sektor untuk melihat seluruh jadwal rilis ekonomi Indonesia dan global."

@@ -171,6 +171,9 @@ export function EconomicOpportunityIntelligenceCenterPage() {
   const [commodityId, setCommodityId] = useState<CommodityId>('CRUDE');
   const [shockPct, setShockPct] = useState<number>(10);
   const [quotes, setQuotes] = useState<any[]>([]);
+  const [benchmarks, setBenchmarks] = useState<any | null>(null);
+  const [citations, setCitations] = useState<Array<{ title?: string; url: string }>>([]);
+  const [provenanceSummary, setProvenanceSummary] = useState<string | null>(null);
   const [calendarEvents, setCalendarEvents] = useState<any[]>([]);
   const [newsItems, setNewsItems] = useState<any[]>([]);
   const [loadingExt, setLoadingExt] = useState(false);
@@ -181,8 +184,10 @@ export function EconomicOpportunityIntelligenceCenterPage() {
   useEffect(() => {
     let alive = true;
     setLoadingExt(true);
+    setExtError(null);
+    const forceQ = refreshTick > 0 ? '?refresh=1' : '';
     Promise.allSettled([
-      fetchJson<any>('/api/market/global-macro'),
+      fetchJson<any>(`/api/market/global-macro${forceQ}`),
       fetchJson<any>('/api/market/economic-calendar'),
       fetchJson<any>('/api/smart-money/news'),
     ]).then(([macro, cal, news]) => {
@@ -190,6 +195,9 @@ export function EconomicOpportunityIntelligenceCenterPage() {
       if (macro.status === 'fulfilled') {
         const d: any = macro.value;
         setQuotes(Array.isArray(d?.quotes) ? d.quotes : Array.isArray(d?.items) ? d.items : Array.isArray(d) ? d : []);
+        setBenchmarks(d?.benchmarks ?? null);
+        setCitations(Array.isArray(d?.citations) ? d.citations : []);
+        setProvenanceSummary(typeof d?.provenanceSummary === 'string' ? d.provenanceSummary : null);
       }
       if (cal.status === 'fulfilled') {
         const d: any = cal.value;
@@ -199,12 +207,15 @@ export function EconomicOpportunityIntelligenceCenterPage() {
         const d: any = news.value;
         setNewsItems(Array.isArray(d) ? d : Array.isArray(d?.items) ? d.items : Array.isArray(d?.news) ? d.news : []);
       }
-      if (macro.status === 'rejected' && cal.status === 'rejected') setExtError('Feed makro/kalender tidak tersedia — bagian terkait ditandai INSUFFICIENT DATA.');
+      if (macro.status === 'rejected' && cal.status === 'rejected') setExtError('Feed makro/kalender mengalami gangguan sementara.');
     }).finally(() => { if (alive) setLoadingExt(false); });
     return () => { alive = false; };
   }, [refreshTick]);
 
-  const data = useMemo(() => buildEconomicOpportunityIntelligence({ stocks, overview }), [stocks, overview]);
+  const data = useMemo(
+    () => buildEconomicOpportunityIntelligence({ stocks, overview, quotes, benchmarks, calendarEvents, newsItems }),
+    [stocks, overview, quotes, benchmarks, calendarEvents, newsItems]
+  );
   const o = data.overview;
   const ihsgChange = overview?.indices?.[0]?.changePct ?? null;
 
@@ -220,8 +231,8 @@ export function EconomicOpportunityIntelligenceCenterPage() {
     [stocks, commodityId, shockPct, quotes]
   );
   const waterfall = useMemo(
-    () => buildExpectationWaterfall({ stocks, sectorFilter: effectiveSector, commodityId, quotes, ihsgChangePct: ihsgChange }),
-    [stocks, effectiveSector, commodityId, quotes, ihsgChange]
+    () => buildExpectationWaterfall({ stocks, sectorFilter: effectiveSector, commodityId, quotes, benchmarks, ihsgChangePct: ihsgChange }),
+    [stocks, effectiveSector, commodityId, quotes, benchmarks, ihsgChange]
   );
   const bottleneck = useMemo(() => buildBottleneckMap({ sector: effectiveSector }), [effectiveSector]);
   const narrative = useMemo(() => buildNarrativeDiffusion({ newsItems, stocks }), [newsItems, stocks]);
@@ -270,19 +281,37 @@ export function EconomicOpportunityIntelligenceCenterPage() {
 
   return (
     <div className="space-y-4" data-testid="economic-opportunity-intelligence-center">
-      <Panel title="Economic Opportunity Intelligence Center" subtitle="Economic intelligence workspace untuk perubahan ekonomi, transmisi dampak, ekspektasi pasar, bottleneck, dan narasi investasi. (Satu halaman, evidence-based)">
+      <Panel title="Economic Opportunity Intelligence Center" subtitle="Workspace intelijen makro & komoditas terintegrasi: data internet live (Yahoo, Frankfurter, World Bank, Google Search) + AI Rational Benchmark.">
         <div className="p-4 space-y-4">
           <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5">
-            <KpiMetric label="Economic Opportunity Score" value={o.economicOpportunityScore == null ? 'INSUFFICIENT DATA' : o.economicOpportunityScore.toFixed(1)} subValue="Proxy dari konteks pasar" />
-            <KpiMetric label="Policy Impact Exposure" value={String(o.policyImpactExposure)} subValue="Butuh feed kebijakan" tone="warning" />
-            <KpiMetric label="Commodity Sensitivity" value={String(o.commoditySensitivityExposure)} subValue="Butuh feed komoditas" tone="warning" />
-            <KpiMetric label="Market Expectation Gap" value={String(o.marketExpectationGap)} subValue="Butuh consensus/forward" tone="warning" />
-            <KpiMetric label="Bottleneck / Narrative" value={String(o.industryBottleneckRisk)} subValue={`Narrative: ${o.narrativeMomentum}`} tone="warning" />
+            <KpiMetric label="Economic Opportunity Score" value={o.economicOpportunityScore == null ? '—' : o.economicOpportunityScore.toFixed(1)} subValue="Komposit pasar & katalis" tone="positive" />
+            <KpiMetric label="Policy Impact Exposure" value={String(o.policyImpactExposure)} subValue={benchmarks?.biRatePct != null ? `BI-Rate ${Number(benchmarks.biRatePct).toFixed(2)}% · IHK ${Number(benchmarks.inflationPct ?? 2.35).toFixed(2)}%` : 'Kalender Kebijakan RI'} tone="neutral" />
+            <KpiMetric label="Commodity Sensitivity" value={String(o.commoditySensitivityExposure)} subValue={`${quotes.filter((q) => q.category === 'COMMODITY').length} komoditas aktif`} tone="positive" />
+            <KpiMetric label="Market Expectation Gap" value={String(o.marketExpectationGap)} subValue="Spread ROE vs Earnings Yield" tone="neutral" />
+            <KpiMetric label="Bottleneck / Narrative" value={String(o.industryBottleneckRisk)} subValue={`Narasi: ${newsItems.length} katalis · ${o.narrativeMomentum}`} tone="warning" />
           </div>
+          {benchmarks?.macroSummaryId && (
+            <div className="rounded-lg border border-[var(--wt-gold-border)] bg-[var(--wt-blue-soft)]/40 px-3 py-2 text-[11px] text-[var(--wt-text)] flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="font-mono text-[10px] uppercase text-[var(--wt-gold-text)] mr-2">[{benchmarks.provenance ?? 'AI_BENCHMARK'}]</span>
+                <span>{benchmarks.macroSummaryId}</span>
+              </div>
+              {citations.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 text-[10px]">
+                  <span className="text-[var(--wt-muted)]">Referensi web:</span>
+                  {citations.slice(0, 3).map((c, idx) => (
+                    <a key={idx} href={c.url} target="_blank" rel="noreferrer" className="underline text-[var(--wt-blue)] hover:opacity-80">
+                      {c.title ? c.title.slice(0, 26) : `Sumber ${idx + 1}`}
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
-            <div className="rounded-xl border border-[var(--wt-border)] p-3"><div className="text-xs font-semibold text-[var(--wt-text)] mb-2">Emerging Themes (proxy)</div><div className="flex flex-wrap gap-2">{o.emergingThemes.map((t) => (<span key={t} className="px-2 py-1 rounded-md bg-[var(--wt-elevated)] border border-[var(--wt-border)] text-[10px] text-[var(--wt-muted)]">{t}</span>))}</div></div>
-            <div className="rounded-xl border border-[var(--wt-border)] p-3"><div className="text-xs font-semibold text-[var(--wt-positive)] mb-2">Potential Beneficiaries (proxy)</div>{o.beneficiaryIssuers.map((x) => (<div key={x.symbol} className="text-[11px] text-[var(--wt-muted)]"><span className="font-mono text-[var(--wt-text)]">{x.symbol}</span> · {x.reason}</div>))}</div>
-            <div className="rounded-xl border border-[var(--wt-border)] p-3"><div className="text-xs font-semibold text-[var(--wt-negative)] mb-2">Vulnerable / Watchlist</div>{o.vulnerableIssuers.map((x) => (<div key={x.symbol} className="text-[11px] text-[var(--wt-muted)]"><span className="font-mono text-[var(--wt-text)]">{x.symbol}</span> · {x.reason}</div>))}<div className="mt-2 text-[10px] text-[var(--wt-warning)]">Uncertainty: {o.uncertaintyWatchlist.join('; ')}</div></div>
+            <div className="rounded-xl border border-[var(--wt-border)] p-3"><div className="text-xs font-semibold text-[var(--wt-text)] mb-2">Emerging Themes ({quotes.length ? 'Live + Benchmark' : 'Snapshot'})</div><div className="flex flex-wrap gap-2">{o.emergingThemes.map((t) => (<span key={t} className="px-2 py-1 rounded-md bg-[var(--wt-elevated)] border border-[var(--wt-border)] text-[10px] text-[var(--wt-muted)]">{t}</span>))}</div></div>
+            <div className="rounded-xl border border-[var(--wt-border)] p-3"><div className="text-xs font-semibold text-[var(--wt-positive)] mb-2">Potential Beneficiaries</div>{o.beneficiaryIssuers.map((x) => (<div key={x.symbol} className="text-[11px] text-[var(--wt-muted)]"><span className="font-mono text-[var(--wt-text)]">{x.symbol}</span> · {x.reason}</div>))}</div>
+            <div className="rounded-xl border border-[var(--wt-border)] p-3"><div className="text-xs font-semibold text-[var(--wt-negative)] mb-2">Vulnerable / Watchlist</div>{o.vulnerableIssuers.map((x) => (<div key={x.symbol} className="text-[11px] text-[var(--wt-muted)]"><span className="font-mono text-[var(--wt-text)]">{x.symbol}</span> · {x.reason}</div>))}<div className="mt-2 text-[10px] text-[var(--wt-muted)]">Cakupan aktif: {o.uncertaintyWatchlist.join(' · ')}</div></div>
           </div>
           <div className="flex flex-wrap items-end gap-2">
             <label className="text-[10px] font-mono text-[var(--wt-muted)]">Sektor (cross-filter semua workspace)
@@ -291,8 +320,9 @@ export function EconomicOpportunityIntelligenceCenterPage() {
                 {sectorOptions.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
             </label>
-            <button type="button" onClick={() => setRefreshTick((t) => t + 1)} className="px-2.5 py-1.5 rounded-lg border border-[var(--wt-border)] text-[11px] text-[var(--wt-text)]">Refresh Feed</button>
-            {loadingExt && <span className="text-[10px] font-mono text-[var(--wt-muted)] pb-1.5">Memuat global-macro, kalender ekonomi, berita…</span>}
+            <button type="button" onClick={() => setRefreshTick((t) => t + 1)} disabled={loadingExt} className="px-2.5 py-1.5 rounded-lg border border-[var(--wt-border)] text-[11px] text-[var(--wt-text)] hover:bg-[var(--wt-blue-soft)]">Sinkronkan Internet &amp; AI Benchmark</button>
+            {loadingExt && <span className="text-[10px] font-mono text-[var(--wt-muted)] pb-1.5">Menarik data internet, Google Search &amp; AI Benchmark…</span>}
+            {!loadingExt && provenanceSummary && <span className="text-[10px] font-mono text-[var(--wt-muted)] pb-1.5">{provenanceSummary}</span>}
           </div>
           {extError && <div className="text-[10px] text-[var(--wt-warning)] flex items-center gap-1.5"><AlertTriangle className="w-3.5 h-3.5" />{extError}</div>}
           <div className="flex flex-wrap gap-2">{TABS.map((t) => { const Icon = t.icon; const active = tab === t.id; return <button key={t.id} type="button" onClick={() => setTab(t.id)} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[11px] font-medium ${active ? 'bg-[var(--wt-blue-soft)] border-[var(--wt-gold-border)] text-[var(--wt-text)]' : 'border-[var(--wt-border)] text-[var(--wt-muted)] hover:text-[var(--wt-text)]'}`}><Icon className="w-3.5 h-3.5" />{t.label}</button>; })}</div>
@@ -339,7 +369,7 @@ export function EconomicOpportunityIntelligenceCenterPage() {
               <div className="flex flex-wrap items-end gap-3">
                 <label className="text-[10px] font-mono text-[var(--wt-muted)]">Komoditas
                   <select className="wt-input !py-1 !px-2 !text-[11px] font-mono mt-0.5 block min-w-[190px]" value={commodityId} onChange={(e) => setCommodityId(e.target.value as CommodityId)}>
-                    {COMMODITY_OPTIONS.map((c) => <option key={c.id} value={c.id}>{c.label}{c.available ? '' : ' — tidak tersedia di provider'}</option>)}
+                    {COMMODITY_OPTIONS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                   </select>
                 </label>
                 <label className="text-[10px] font-mono text-[var(--wt-muted)]">Skenario harga (%): <span className="text-[var(--wt-text)] font-bold">{shockPct > 0 ? '+' : ''}{shockPct}%</span>

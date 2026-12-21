@@ -40,6 +40,7 @@ import {
   type ChartRangeKey,
 } from '../../lib/responsiveTerminal.ts';
 import { DEFAULT_UI_PREFERENCES, type TerminalUiPreferences } from '../../lib/uiPreferences.ts';
+import { MethodologyPopover } from './MethodologyPopover.tsx';
 
 function useSafeUiPreferences(): TerminalUiPreferences {
   const ctx = useTerminal() as unknown as { uiPreferences?: TerminalUiPreferences };
@@ -61,14 +62,14 @@ export function PageHeader({
   const showSecondary = uiPrefs.interface.showSecondaryInfo;
 
   return (
-    <div className="ui5-dynamic-header px-3 py-2.5 flex flex-col xl:flex-row xl:items-center justify-between gap-2">
+    <div className="ui5-dynamic-header px-3 py-2 flex flex-col xl:flex-row xl:items-center justify-between gap-2">
       <div className="min-w-0 flex-1 space-y-0.5">
-        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-          <h1 className="font-heading text-[17px] sm:text-[20px] lg:text-[22px] font-bold tracking-[-0.02em] text-[var(--wt-text)] text-balance leading-snug">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <h1 className="font-heading text-[16px] sm:text-[18px] lg:text-[18.5px] font-bold tracking-[-0.02em] text-[var(--wt-text)] text-balance leading-snug">
             {title}
           </h1>
           {showSecondary && meta && meta.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] sm:text-[11px] text-[var(--wt-muted)] font-mono tabular-nums">
+            <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-[var(--wt-muted)] font-mono tabular-nums">
               {meta.map((item, idx) => (
                 <React.Fragment key={idx}>
                   {idx > 0 && <span aria-hidden="true">·</span>}
@@ -79,13 +80,13 @@ export function PageHeader({
           )}
         </div>
         {showSecondary && subtitle && (
-          <p className="text-[11.5px] sm:text-[12.5px] text-[var(--wt-muted)] leading-snug max-w-3xl">
+          <p className="text-[11px] sm:text-[11.5px] text-[var(--wt-muted)] leading-snug max-w-3xl">
             {subtitle}
           </p>
         )}
       </div>
       {actions && (
-        <div className="flex flex-wrap items-center gap-2 min-w-0 w-full xl:w-auto max-w-full">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0 w-full xl:w-auto max-w-full">
           {actions}
         </div>
       )}
@@ -162,19 +163,19 @@ export function SectionHeader({
   const showSecondary = uiPrefs.interface.showSecondaryInfo;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 wt-section-head border-b border-[var(--wt-border)]">
+    <div className="flex flex-wrap items-center justify-between gap-1.5 wt-section-head border-b border-[var(--wt-border)]">
       <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="h-3.5 w-[3px] shrink-0 rounded-full wt-aurum-grad-6 shadow-[0_0_8px_rgba(255,178,36,0.75),0_0_16px_rgba(255,122,26,0.35)]" aria-hidden="true" />
-          <h2 className="font-heading text-[13px] sm:text-[13.5px] font-semibold tracking-tight text-[var(--wt-text)] leading-snug">
+        <div className="flex items-center gap-1.5">
+          <span className="h-3 w-[3px] shrink-0 rounded-full wt-aurum-grad-6 shadow-[0_0_8px_rgba(255,178,36,0.75),0_0_16px_rgba(255,122,26,0.35)]" aria-hidden="true" />
+          <h2 className="font-heading text-[12.5px] sm:text-[13px] font-semibold tracking-tight text-[var(--wt-text)] leading-snug">
             {title}
           </h2>
         </div>
         {showSecondary && subtitle && (
-          <p className="text-[11px] text-[var(--wt-muted)] mt-0.5 leading-snug">{subtitle}</p>
+          <p className="text-[10.5px] text-[var(--wt-muted)] mt-0.5 leading-snug">{subtitle}</p>
         )}
         {showSecondary && meta && meta.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-[var(--wt-muted)] mt-0.5">
+          <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--wt-muted)] mt-0.5">
             {meta.map((item, idx) => (
               <React.Fragment key={idx}>
                 {idx > 0 && <span aria-hidden="true">·</span>}
@@ -194,6 +195,10 @@ export interface MetricStripItem {
   value: string;
   subValue?: string;
   tone?: 'neutral' | 'positive' | 'negative' | 'warning';
+  metricId?: string;
+  explainSymbol?: string;
+  explainCompany?: string;
+  explainSector?: string;
 }
 
 export function MetricStrip({
@@ -233,19 +238,30 @@ export function MetricStrip({
         return (
           <div
             key={item.label}
-            className="wt-bento-tile wt-panel-pad min-w-0 flex flex-col justify-between gap-0.5 overflow-hidden"
+            className={`wt-bento-tile wt-card-interactive wt-panel-pad min-w-0 flex flex-col justify-between gap-0.5 ${item.metricId ? 'overflow-visible' : 'overflow-hidden'}`}
           >
-            <div className="text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[var(--wt-muted)] leading-snug truncate">
-              {item.label}
+            <div className="flex items-center justify-between gap-1">
+              <div className="text-[10px] font-semibold uppercase tracking-[0.04em] text-[var(--wt-muted)] leading-snug truncate">
+                {item.label}
+              </div>
+              {item.metricId && (
+                <MethodologyPopover
+                  metricId={item.metricId}
+                  currentValue={item.value}
+                  symbol={item.explainSymbol}
+                  companyName={item.explainCompany}
+                  sectorName={item.explainSector}
+                />
+              )}
             </div>
             <div
-              className={`font-mono tabular-nums text-[14px] sm:text-[16px] font-bold mt-1 whitespace-nowrap truncate ${toneClass}`}
+              className={`font-mono tabular-nums text-[13px] sm:text-[14.5px] font-bold mt-0.5 whitespace-nowrap truncate ${toneClass}`}
               title={item.value}
             >
               {item.value}
             </div>
             {item.subValue && (
-              <div className="font-mono tabular-nums text-[10.5px] text-[var(--wt-muted)] leading-snug truncate" title={item.subValue}>
+              <div className="font-mono tabular-nums text-[10px] text-[var(--wt-muted)] leading-snug truncate" title={item.subValue}>
                 {item.subValue}
               </div>
             )}
@@ -264,6 +280,10 @@ export function KpiMetric({
   subValue,
   tone = 'neutral',
   emphasis,
+  metricId,
+  explainSymbol,
+  explainCompany,
+  explainSector,
 }: {
   label: string;
   value: string;
@@ -273,6 +293,10 @@ export function KpiMetric({
   subValue?: string;
   tone?: 'neutral' | 'positive' | 'negative' | 'warning';
   emphasis?: 'blue' | 'positive' | 'negative' | 'warning';
+  metricId?: string;
+  explainSymbol?: string;
+  explainCompany?: string;
+  explainSector?: string;
 }) {
   const toneClass =
     tone === 'positive'
@@ -295,19 +319,30 @@ export function KpiMetric({
             : '';
 
   return (
-    <div className={`wt-bento-tile wt-panel-pad min-w-0 ${emphasisClass}`}>
-      <div className="text-[10px] font-semibold uppercase tracking-[0.04em] text-[var(--wt-muted)]">
-        {label}
+    <div className={`wt-bento-tile wt-card-interactive wt-panel-pad min-w-0 ${emphasisClass}`}>
+      <div className="flex items-center justify-between gap-1">
+        <div className="text-[10px] font-semibold uppercase tracking-[0.04em] text-[var(--wt-muted)] truncate">
+          {label}
+        </div>
+        {metricId && (
+          <MethodologyPopover
+            metricId={metricId}
+            currentValue={value}
+            symbol={explainSymbol}
+            companyName={explainCompany}
+            sectorName={explainSector}
+          />
+        )}
       </div>
-      <div className={`tabular-nums text-[13.5px] sm:text-[15px] font-bold mt-0.5 whitespace-nowrap truncate ${toneClass}`} title={value}>
+      <div className={`tabular-nums text-[13px] sm:text-[14.5px] font-bold mt-0.5 whitespace-nowrap truncate ${toneClass}`} title={value}>
         {typeof numericValue === 'number' && Number.isFinite(numericValue) ? (
-          <AnimatedNumber value={numericValue} format={numericFormat} />
+          <AnimatedNumber value={numericValue} format={numericFormat} flashOnChange />
         ) : (
           value
         )}
       </div>
       {subValue && (
-        <div className="tabular-nums text-[10.5px] text-[var(--wt-muted)] mt-0.5 truncate" title={subValue}>
+        <div className="tabular-nums text-[10px] text-[var(--wt-muted)] mt-0.5 truncate" title={subValue}>
           {subValue}
         </div>
       )}
@@ -324,6 +359,10 @@ export function MetricCard({
   subValue,
   tone = 'neutral',
   emphasis,
+  metricId,
+  explainSymbol,
+  explainCompany,
+  explainSector,
 }: {
   label: string;
   value: string;
@@ -333,6 +372,10 @@ export function MetricCard({
   subValue?: string;
   tone?: 'neutral' | 'positive' | 'negative' | 'warning';
   emphasis?: 'blue' | 'positive' | 'negative' | 'warning';
+  metricId?: string;
+  explainSymbol?: string;
+  explainCompany?: string;
+  explainSector?: string;
 }) {
   return (
     <KpiMetric
@@ -343,6 +386,10 @@ export function MetricCard({
       subValue={subValue ?? sub}
       tone={tone}
       emphasis={emphasis}
+      metricId={metricId}
+      explainSymbol={explainSymbol}
+      explainCompany={explainCompany}
+      explainSector={explainSector}
     />
   );
 }
@@ -406,7 +453,7 @@ export function FinancialTable<T>({
   emptyDescription = 'Sesuaikan filter atau tambahkan data terlebih dahulu.',
   initialSortKey,
   initialSortDir = 'desc',
-  maxHeightClass = 'max-h-[460px]',
+  maxHeightClass = 'max-h-[420px]',
   onRowClick,
   testId,
 }: {
@@ -509,9 +556,9 @@ export function FinancialTable<T>({
   };
 
   return (
-    <div data-testid={testId} className="space-y-2 min-w-0">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-2.5">
-        <div className="relative flex-1 min-w-[180px] max-w-xs">
+    <div data-testid={testId} className="space-y-1 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 px-2 pt-1.5">
+        <div className="relative flex-1 min-w-[160px] max-w-xs">
           <Search className="w-3.5 h-3.5 text-[var(--wt-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
@@ -598,7 +645,7 @@ export function FinancialTable<T>({
                   return (
                     <th
                       key={c.key}
-                      className={`px-2.5 whitespace-nowrap ${
+                      className={`px-2 whitespace-nowrap ${
                         c.align === 'right' ? 'text-right' : 'text-left'
                       } ${c.sticky ? 'wt-sticky-col' : ''} ${c.headerClassName ?? ''}`}
                     >
@@ -639,7 +686,7 @@ export function FinancialTable<T>({
                   {visibleColumns.map((c) => (
                     <td
                       key={c.key}
-                      className={`px-2.5 whitespace-nowrap ${
+                      className={`px-2 whitespace-nowrap ${
                         c.align === 'right' ? 'text-right' : 'text-left'
                       } ${c.sticky ? 'wt-sticky-col' : ''} ${c.cellClassName ?? ''}`}
                     >
@@ -876,16 +923,16 @@ export function EmptyState({
   onAction?: () => void;
 }) {
   return (
-    <div className="px-6 py-10 text-center">
-      <h3 className="font-heading text-sm font-semibold text-[var(--wt-text)]">{title}</h3>
-      <p className="text-xs text-[var(--wt-muted)] mt-1.5 max-w-md mx-auto leading-relaxed">
+    <div className="px-4 py-6 text-center">
+      <h3 className="font-heading text-xs sm:text-sm font-semibold text-[var(--wt-text)]">{title}</h3>
+      <p className="text-[11.5px] text-[var(--wt-muted)] mt-1 max-w-md mx-auto leading-snug">
         {description}
       </p>
       {actionLabel && onAction && (
         <button
           type="button"
           onClick={onAction}
-          className="mt-4 wt-btn-primary"
+          className="mt-3 wt-btn-primary"
         >
           {actionLabel}
         </button>
@@ -898,10 +945,28 @@ export function TableSkeleton({ rows = 5, cols = 6 }: { rows?: number; cols?: nu
   return (
     <div role="status" className="p-4 space-y-2.5" aria-busy="true" aria-label="Memuat data">
       {Array.from({ length: rows }).map((_, r) => (
-        <div key={r} className="grid gap-3" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
-          {Array.from({ length: cols }).map((__, c) => (
-            <div key={c} className="h-5 rounded bg-[var(--wt-elevated)] animate-pulse" />
-          ))}
+        <div
+          key={r}
+          className="grid gap-3"
+          style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+        >
+          {Array.from({ length: cols }).map((__, c) => {
+            const widthClass =
+              c === 0
+                ? 'w-4/5'
+                : (r + c) % 3 === 0
+                  ? 'w-full'
+                  : (r + c) % 3 === 1
+                    ? 'w-5/6'
+                    : 'w-2/3';
+            return (
+              <div
+                key={c}
+                className={`h-5 rounded wt-skeleton-shimmer ${widthClass}`}
+                style={{ animationDelay: `${(r * 60 + c * 35)}ms` }}
+              />
+            );
+          })}
         </div>
       ))}
     </div>
@@ -911,7 +976,8 @@ export function TableSkeleton({ rows = 5, cols = 6 }: { rows?: number; cols?: nu
 function adaptEChartOptionForMobile(
   rawOption: EChartsCoreOption,
   isDark: boolean,
-  isMobile: boolean
+  isMobile: boolean,
+  isCompactDesktop = false
 ): EChartsCoreOption {
   const opt = { ...(rawOption as Record<string, unknown>) };
   const rawTooltip =
@@ -951,6 +1017,26 @@ function adaptEChartOptionForMobile(
         ...(typeof xa.axisLabel === 'object' && xa.axisLabel ? (xa.axisLabel as Record<string, unknown>) : {}),
       };
       opt.xAxis = xa;
+    }
+  } else if (isCompactDesktop) {
+    if (opt.grid && typeof opt.grid === 'object' && !Array.isArray(opt.grid)) {
+      const g = { ...(opt.grid as Record<string, unknown>) };
+      if (typeof g.top === 'number' && g.top > 30) {
+        g.top = Math.max(24, g.top - 8);
+      }
+      if (typeof g.bottom === 'number' && g.bottom > 34) {
+        g.bottom = Math.max(26, g.bottom - 8);
+      }
+      opt.grid = g;
+    }
+    if (opt.legend && typeof opt.legend === 'object' && !Array.isArray(opt.legend)) {
+      const leg = { ...(opt.legend as Record<string, unknown>) };
+      leg.itemGap = typeof leg.itemGap === 'number' ? Math.min(leg.itemGap, 10) : 10;
+      leg.textStyle = {
+        fontSize: 10.5,
+        ...(typeof leg.textStyle === 'object' && leg.textStyle ? (leg.textStyle as Record<string, unknown>) : {}),
+      };
+      opt.legend = leg;
     }
   }
 
@@ -1108,12 +1194,18 @@ export function EChartBox({
   const onClickRef = useRef(onChartClick);
   const optionRef = useRef(option);
   const { theme } = useTerminal();
+  const uiPrefs = useSafeUiPreferences();
+  const isCompactDesktop = uiPrefs.interface.density === 'compact';
   const isMobile = useIsMobileViewport(768);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [engineReady, setEngineReady] = useState(false);
   const [engineError, setEngineError] = useState<string | null>(null);
 
-  const effectiveHeight = getAdaptiveChartHeight(height, isMobile, mobileHeight);
+  const baseAdaptiveHeight = getAdaptiveChartHeight(height, isMobile, mobileHeight);
+  const effectiveHeight =
+    !isMobile && isCompactDesktop && baseAdaptiveHeight >= 220
+      ? Math.max(195, Math.round(baseAdaptiveHeight * 0.86))
+      : baseAdaptiveHeight;
   const isDark = theme === 'dark';
 
   useEffect(() => {
@@ -1142,7 +1234,7 @@ export function EChartBox({
         chart = ec.init(containerRef.current, isDark ? 'dark' : undefined, { renderer });
         chartRef.current = chart;
         chart.on('click', handleClick);
-        chart.setOption(adaptEChartOptionForMobile(optionRef.current, isDark, isMobile), true);
+        chart.setOption(adaptEChartOptionForMobile(optionRef.current, isDark, isMobile, isCompactDesktop), true);
 
         obs = new ResizeObserver(() => {
           chart?.resize();
@@ -1167,12 +1259,12 @@ export function EChartBox({
       }
       chartRef.current = null;
     };
-  }, [theme, renderer, loading, error, empty, isDark, isMobile]);
+  }, [theme, renderer, loading, error, empty, isDark, isMobile, isCompactDesktop]);
 
   useEffect(() => {
     if (!chartRef.current || !engineReady) return;
-    chartRef.current.setOption(adaptEChartOptionForMobile(option, isDark, isMobile), true);
-  }, [option, isDark, isMobile, engineReady]);
+    chartRef.current.setOption(adaptEChartOptionForMobile(option, isDark, isMobile, isCompactDesktop), true);
+  }, [option, isDark, isMobile, isCompactDesktop, engineReady]);
 
   useEffect(() => {
     if (!isFullscreen || !fullscreenContainerRef.current) return;
@@ -1515,9 +1607,14 @@ export function LightweightPriceChart({
     };
   }, [overlays, startIndex, showVwap, rangedBars, chartPrefs.showIndicators]);
 
+  const baseAdaptiveHeight = getAdaptiveChartHeight(height, isMobile, mobileHeight);
+  const compactAdaptiveHeight =
+    !isMobile && uiPrefs.interface.density === 'compact' && baseAdaptiveHeight >= 240
+      ? Math.max(210, Math.round(baseAdaptiveHeight * 0.88))
+      : baseAdaptiveHeight;
   const effectiveHeight = isFullscreen
     ? Math.max(300, typeof window !== 'undefined' ? window.innerHeight - 108 : 520)
-    : getAdaptiveChartHeight(height, isMobile, mobileHeight);
+    : compactAdaptiveHeight;
 
   const hasVolumeData = useMemo(
     () => chartPrefs.showVolume && rangedBars.some((b) => (b.volume ?? 0) > 0),

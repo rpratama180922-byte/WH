@@ -119,12 +119,12 @@ export function QuantStrategyModulePage({
   const gateResult = useMemo(() => evaluateStrategyDeploymentGate(gateInput), [gateInput]);
 
   const symbolToolbar = (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1.5">
       <span className="text-[11px] font-mono text-[var(--wt-muted)]">Ticker Uji:</span>
       <select
         value={activeSymbol}
         onChange={(e) => setActiveSymbol(e.target.value)}
-        className="wt-input !py-1 !px-2.5 !text-xs font-mono"
+        className="wt-input !h-7 !py-0 !px-2 !text-[11px] font-mono"
         aria-label="Pilih ticker kuantitatif"
       >
         {stocks.slice(0, 80).map((s) => (
@@ -157,12 +157,12 @@ export function QuantStrategyModulePage({
       deckContext={deckContext}
     >
       {activeTab === 'overview' && (
-        <div className="space-y-4">
-          <div className="wt-glass rounded-xl border border-[var(--wt-border)] p-4 space-y-3">
+        <div className="space-y-3">
+          <div className="wt-glass rounded-xl border border-[var(--wt-border)] p-3 space-y-2.5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Cpu className="w-4 h-4 text-[var(--wt-blue-text)]" />
-                <h2 className="font-heading text-sm font-semibold text-[var(--wt-text)]">
+                <h2 className="font-heading text-xs sm:text-[13px] font-semibold text-[var(--wt-text)]">
                   Quant Execution Core — Kontrak Standar BEI &amp; Pemisahan Metodologi Ilmiah
                 </h2>
               </div>
@@ -181,7 +181,7 @@ export function QuantStrategyModulePage({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
               {QUANT_ENGINE_ADAPTERS.map((eng) => {
                 const selected = selectedAdapter === eng.id;
                 const tabLink =
@@ -198,7 +198,7 @@ export function QuantStrategyModulePage({
                   <div
                     key={eng.id}
                     onClick={() => setSelectedAdapter(eng.id)}
-                    className={`wt-bento-tile ${selected ? 'wt-bento-rim-cyan border-[var(--wt-blue-text)]/55 bg-[var(--wt-blue-soft)]' : 'wt-bento-rim-violet hover:border-[var(--wt-blue-text)]/40'} cursor-pointer p-3.5 flex flex-col justify-between gap-2`}
+                    className={`wt-bento-tile ${selected ? 'wt-bento-rim-cyan border-[var(--wt-blue-text)]/55 bg-[var(--wt-blue-soft)]' : 'wt-bento-rim-violet hover:border-[var(--wt-blue-text)]/40'} cursor-pointer p-2.5 flex flex-col justify-between gap-1.5`}
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
@@ -207,7 +207,7 @@ export function QuantStrategyModulePage({
                           {eng.executionBackend}
                         </span>
                       </div>
-                      <div className="text-[10.5px] font-mono text-[var(--wt-blue-text)] mt-1">
+                      <div className="text-[10.5px] font-mono text-[var(--wt-blue-text)] mt-0.5">
                         {eng.methodologyFamily}
                       </div>
                       <p className="text-[11px] text-[var(--wt-muted)] mt-1 leading-snug">{eng.scientificDistinction}</p>
@@ -228,7 +228,7 @@ export function QuantStrategyModulePage({
             </div>
           </div>
 
-          <div className="wt-glass rounded-xl border border-[var(--wt-border)] p-4 space-y-3">
+          <div className="wt-glass rounded-xl border border-[var(--wt-border)] p-3 space-y-2.5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-[var(--wt-blue-text)]" />
@@ -293,9 +293,9 @@ export function QuantStrategyModulePage({
       {activeTab === 'econometrics' && <QuantLabPage />}
 
       {activeTab === 'backtesting' && (
-        <div className="space-y-4">
-          <div className="wt-glass rounded-xl border border-[var(--wt-border)] p-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
+        <div className="space-y-3">
+          <div className="wt-glass rounded-xl border border-[var(--wt-border)] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1">
               {[
                 { id: 'dsl-backtest' as const, label: 'Quant Engine V2 (Backtest DSL)' },
                 { id: 'python-backtest' as const, label: 'Backtester Multi-Aset Python' },
@@ -306,7 +306,7 @@ export function QuantStrategyModulePage({
                   key={b.id}
                   type="button"
                   onClick={() => setBacktestSub(b.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                  className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium transition-colors ${
                     backtestSub === b.id
                       ? 'bg-[var(--wt-blue-fill)] text-white'
                       : 'text-[var(--wt-muted)] hover:text-[var(--wt-text)] hover:bg-[var(--wt-elevated)]'
@@ -330,8 +330,8 @@ export function QuantStrategyModulePage({
       )}
 
       {activeTab === 'validation' && (
-        <div className="space-y-4">
-          <div className="wt-glass rounded-xl border border-[var(--wt-border)] p-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <div className="space-y-3">
+          <div className="wt-glass rounded-xl border border-[var(--wt-border)] px-3 py-2 flex items-center gap-1 overflow-x-auto no-scrollbar">
             {[
               { id: 'forecasting' as const, label: 'Peramalan Saham' },
               { id: 'optimization' as const, label: 'Optimasi' },
@@ -351,7 +351,7 @@ export function QuantStrategyModulePage({
                 key={v.id}
                 type="button"
                 onClick={() => setValidationSub(v.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium whitespace-nowrap shrink-0 transition-colors ${
                   validationSub === v.id
                     ? 'bg-[var(--wt-blue-fill)] text-white'
                     : 'text-[var(--wt-muted)] hover:text-[var(--wt-text)] hover:bg-[var(--wt-elevated)]'

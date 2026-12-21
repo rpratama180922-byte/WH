@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Plus, Trash2, Pencil, ArrowRight, RefreshCw, AlertCircle, Bell, Download, Sparkles } from 'lucide-react';
+import { Plus, Trash2, Pencil, ArrowRight, RefreshCw, AlertCircle, Bell, Download, Sparkles, Upload } from 'lucide-react';
 import { useTerminal } from '../context/TerminalContext.tsx';
 import { fetchJson } from '../lib/apiClient.ts';
 import { exportToCSV } from '../lib/exporters.ts';
@@ -16,6 +16,7 @@ import {
 } from '../components/ui/TerminalPrimitives.tsx';
 import { NominalInput } from '../components/ui/NominalInput.tsx';
 import { TransactionModal } from '../components/portfolio/TransactionModal.tsx';
+import { BrokerCsvImportModal } from '../components/portfolio/BrokerCsvImportModal.tsx';
 import { PortfolioAlertsPanel } from '../components/portfolio/PortfolioAlertsPanel.tsx';
 import { AssetAllocationXRay } from '../components/portfolio/AssetAllocationXRay.tsx';
 import {
@@ -1485,6 +1486,7 @@ export function HoldingsPage() {
 export function TransactionsPage() {
   const { activePortfolio, deleteTransaction, notify } = useTerminal();
   const [txModalOpen, setTxModalOpen] = useState(false);
+  const [csvImportOpen, setCsvImportOpen] = useState(false);
   const [defaultTxType, setDefaultTxType] = useState<TxType>('BUY');
   const [filterType, setFilterType] = useState<string>('ALL');
   const [searchSym, setSearchSym] = useState('');
@@ -1514,12 +1516,20 @@ export function TransactionsPage() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <PageHeader
         title="Catatan Riwayat Transaksi & Cashflow"
-        subtitle="Simpan setiap deposit RDN, aksi buy/sell, dan dividen dengan rapi supaya perhitungan profit Anda selalu akurat."
+        subtitle="Simpan setiap deposit RDN, aksi buy/sell, dividen, atau impor langsung CSV mutasi sekuritas Indonesia agar perhitungan profit selalu akurat."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setCsvImportOpen(true)}
+              className="wt-btn-secondary inline-flex items-center gap-1.5"
+            >
+              <Upload className="w-3.5 h-3.5 text-[var(--wt-blue)]" />
+              <span>Impor CSV Sekuritas</span>
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -1548,7 +1558,7 @@ export function TransactionsPage() {
       <PortfolioCashFlowPanel portfolio={activePortfolio} />
 
       <Panel>
-        <div className="px-4 py-3 border-b border-[#E2E7F0] dark:border-[#232A3B] flex flex-wrap items-center gap-3 text-xs">
+        <div className="px-3 py-2 border-b border-[#E2E7F0] dark:border-[#232A3B] flex flex-wrap items-center gap-2 text-xs">
           <div>
             <label htmlFor="tx-filter-type" className="sr-only">Filter Tipe Transaksi</label>
             <select
@@ -1596,19 +1606,19 @@ export function TransactionsPage() {
           </div>
         </div>
 
-        <div className="overflow-auto max-h-[580px]">
+        <div className="overflow-auto max-h-[540px]">
           <table className="w-full text-xs">
             <thead className="sticky top-0 z-20">
               <tr className="wt-table-head">
-                <th className="text-left px-3 sm:px-4 py-2.5 font-medium whitespace-nowrap wt-sticky-col">Tanggal</th>
-                <th className="text-left px-3 py-2.5 font-medium whitespace-nowrap">Tipe</th>
-                <th className="text-left px-3 py-2.5 font-medium whitespace-nowrap">Emiten</th>
-                <th className="text-right px-3 py-2.5 font-medium whitespace-nowrap">Unit (Lembar)</th>
-                <th className="text-right px-3 py-2.5 font-medium whitespace-nowrap">Harga / Nominal</th>
-                <th className="text-right px-3 py-2.5 font-medium whitespace-nowrap">Biaya & Pajak</th>
-                <th className="text-right px-3 py-2.5 font-medium whitespace-nowrap">Nilai Total</th>
-                <th className="text-left px-3 py-2.5 font-medium whitespace-nowrap">Catatan</th>
-                <th className="text-right px-4 py-2.5 font-medium whitespace-nowrap">Aksi</th>
+                <th className="text-left px-3 py-1.5 font-medium whitespace-nowrap wt-sticky-col">Tanggal</th>
+                <th className="text-left px-2.5 py-1.5 font-medium whitespace-nowrap">Tipe</th>
+                <th className="text-left px-2.5 py-1.5 font-medium whitespace-nowrap">Emiten</th>
+                <th className="text-right px-2.5 py-1.5 font-medium whitespace-nowrap">Unit (Lembar)</th>
+                <th className="text-right px-2.5 py-1.5 font-medium whitespace-nowrap">Harga / Nominal</th>
+                <th className="text-right px-2.5 py-1.5 font-medium whitespace-nowrap">Biaya & Pajak</th>
+                <th className="text-right px-2.5 py-1.5 font-medium whitespace-nowrap">Nilai Total</th>
+                <th className="text-left px-2.5 py-1.5 font-medium whitespace-nowrap">Catatan</th>
+                <th className="text-right px-3 py-1.5 font-medium whitespace-nowrap">Aksi</th>
               </tr>
             </thead>
             <tbody>
@@ -1617,8 +1627,8 @@ export function TransactionsPage() {
                 const total = isCashOnly ? t.price : t.units * t.price;
                 return (
                   <tr key={t.id} className="wt-table-row">
-                    <td className="px-3 sm:px-4 py-2.5 font-mono tabular-nums whitespace-nowrap wt-sticky-col">{t.txDate.slice(0, 10)}</td>
-                    <td className="px-3 py-2.5 font-mono font-semibold">
+                    <td className="px-3 py-1.5 font-mono tabular-nums whitespace-nowrap wt-sticky-col">{t.txDate.slice(0, 10)}</td>
+                    <td className="px-2.5 py-1.5 font-mono font-semibold">
                       <span
                         className={
                           t.txType === 'BUY' || t.txType === 'DIVIDEND' || t.txType === 'DEPOSIT'
@@ -1631,7 +1641,7 @@ export function TransactionsPage() {
                         {t.txType}
                       </span>
                     </td>
-                    <td className="px-3 py-2.5 font-mono font-semibold">
+                    <td className="px-2.5 py-1.5 font-mono font-semibold">
                       {t.symbol ? (
                         <Link
                           to={`/stocks/${t.symbol}`}
@@ -1643,16 +1653,16 @@ export function TransactionsPage() {
                         'KAS RDN'
                       )}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono tabular-nums">
+                    <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">
                       {isCashOnly ? '—' : t.units.toLocaleString('id-ID')}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono tabular-nums">{formatIDR(t.price)}</td>
-                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[#475569] dark:text-[#8C95AA]">
+                    <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">{formatIDR(t.price)}</td>
+                    <td className="px-2.5 py-1.5 text-right font-mono tabular-nums text-[#475569] dark:text-[#8C95AA]">
                       {formatIDR(t.feeAmount + t.taxAmount)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono tabular-nums font-medium">{formatIDR(total)}</td>
-                    <td className="px-3 py-2.5 text-[#475569] dark:text-[#8C95AA] max-w-[200px] truncate">{t.notes ?? '—'}</td>
-                    <td className="px-4 py-2.5 text-right">
+                    <td className="px-2.5 py-1.5 text-right font-mono tabular-nums font-medium">{formatIDR(total)}</td>
+                    <td className="px-2.5 py-1.5 text-[#475569] dark:text-[#8C95AA] max-w-[200px] truncate">{t.notes ?? '—'}</td>
+                    <td className="px-3 py-1.5 text-right">
                       <button
                         type="button"
                         onClick={() => handleDelete(t.id)}
@@ -1671,6 +1681,7 @@ export function TransactionsPage() {
       </Panel>
 
       <TransactionModal open={txModalOpen} onClose={() => setTxModalOpen(false)} defaultType={defaultTxType} />
+      <BrokerCsvImportModal open={csvImportOpen} onClose={() => setCsvImportOpen(false)} />
     </div>
   );
 }

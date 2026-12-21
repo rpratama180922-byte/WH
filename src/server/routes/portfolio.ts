@@ -617,6 +617,212 @@ portfolioRouter.post('/transactions', requireAuth, async (req: AuthRequest, res)
   }
 });
 
+const bulkImportTxSchema = z.object({
+  portfolioId: z.string().uuid(),
+  accountId: z.string().uuid().optional().nullable(),
+  brokerLabel: z.string().max(64).optional(),
+  rows: z
+    .array(
+      z.object({
+        symbol: z.string().max(12).optional().nullable(),
+        txType: createTxSchema.shape.txType,
+        txDate: z.string(),
+        units: z.number().min(0).default(0),
+        price: z.number().min(0).default(0),
+        feeAmount: z.number().min(0).default(0),
+        taxAmount: z.number().min(0).default(0),
+        splitRatio: z.number().positive().optional().nullable(),
+        notes: z.string().max(500).optional().nullable(),
+      })
+    )
+    .min(1, 'Minimal 1 baris transaksi untuk diimpor.')
+    .max(500, 'Maksimal 500 baris per batch impor.'),
+});
+
+portfolioRouter.post('/transactions/bulk-import', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const parsed = bulkImportTxSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'VALIDATION_ERROR',
+        message: parsed.error.issues[0]?.message || 'Format batch impor transaksi tidak valid.',
+      });
+    }
+
+    const { portfolioId, accountId, brokerLabel, rows } = parsed.data;
+    const [port] = await db
+      .select()
+      .from(portfolios)
+      .where(and(eq(portfolios.id, portfolioId), eq(portfolios.userId, req.dbUser!.id)))
+      .limit(1);
+    if (!port) {
+      return res.status(404).json({ error: 'NOT_FOUND', message: 'Portofolio tidak ditemukan.' });
+    }
+
+    const uniqueSymbols = Array.from(
+      new Set(
+        rows
+          .map((r) => r.symbol?.trim().toUpperCase().replace(/\.JK$/i, ''))
+          .filter((s): s is string => Boolean(s))
+      )
+    );
+
+    const assetMap = new Map<string, { id: string; symbol: string }>();
+    if (uniqueSymbols.length > 0) {
+      const matchedAssets = await db
+        .select({ id: assets.id, symbol: assets.symbol })
+        .from(assets)
+        .where(inArray(assets.symbol, uniqueSymbols));
+      for (const a of matchedAssets) {
+        assetMap.set(a.symbol.toUpperCase(), a);
+      }
+      const missingSymbols = uniqueSymbols.filter((s) => !assetMap.has(s));
+      if (missingSymbols.length > 0) {
+        return res.status(400).json({
+          error: 'INVALID_SYMBOL',
+          message: `Saham tidak terdaftar di katalog BEI: ${missingSymbols.slice(0, 8).join(', ')}.`,
+          missingSymbols,
+        });
+      }
+    }
+
+    const [existingRows, settingsRows] = await Promise.all([
+      db
+        .select({ tx: transactions, symbol: assets.symbol })
+        .from(transactions)
+        .leftJoin(assets, eq(transactions.assetId, assets.id))
+        .where(eq(transactions.portfolioId, port.id)),
+      db.select().from(userSettings).where(eq(userSettings.userId, req.dbUser!.id)).limit(1),
+    ]);
+    const settingsRow = settingsRows[0];
+
+    const sortedRows = [...rows].sort(
+      (a, b) => new Date(a.txDate).getTime() - new Date(b.txDate).getTime()
+    );
+
+    const candidateTxs: LedgerTransaction[] = [
+      ...existingRows.map((r) => ({
+        id: r.tx.id,
+        symbol: r.symbol,
+        txType: r.tx.txType as TxType,
+        txDate: r.tx.txDate.toISOString(),
+        units: Number(r.tx.units),
+        price: Number(r.tx.price),
+        feeAmount: Number(r.tx.feeAmount),
+        taxAmount: Number(r.tx.taxAmount),
+        splitRatio: r.tx.splitRatio ? Number(r.tx.splitRatio) : null,
+      })),
+      ...sortedRows.map((r, idx) => {
+        const cleanSym = r.symbol ? r.symbol.trim().toUpperCase().replace(/\.JK$/i, '') : null;
+        return {
+          id: `zzz-bulk-${String(idx).padStart(4, '0')}`,
+          symbol: cleanSym,
+          txType: r.txType,
+          txDate: new Date(r.txDate).toISOString(),
+          units: r.units,
+          price: r.price,
+          feeAmount: r.feeAmount,
+          taxAmount: r.taxAmount,
+          splitRatio: r.splitRatio ?? null,
+        };
+      }),
+    ];
+
+    reconcilePortfolioLedger(
+      candidateTxs,
+      {},
+      (port.costBasisMethod as CostBasisMethod) || 'AVG_COST',
+      settingsRow?.allowShortPositions ?? false
+    );
+
+    const insertedIds: string[] = [];
+    for (const item of sortedRows) {
+      const cleanSym = item.symbol ? item.symbol.trim().toUpperCase().replace(/\.JK$/i, '') : null;
+      const resolvedAsset = cleanSym ? assetMap.get(cleanSym) : undefined;
+      const gross = item.units > 0 ? item.units * item.price : item.price;
+      const net =
+        item.txType === 'BUY' || item.txType === 'RIGHTS_ISSUE'
+          ? gross + item.feeAmount + item.taxAmount
+          : gross - item.feeAmount - item.taxAmount;
+
+      const [inserted] = await db
+        .insert(transactions)
+        .values({
+          userId: req.dbUser!.id,
+          portfolioId: port.id,
+          accountId: accountId ?? null,
+          assetId: resolvedAsset?.id ?? null,
+          txType: item.txType,
+          txDate: new Date(item.txDate),
+          units: item.units.toFixed(4),
+          price: item.price.toFixed(4),
+          grossAmount: gross.toFixed(4),
+          feeAmount: item.feeAmount.toFixed(4),
+          taxAmount: item.taxAmount.toFixed(4),
+          netAmount: net.toFixed(4),
+          splitRatio: item.splitRatio ? item.splitRatio.toFixed(6) : null,
+          notes: item.notes ?? (brokerLabel ? `Impor CSV ${brokerLabel}` : 'Impor CSV Sekuritas'),
+        })
+        .returning();
+
+      insertedIds.push(inserted.id);
+
+      if (['DEPOSIT', 'WITHDRAWAL', 'BUY', 'SELL', 'DIVIDEND', 'INTEREST', 'FEE', 'TAX'].includes(item.txType)) {
+        const isCredit = ['DEPOSIT', 'SELL', 'DIVIDEND', 'INTEREST'].includes(item.txType);
+        await db.insert(cashMovements).values({
+          portfolioId: port.id,
+          accountId: accountId ?? null,
+          transactionId: inserted.id,
+          movementType: isCredit ? 'CREDIT' : 'DEBIT',
+          amount: Math.abs(net).toFixed(4),
+          movementDate: new Date(item.txDate),
+          description: `${item.txType}${resolvedAsset ? ` ${resolvedAsset.symbol}` : ''}`,
+        });
+      }
+    }
+
+    await db.insert(auditLogs).values({
+      userId: req.dbUser!.id,
+      action: 'CREATE_TRANSACTION_BULK',
+      entityType: 'portfolio',
+      entityId: port.id,
+      metadata: {
+        importedCount: insertedIds.length,
+        brokerLabel: brokerLabel ?? 'CSV_IMPORT',
+      },
+    });
+
+    evaluateUserPortfolioAlerts(req.dbUser!.id, { portfolioId: port.id, broadcast: true }).catch(() => {});
+
+    domainEventBus
+      .publish({
+        eventName: 'PortfolioPositionChanged',
+        idempotencyKey: `tx-bulk:${port.id}:${Date.now()}`,
+        actorId: req.dbUser!.id,
+        entityType: 'portfolio',
+        entityId: port.id,
+        sourceModule: 'M06_PORTFOLIO_LEDGER',
+        payload: {
+          importedCount: insertedIds.length,
+          brokerLabel: brokerLabel ?? 'CSV_IMPORT',
+        },
+        persistAudit: false,
+      })
+      .catch(() => {});
+
+    res.status(201).json({
+      importedCount: insertedIds.length,
+      transactionIds: insertedIds,
+    });
+  } catch (error) {
+    if (error instanceof LedgerValidationError) {
+      return res.status(400).json({ error: error.code, message: error.message });
+    }
+    console.error('Error in POST /api/transactions/bulk-import:', error);
+    res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal mengimpor mutasi transaksi CSV.' });
+  }
+});
+
 portfolioRouter.delete('/transactions/:id', requireAuth, async (req: AuthRequest, res) => {
   try {
     const id = req.params.id;

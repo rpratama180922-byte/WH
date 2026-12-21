@@ -1,5 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { MotionConfig } from 'motion/react';
 import { TerminalProvider } from './context/TerminalContext.tsx';
 import { SecurityProvider } from './context/SecurityContext.tsx';
 import { QuantLabProvider } from './context/QuantLabContext.tsx';
@@ -122,6 +123,7 @@ function RouteFallback() {
 
 export default function App() {
   return (
+    <MotionConfig reducedMotion="user">
     <BrowserRouter>
       <SecurityProvider>
         <TerminalProvider>
@@ -254,5 +256,6 @@ export default function App() {
         </TerminalProvider>
       </SecurityProvider>
     </BrowserRouter>
+    </MotionConfig>
   );
 }

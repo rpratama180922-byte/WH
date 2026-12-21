@@ -72,20 +72,20 @@ export function InstitutionalMacroStrip() {
             <Link
               key={idx.symbol}
               to="/markets"
-              className="px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-[var(--wt-elevated)] transition-colors duration-150 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--wt-blue)]/40"
+              className="px-3 py-1.5 flex items-center justify-between gap-2 hover:bg-[var(--wt-elevated)] transition-colors duration-150 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--wt-blue)]/40"
             >
               <div className="min-w-0">
-                <div className="text-[11px] font-medium text-[var(--wt-muted)] truncate">
+                <div className="text-[10.5px] font-medium text-[var(--wt-muted)] truncate">
                   {idx.symbol === '^JKSE' ? 'IHSG (^JKSE)' : idx.symbol}
                 </div>
-                <div className="font-mono tabular-nums text-sm font-bold text-[var(--wt-text)] mt-0.5">
+                <div className="font-mono tabular-nums text-[13px] font-bold text-[var(--wt-text)] leading-tight mt-0.5">
                   {idx.close.toLocaleString('id-ID', {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
                   })}
                 </div>
                 <div
-                  className={`font-mono tabular-nums text-[11px] font-semibold flex items-center gap-0.5 ${
+                  className={`font-mono tabular-nums text-[10.5px] font-semibold flex items-center gap-0.5 ${
                     isPos ? 'text-[var(--wt-positive)]' : 'text-[var(--wt-negative)]'
                   }`}
                 >
@@ -103,25 +103,25 @@ export function InstitutionalMacroStrip() {
         })}
 
         {/* USD/IDR FX Cell */}
-        <div className="px-3.5 py-2.5 flex flex-col justify-center min-w-0">
-          <div className="text-[11px] font-medium text-[var(--wt-muted)]">
+        <div className="px-3 py-1.5 flex flex-col justify-center min-w-0">
+          <div className="text-[10.5px] font-medium text-[var(--wt-muted)]">
             Kurs USD/IDR
           </div>
-          <div className="font-mono tabular-nums text-sm font-bold text-[var(--wt-text)] mt-0.5">
+          <div className="font-mono tabular-nums text-[13px] font-bold text-[var(--wt-text)] leading-tight mt-0.5">
             {usdIdr ? formatIDR(usdIdr.rate) : '—'}
           </div>
-          <div className="text-[11px] font-mono tabular-nums text-[var(--wt-muted)] truncate">
+          <div className="text-[10.5px] font-mono tabular-nums text-[var(--wt-muted)] truncate">
             {usdIdr?.date ?? latestDate}
           </div>
         </div>
 
         {/* Live Market Sync Control */}
-        <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 min-w-0 bg-[var(--wt-elevated)]/70">
+        <div className="px-3 py-1.5 flex items-center justify-between gap-2 min-w-0 bg-[var(--wt-elevated)]/70">
           <div className="min-w-0">
-            <div className="text-[11px] font-medium text-[var(--wt-muted)]">
+            <div className="text-[10.5px] font-medium text-[var(--wt-muted)]">
               Sesi BEI
             </div>
-            <div className="font-mono tabular-nums text-[11px] font-semibold text-[var(--wt-text)] mt-0.5 whitespace-nowrap">
+            <div className="font-mono tabular-nums text-[10.5px] font-semibold text-[var(--wt-text)] mt-0.5 whitespace-nowrap">
               {latestDate}
             </div>
             <div className="text-[10px] text-[var(--wt-muted)] whitespace-nowrap">

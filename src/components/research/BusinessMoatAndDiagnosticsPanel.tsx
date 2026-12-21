@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { ShieldCheck, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { ShieldCheck, AlertTriangle, CheckCircle2, Database } from 'lucide-react';
 import type { StockSummary } from '../../context/TerminalContext.tsx';
 import { fetchJson } from '../../lib/apiClient.ts';
 import { formatCompactIDR } from '../../lib/finance.ts';
 import { Panel, SectionHeader, MetricStrip, TableSkeleton } from '../ui/TerminalPrimitives.tsx';
+import { BeiFinancialAutoImporter } from './BeiFinancialAutoImporter.tsx';
 import type {
   CompanyMoatAndStrategyResult,
   StatementDiagnosticsResult,
@@ -48,6 +49,8 @@ export function BusinessMoatAndDiagnosticsPanel({
   const [data, setData] = useState<ResearchContextResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [beiImporterOpen, setBeiImporterOpen] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -67,7 +70,7 @@ export function BusinessMoatAndDiagnosticsPanel({
     return () => {
       cancelled = true;
     };
-  }, [symbol, asOfDate]);
+  }, [symbol, asOfDate, refreshTick]);
 
   return (
     <div className="space-y-4">
@@ -117,6 +120,15 @@ export function BusinessMoatAndDiagnosticsPanel({
                   Reset Tanggal
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setBeiImporterOpen(true)}
+                className="wt-btn-primary !h-8 !px-2.5 text-[11px]"
+                title="Impor otomatis laporan keuangan lengkap 39 pos BEI atau PDF laporan tahunan"
+              >
+                <Database className="w-3.5 h-3.5" />
+                <span>Impor Laporan BEI</span>
+              </button>
             </div>
           }
         />
@@ -402,6 +414,13 @@ export function BusinessMoatAndDiagnosticsPanel({
           </Panel>
         </>
       )}
+      <BeiFinancialAutoImporter
+        symbol={symbol}
+        asModal
+        isOpen={beiImporterOpen}
+        onClose={() => setBeiImporterOpen(false)}
+        onImported={() => setRefreshTick((n) => n + 1)}
+      />
     </div>
   );
 }

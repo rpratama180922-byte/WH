@@ -188,7 +188,7 @@ export function InteractiveFactorMatrix({
   }, [inspectedStock]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* IDX Market Breadth & Technical Regime Strip */}
       <MetricStrip
         columns={6}
@@ -230,7 +230,7 @@ export function InteractiveFactorMatrix({
       />
 
       {/* Main Split: Factor Scatter Matrix (2 cols) + Sector Leaderboard (1 col) */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
         <Panel className="xl:col-span-2">
           <SectionHeader
             title="Peta Valuasi & Performa Saham BEI (Value vs Growth)"

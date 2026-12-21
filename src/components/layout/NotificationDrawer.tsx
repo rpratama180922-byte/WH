@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
+import { MOTION_EASE, MOTION_SPRINGS } from '../ui/MotionPrimitives.tsx';
 import {
   Bell,
   CheckCheck,
@@ -89,8 +91,6 @@ export function NotificationDrawer({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
 
-  if (!open) return null;
-
   const handleEvaluate = async () => {
     setEvaluating(true);
     try {
@@ -101,18 +101,29 @@ export function NotificationDrawer({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[65] flex justify-end bg-black/60 backdrop-blur-sm"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Pusat Notifikasi Terminal"
-      data-testid="notification-drawer"
-    >
-      <div
-        className="w-full max-w-md h-full wt-glass-strong !rounded-none sm:!rounded-l-[22px] border-l border-[var(--wt-glass-border)] flex flex-col wt-safe-top wt-safe-bottom"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="notification-drawer-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18, ease: MOTION_EASE }}
+          className="fixed inset-0 z-[65] flex justify-end bg-black/60 backdrop-blur-sm"
+          onClick={onClose}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pusat Notifikasi Terminal"
+          data-testid="notification-drawer"
+        >
+          <motion.div
+            initial={{ x: '100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '100%' }}
+            transition={MOTION_SPRINGS.drawer}
+            className="w-full max-w-md h-full wt-glass-strong !rounded-none sm:!rounded-l-[22px] border-l border-[var(--wt-glass-border)] flex flex-col wt-safe-top wt-safe-bottom"
+            onClick={(e) => e.stopPropagation()}
+          >
         <div className="px-4 py-3.5 border-b border-[var(--wt-border)]/80 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Bell className="w-4 h-4 text-[var(--wt-blue-text)] shrink-0" />
@@ -340,7 +351,9 @@ export function NotificationDrawer({
             })
           )}
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

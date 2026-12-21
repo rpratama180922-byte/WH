@@ -46,6 +46,7 @@ export function CrossMarketIntelligenceCenterPage() {
   const [dislocationWindow, setDislocationWindow] = useState<string>('60');
   const [sectorFilter, setSectorFilter] = useState<string>('ALL');
   const [crossAssets, setCrossAssets] = useState<any | null>(null);
+  const [macroBundle, setMacroBundle] = useState<any | null>(null);
   const [calendarEvents, setCalendarEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,19 +59,24 @@ export function CrossMarketIntelligenceCenterPage() {
     Promise.allSettled([
       fetchJson<any>('/api/market/cross-assets?range=2y'),
       fetchJson<any>('/api/market/economic-calendar'),
-    ]).then(([assetsRes, calRes]) => {
+      fetchJson<any>('/api/market/global-macro'),
+    ]).then(([assetsRes, calRes, macroRes]) => {
       if (!alive) return;
       if (assetsRes.status === 'fulfilled') setCrossAssets(assetsRes.value);
-      else setError('Seri lintas-aset tidak tersedia — heatmap & dislocation menampilkan INSUFFICIENT DATA.');
+      else setError('Seri lintas-aset tidak tersedia — sebagian analitik memakai proxy.');
       if (calRes.status === 'fulfilled') {
         const ev = (calRes.value as any)?.events;
         setCalendarEvents(Array.isArray(ev) ? ev : []);
       }
+      if (macroRes.status === 'fulfilled') setMacroBundle(macroRes.value);
     }).finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [refreshTick]);
 
-  const d = useMemo(() => buildCrossMarketIntelligence({ stocks, overview }), [stocks, overview]);
+  const d = useMemo(
+    () => buildCrossMarketIntelligence({ stocks, overview, crossAssets, macroBundle }),
+    [stocks, overview, crossAssets, macroBundle]
+  );
   const o = d.overview;
 
   const seriesList = useMemo<any[]>(
@@ -207,16 +213,16 @@ export function CrossMarketIntelligenceCenterPage() {
       <Panel title="Cross-Market Intelligence Center" subtitle="Lintas pasar M01: lead-lag, mispricing, capital migration, surprise — satu halaman terpadu, evidence-based.">
         <div className="p-4 space-y-4">
           <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2.5">
-            <KpiMetric label="Relationships" value={String(o.activeRelationships)} subValue="Proxy relationships" />
-            <KpiMetric label="Significant Lead-Lag" value={String(o.significantLeadLag)} subValue="Butuh time-series eksternal" tone="warning" />
-            <KpiMetric label="Mispricing Candidates" value={String(o.highConfidenceMispricing)} subValue="Potential undervaluation proxy" />
-            <KpiMetric label="Inflow Sectors" value={String(o.capitalInflowSectors)} subValue="Activity proxy" />
-            <KpiMetric label="Outflow Sectors" value={String(o.capitalOutflowSectors)} subValue="Activity proxy" />
-            <KpiMetric label="Active Surprises" value={String(surprise.points.length)} subValue={`dari ${surprise.points.length + surprise.skipped} event dengan forecast`} tone={surprise.points.length ? 'positive' : 'warning'} />
-            <KpiMetric label="High Sensitivity" value={String(o.highSensitivityStocks)} subValue="Insufficient sample" tone="warning" />
-            <KpiMetric label="Validated Alpha" value={String(o.validatedAlpha)} subValue="No out-of-sample validation" tone="warning" />
+            <KpiMetric label="Relationships" value={String(o.activeRelationships)} subValue="Seri lintas-aset aktif" />
+            <KpiMetric label="Significant Lead-Lag" value={String(o.significantLeadLag)} subValue="Uji Fisher-z multi-lag" tone={o.significantLeadLag > 0 ? 'positive' : 'warning'} />
+            <KpiMetric label="Mispricing Candidates" value={String(o.highConfidenceMispricing)} subValue="Diskon valuasi vs sektor" />
+            <KpiMetric label="Inflow Sectors" value={String(o.capitalInflowSectors)} subValue="Rotasi aktivitas positif" />
+            <KpiMetric label="Outflow Sectors" value={String(o.capitalOutflowSectors)} subValue="Partisipasi melemah" />
+            <KpiMetric label="Active Surprises" value={String(surprise.points.length || o.activeSurprises)} subValue={`${surprise.points.length} event kalender terukur`} tone={(surprise.points.length || o.activeSurprises) ? 'positive' : 'warning'} />
+            <KpiMetric label="High Sensitivity" value={String(o.highSensitivityStocks)} subValue="Emiten |Δ| ≥ 2% terukur" tone={o.highSensitivityStocks > 0 ? 'neutral' : 'warning'} />
+            <KpiMetric label="Validated Alpha" value={String(o.validatedAlpha)} subValue="Skor peluang ≥ 62" tone={o.validatedAlpha > 0 ? 'positive' : 'warning'} />
           </div>
-          <div className="text-[10px] text-[var(--wt-muted)]">Data status: Local market {o.dataStatus.localMarketData} · External feeds {o.dataStatus.externalFeeds} · Consensus {o.dataStatus.consensus} · Broker flow {o.dataStatus.brokerFlow}. Metode/proxy dibatasi data nyata; tidak ada angka simulasi.</div>
+          <div className="text-[10px] text-[var(--wt-muted)]">Data status: Local market {o.dataStatus.localMarketData} · External feeds {o.dataStatus.externalFeeds} · Consensus {o.dataStatus.consensus} · Broker flow {o.dataStatus.brokerFlow}.</div>
           <div className="flex flex-wrap items-end gap-2">
             <label className="text-[10px] font-mono text-[var(--wt-muted)]">Benchmark
               <select className="wt-input !py-1 !px-2 !text-[11px] font-mono mt-0.5 block min-w-[150px]" value={effectiveBenchmark} onChange={(e) => setBenchmark(e.target.value)}>

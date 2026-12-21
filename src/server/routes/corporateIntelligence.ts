@@ -10,6 +10,7 @@ import {
 } from '../../db/schema.ts';
 import { requireAuth, type AuthRequest } from '../../middleware/auth.ts';
 import { execPythonJsonScript } from '../services/pythonQuantRunner.ts';
+import { enrichCorporateIntelligenceForUser } from '../services/module2EnrichmentService.ts';
 
 export const corporateIntelligenceRouter = Router();
 corporateIntelligenceRouter.use(requireAuth);
@@ -96,7 +97,7 @@ corporateIntelligenceRouter.get('/workspace/:symbol', async (req: AuthRequest, r
   try {
     const userId = req.dbUser!.id;
     const symbol = req.params.symbol.trim().toUpperCase();
-    const [relationships, events, narratives, runs] = await Promise.all([
+    let [relationships, events, narratives, runs] = await Promise.all([
       db.select().from(corporateRelationships)
         .where(and(eq(corporateRelationships.userId, userId), eq(corporateRelationships.symbol, symbol)))
         .orderBy(desc(corporateRelationships.createdAt)).limit(300),
@@ -110,6 +111,23 @@ corporateIntelligenceRouter.get('/workspace/:symbol', async (req: AuthRequest, r
         .where(and(eq(corporateIntelligenceRuns.userId, userId), eq(corporateIntelligenceRuns.symbol, symbol)))
         .orderBy(desc(corporateIntelligenceRuns.createdAt)).limit(20),
     ]);
+    if (relationships.length === 0 && events.length === 0 && narratives.length === 0) {
+      await enrichCorporateIntelligenceForUser(userId, [symbol]);
+      [relationships, events, narratives, runs] = await Promise.all([
+        db.select().from(corporateRelationships)
+          .where(and(eq(corporateRelationships.userId, userId), eq(corporateRelationships.symbol, symbol)))
+          .orderBy(desc(corporateRelationships.createdAt)).limit(300),
+        db.select().from(corporateEvents)
+          .where(and(eq(corporateEvents.userId, userId), eq(corporateEvents.symbol, symbol)))
+          .orderBy(desc(corporateEvents.eventDate)).limit(300),
+        db.select().from(managementNarratives)
+          .where(and(eq(managementNarratives.userId, userId), eq(managementNarratives.symbol, symbol)))
+          .orderBy(desc(managementNarratives.publicationDate)).limit(200),
+        db.select().from(corporateIntelligenceRuns)
+          .where(and(eq(corporateIntelligenceRuns.userId, userId), eq(corporateIntelligenceRuns.symbol, symbol)))
+          .orderBy(desc(corporateIntelligenceRuns.createdAt)).limit(20),
+      ]);
+    }
     res.json({
       symbol,
       relationships: relationships.map((r) => ({ ...r, confidence: numOrNull(r.confidence) })),

@@ -33,6 +33,10 @@ import {
   loadGovernedCompanyInputs,
   shaHash,
 } from '../services/researchWorkbench/workbenchService.ts';
+import {
+  CORE_MODULE2_WORKSPACE_SYMBOLS,
+  enrichResearchWorkspacesForUser,
+} from '../services/module2EnrichmentService.ts';
 
 export const researchWorkbenchRouter = Router();
 
@@ -44,6 +48,10 @@ researchWorkbenchRouter.get('/overview', async (req: AuthRequest, res) => {
   try {
     await ensureMarketMasterSeeded();
     const userId = req.dbUser!.id;
+    const preWs = await db.select({ id: researchWorkspaces.id }).from(researchWorkspaces).where(eq(researchWorkspaces.userId, userId));
+    if (preWs.length < 5) {
+      await enrichResearchWorkspacesForUser(userId, CORE_MODULE2_WORKSPACE_SYMBOLS.slice(0, 12));
+    }
     const [{ prices, latestDate }, assetRows, sectorRows, wsRows, evRows, catRows, riskRows] = await Promise.all([
       getLatestPricesMap(),
       db.select().from(assets).orderBy(asc(assets.symbol)),

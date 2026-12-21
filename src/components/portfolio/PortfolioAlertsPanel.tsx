@@ -15,6 +15,8 @@ import {
   AlertCircle,
   Wifi,
   WifiOff,
+  ShieldAlert,
+  Target,
 } from 'lucide-react';
 import { useTerminal, type PortfolioRecord } from '../../context/TerminalContext.tsx';
 import { Panel, SectionHeader, EmptyState, SegmentedControl } from '../ui/TerminalPrimitives.tsx';
@@ -52,6 +54,7 @@ export function PortfolioAlertsPanel({
 }: PortfolioAlertsPanelProps) {
   const {
     stocks,
+    theses,
     portfolioAlertRules,
     portfolioNotifications,
     realtimeConnected,
@@ -62,6 +65,7 @@ export function PortfolioAlertsPanel({
     markNotificationRead,
     markAllNotificationsRead,
     deletePortfolioNotification,
+    notify,
   } = useTerminal();
 
   const activeHoldings = useMemo(
@@ -69,26 +73,37 @@ export function PortfolioAlertsPanel({
     [portfolio.summary.holdings]
   );
 
-  const holdingOptions = useMemo(() => {
-    if (activeHoldings.length > 0) {
-      return activeHoldings.map((h) => ({
-        symbol: h.symbol,
+  const heldOptions = useMemo(
+    () =>
+      activeHoldings.map((h) => ({
+        symbol: h.symbol.toUpperCase(),
         name: h.assetName,
-        marketPrice: h.marketPrice,
+        marketPrice: h.marketPrice ?? 0,
         avgCost: h.avgCost,
         unrealizedPnlPct: h.unrealizedPnlPct,
         isHeld: true,
+      })),
+    [activeHoldings]
+  );
+
+  const marketOptions = useMemo(() => {
+    const heldSet = new Set(heldOptions.map((h) => h.symbol));
+    return stocks
+      .filter((s) => !heldSet.has(s.symbol.toUpperCase()))
+      .map((s) => ({
+        symbol: s.symbol.toUpperCase(),
+        name: s.name,
+        marketPrice: s.close,
+        avgCost: s.close,
+        unrealizedPnlPct: null as number | null,
+        isHeld: false,
       }));
-    }
-    return stocks.slice(0, 12).map((s) => ({
-      symbol: s.symbol,
-      name: s.name,
-      marketPrice: s.close,
-      avgCost: s.close,
-      unrealizedPnlPct: 0,
-      isHeld: false,
-    }));
-  }, [activeHoldings, stocks]);
+  }, [stocks, heldOptions]);
+
+  const holdingOptions = useMemo(
+    () => [...heldOptions, ...marketOptions],
+    [heldOptions, marketOptions]
+  );
 
   const [symbol, setSymbol] = useState<string>(() => holdingOptions[0]?.symbol ?? 'BBCA');
   const [direction, setDirection] = useState<AlertRuleDirection>('DROP_BELOW');
@@ -97,6 +112,7 @@ export function PortfolioAlertsPanel({
   const [noteInput, setNoteInput] = useState<string>('');
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [guardrailLoading, setGuardrailLoading] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
   const [notifFilter, setNotifFilter] = useState<'ALL' | 'UNREAD'>('ALL');
 
@@ -118,6 +134,29 @@ export function PortfolioAlertsPanel({
     () => holdingOptions.find((h) => h.symbol === symbol) ?? holdingOptions[0] ?? null,
     [holdingOptions, symbol]
   );
+
+  useEffect(() => {
+    if (selectedHolding && !selectedHolding.isHeld && metric === 'PNL_PCT') {
+      setMetric('PRICE');
+      setThresholdInput('');
+    }
+  }, [selectedHolding, metric]);
+
+  const activeThesisTarget = useMemo(() => {
+    const sym = (selectedHolding?.symbol ?? symbol).toUpperCase();
+    const found = theses.find(
+      (t) => (t.symbol ?? '').toUpperCase() === sym && t.status === 'ACTIVE' && t.targetPrice && t.targetPrice > 0
+    );
+    return found?.targetPrice ? Math.round(found.targetPrice) : null;
+  }, [theses, selectedHolding, symbol]);
+
+  const stockPriceMap = useMemo(() => {
+    const m = new Map<string, { name: string; close: number }>();
+    for (const s of stocks) {
+      m.set(s.symbol.toUpperCase(), { name: s.name, close: s.close });
+    }
+    return m;
+  }, [stocks]);
 
   const holdingMap = useMemo(() => {
     const map = new Map<string, HoldingAlertSnapshot>();
@@ -165,6 +204,51 @@ export function PortfolioAlertsPanel({
     if (basePx > 0) {
       const target = Math.max(50, Math.round(basePx * (1 + pctOffset / 100)));
       setThresholdInput(String(target));
+    }
+  };
+
+  const applyThesisTarget = () => {
+    if (!activeThesisTarget) return;
+    setFormError(null);
+    setMetric('PRICE');
+    const curPx = selectedHolding?.marketPrice ?? 0;
+    setDirection(curPx > 0 && activeThesisTarget < curPx ? 'DROP_BELOW' : 'TARGET_PROFIT_ABOVE');
+    setThresholdInput(String(activeThesisTarget));
+    if (!noteInput.trim()) {
+      setNoteInput('Target Valuasi Tesis');
+    }
+  };
+
+  const handleApplyPortfolioStopLossGuardrail = async () => {
+    if (activeHoldings.length === 0 || guardrailLoading) return;
+    setGuardrailLoading(true);
+    try {
+      const existingStopLossSymbols = new Set(
+        portRules
+          .filter((r) => r.isActive && r.direction === 'DROP_BELOW' && r.metric === 'PNL_PCT')
+          .map((r) => r.symbol.toUpperCase())
+      );
+      const targets = activeHoldings.filter((h) => !existingStopLossSymbols.has(h.symbol.toUpperCase()));
+      if (targets.length === 0) {
+        notify('info', 'Semua saham holding sudah memiliki guardrail batas rugi aktif.');
+        return;
+      }
+      for (const h of targets) {
+        await createPortfolioAlertRule({
+          portfolioId: portfolio.id,
+          symbol: h.symbol,
+          direction: 'DROP_BELOW',
+          metric: 'PNL_PCT',
+          thresholdValue: -10,
+          cooldownMinutes: 120,
+          note: 'Guardrail batas rugi portofolio (-10%)',
+        });
+      }
+      notify('success', `Guardrail batas rugi -10% dipasang untuk ${targets.length} emiten holding.`);
+    } catch (err: unknown) {
+      notify('error', err instanceof Error ? err.message : 'Gagal memasang guardrail batas rugi.');
+    } finally {
+      setGuardrailLoading(false);
     }
   };
 
@@ -242,6 +326,18 @@ export function PortfolioAlertsPanel({
                 {realtimeConnected ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
                 <span>{realtimeConnected ? 'Live Stream' : 'Reconnecting'}</span>
               </span>
+              {activeHoldings.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void handleApplyPortfolioStopLossGuardrail()}
+                  disabled={guardrailLoading}
+                  title="Pasang batas rugi P/L -10% otomatis untuk semua holding yang belum terproteksi"
+                  className="wt-btn-secondary !h-7 !px-2.5"
+                >
+                  <ShieldAlert className="w-3.5 h-3.5 text-[var(--wt-warning)]" />
+                  <span>{guardrailLoading ? 'Memasang...' : 'Guardrail -10% Holding'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleEvaluateNow}
@@ -312,10 +408,10 @@ export function PortfolioAlertsPanel({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
-            {/* Holding selector */}
+            {/* Holding / Watchlist selector */}
             <div className="lg:col-span-2">
               <label htmlFor="pa-symbol" className="block font-medium mb-1">
-                Saham Holding
+                Emiten / Holding BEI
               </label>
               <select
                 id="pa-symbol"
@@ -323,11 +419,24 @@ export function PortfolioAlertsPanel({
                 onChange={(e) => setSymbol(e.target.value)}
                 className="wt-select w-full !h-9"
               >
-                {holdingOptions.map((h) => (
-                  <option key={h.symbol} value={h.symbol}>
-                    {h.symbol} {h.isHeld ? `(${formatIDR(h.marketPrice)})` : ''}
-                  </option>
-                ))}
+                {heldOptions.length > 0 && (
+                  <optgroup label="Saham Portofolio (Holding)">
+                    {heldOptions.map((h) => (
+                      <option key={h.symbol} value={h.symbol}>
+                        {h.symbol} ({formatIDR(h.marketPrice)})
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {marketOptions.length > 0 && (
+                  <optgroup label="Pantauan &amp; Target Valuasi BEI">
+                    {marketOptions.map((h) => (
+                      <option key={h.symbol} value={h.symbol}>
+                        {h.symbol} — {h.name.slice(0, 18)} ({formatIDR(h.marketPrice)})
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </div>
 
@@ -349,7 +458,7 @@ export function PortfolioAlertsPanel({
                   }`}
                 >
                   <TrendingDown className="w-3 h-3 shrink-0" />
-                  <span>Turun di Bawah</span>
+                  <span>{selectedHolding?.isHeld ? 'Batas Rugi ≤' : 'Target Beli ≤'}</span>
                 </button>
                 <button
                   type="button"
@@ -365,7 +474,7 @@ export function PortfolioAlertsPanel({
                   }`}
                 >
                   <TrendingUp className="w-3 h-3 shrink-0" />
-                  <span>Target Profit</span>
+                  <span>{selectedHolding?.isHeld ? 'Target Profit ≥' : 'Tembus Valuasi ≥'}</span>
                 </button>
               </div>
             </div>
@@ -392,13 +501,19 @@ export function PortfolioAlertsPanel({
                 </button>
                 <button
                   type="button"
+                  disabled={!selectedHolding?.isHeld}
+                  title={
+                    selectedHolding?.isHeld
+                      ? 'Batas persentase untung/rugi posisi holding'
+                      : 'Metrik P/L % hanya tersedia untuk saham yang dimiliki di portofolio'
+                  }
                   aria-pressed={metric === 'PNL_PCT'}
                   onClick={() => {
                     setMetric('PNL_PCT');
                     setThresholdInput('');
                     setFormError(null);
                   }}
-                  className={`h-8 px-2 rounded text-[11px] font-medium whitespace-nowrap transition-colors duration-150 ${
+                  className={`h-8 px-2 rounded text-[11px] font-medium whitespace-nowrap transition-colors duration-150 disabled:opacity-45 disabled:cursor-not-allowed ${
                     metric === 'PNL_PCT'
                       ? 'bg-[var(--wt-blue-fill)] text-white'
                       : 'text-[#475569] dark:text-[#8C95AA] hover:text-[#0F172A] dark:hover:text-[#F1F5F9]'
@@ -480,7 +595,7 @@ export function PortfolioAlertsPanel({
                   onClick={() => applyPreset(-10)}
                   className="wt-btn-secondary !h-6 !px-2 font-mono text-[11px]"
                 >
-                  -10%
+                  -10% (Batas Rugi)
                 </button>
                 <button
                   type="button"
@@ -514,6 +629,16 @@ export function PortfolioAlertsPanel({
                   +30%
                 </button>
               </>
+            )}
+            {activeThesisTarget && (
+              <button
+                type="button"
+                onClick={applyThesisTarget}
+                className="wt-btn-secondary !h-6 !px-2 font-mono text-[11px] border-[var(--wt-blue)]/40 text-[var(--wt-blue)] inline-flex items-center gap-1"
+              >
+                <Target className="w-3 h-3" />
+                <span>Target Tesis: {formatIDR(activeThesisTarget)}</span>
+              </button>
             )}
           </div>
         </form>
@@ -551,7 +676,21 @@ export function PortfolioAlertsPanel({
                   </thead>
                   <tbody>
                     {portRules.map((rule) => {
-                      const holding = holdingMap.get(rule.symbol.toUpperCase());
+                      const symUpper = rule.symbol.toUpperCase();
+                      const mktFallback = stockPriceMap.get(symUpper);
+                      const holding =
+                        holdingMap.get(symUpper) ??
+                        (mktFallback
+                          ? {
+                              symbol: symUpper,
+                              assetName: mktFallback.name,
+                              units: 0,
+                              avgCost: 0,
+                              marketPrice: mktFallback.close,
+                              unrealizedPnl: null,
+                              unrealizedPnlPct: null,
+                            }
+                          : undefined);
                       const prox = computeRuleProximity(rule, holding);
                       const isDrop = rule.direction === 'DROP_BELOW';
                       return (

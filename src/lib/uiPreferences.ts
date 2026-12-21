@@ -1,6 +1,7 @@
 export type UiDensity = 'compact' | 'default' | 'comfortable';
 export type UiFontScale = 'small' | 'medium' | 'large';
 export type UiSurfaceStyle = 'terminal' | 'glass';
+export type UiWorkspaceMode = 'ESSENTIAL' | 'PRO';
 
 export type DashboardWidgetId =
   | 'macroStrip'
@@ -55,6 +56,7 @@ export interface TerminalUiPreferences {
     showSecondaryInfo: boolean;
     showEmptyWidgets: boolean;
     surfaceStyle: UiSurfaceStyle;
+    workspaceMode: UiWorkspaceMode;
   };
   dashboard: {
     showMarketOverview: boolean;
@@ -306,6 +308,7 @@ export const DEFAULT_UI_PREFERENCES: TerminalUiPreferences = {
     showSecondaryInfo: true,
     showEmptyWidgets: true,
     surfaceStyle: 'glass',
+    workspaceMode: 'ESSENTIAL',
   },
   dashboard: {
     showMarketOverview: true,
@@ -417,6 +420,10 @@ export function normalizeUiPreferences(raw: unknown): TerminalUiPreferences {
     iface.surfaceStyle === 'terminal' || iface.surfaceStyle === 'glass'
       ? iface.surfaceStyle
       : base.interface.surfaceStyle;
+  const workspaceMode: UiWorkspaceMode =
+    iface.workspaceMode === 'ESSENTIAL' || iface.workspaceMode === 'PRO'
+      ? iface.workspaceMode
+      : base.interface.workspaceMode;
   const activePreset: DashboardPresetId =
     typeof dash.activePreset === 'string' && dash.activePreset in DASHBOARD_PRESET_DEFINITIONS
       ? (dash.activePreset as DashboardPresetId)
@@ -438,6 +445,7 @@ export function normalizeUiPreferences(raw: unknown): TerminalUiPreferences {
       showSecondaryInfo: typeof iface.showSecondaryInfo === 'boolean' ? iface.showSecondaryInfo : base.interface.showSecondaryInfo,
       showEmptyWidgets: typeof iface.showEmptyWidgets === 'boolean' ? iface.showEmptyWidgets : base.interface.showEmptyWidgets,
       surfaceStyle,
+      workspaceMode,
     },
     dashboard: {
       showMarketOverview: typeof dash.showMarketOverview === 'boolean' ? dash.showMarketOverview : base.dashboard.showMarketOverview,

@@ -254,7 +254,13 @@ export async function evaluateUserPortfolioAlerts(
       .map((r) => mapRuleRow(r.rule, r.symbol));
 
     const ruleMetaById = new Map(activeRuleRows.map((r) => [r.rule.id, r]));
-    const evalRes = evaluatePortfolioAlertRules(portRules, holdings, nowMs, () => crypto.randomUUID());
+    const evalRes = evaluatePortfolioAlertRules(
+      portRules,
+      holdings,
+      nowMs,
+      () => crypto.randomUUID(),
+      priceMap
+    );
 
     // Persist evaluation timestamp on evaluated rules
     const triggeredSet = new Set(evalRes.triggeredRuleIds);
@@ -365,7 +371,13 @@ export async function evaluatePreviewRulesWithLivePrices(
     });
 
     const pRules = rules.filter((r) => r.portfolioId === pid);
-    const res = evaluatePortfolioAlertRules(pRules, liveHoldings, nowMs, () => `pv-notif-${crypto.randomUUID()}`);
+    const res = evaluatePortfolioAlertRules(
+      pRules,
+      liveHoldings,
+      nowMs,
+      () => `pv-notif-${crypto.randomUUID()}`,
+      liveMap
+    );
     allNotifications.push(...res.notifications);
     for (const ur of res.updatedRules) {
       updatedRuleById.set(ur.id, ur);

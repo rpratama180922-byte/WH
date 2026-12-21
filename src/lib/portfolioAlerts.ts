@@ -115,10 +115,11 @@ export function evaluateHoldingAlertRule(
   if (!rule.isActive) {
     return { triggered: false, reason: 'INACTIVE', observedValue: null };
   }
-  if (!holding || holding.units <= 0) {
+  const isHeldPosition = Boolean(holding && holding.units > 0);
+  if (rule.metric === 'PNL_PCT' && !isHeldPosition) {
     return { triggered: false, reason: 'NO_POSITION', observedValue: null };
   }
-  if (holding.marketPrice === null || !Number.isFinite(holding.marketPrice) || holding.marketPrice <= 0) {
+  if (!holding || holding.marketPrice === null || !Number.isFinite(holding.marketPrice) || holding.marketPrice <= 0) {
     return { triggered: false, reason: 'MISSING_PRICE', observedValue: null };
   }
 
@@ -150,16 +151,26 @@ export function evaluateHoldingAlertRule(
 
   if (rule.direction === 'DROP_BELOW') {
     if (rule.metric === 'PRICE') {
-      title = `Batas Penurunan ${symbol} Terlewati`;
-      message = `Harga ${symbol} saat ini ${formatRupiahPlain(holding.marketPrice)} telah menyentuh atau turun di bawah ambang batas ${formatRupiahPlain(rule.thresholdValue)}.`;
+      if (isHeldPosition) {
+        title = `Batas Penurunan ${symbol} Terlewati`;
+        message = `Harga ${symbol} saat ini ${formatRupiahPlain(holding.marketPrice)} telah menyentuh atau turun di bawah batas rugi ${formatRupiahPlain(rule.thresholdValue)}.`;
+      } else {
+        title = `Target Beli / Diskon Valuasi ${symbol} Tercapai`;
+        message = `Harga ${symbol} saat ini ${formatRupiahPlain(holding.marketPrice)} telah masuk di bawah target valuasi beli ${formatRupiahPlain(rule.thresholdValue)}.`;
+      }
     } else {
       title = `Stop-Loss P/L ${symbol} Terpicu`;
       message = `Unrealized P/L ${symbol} saat ini ${formatPctPlain(observedValue)} (${formatRupiahPlain(holding.marketPrice)}) melewati batas penurunan ${formatPctPlain(rule.thresholdValue)}.`;
     }
   } else {
     if (rule.metric === 'PRICE') {
-      title = `Target Profit Harga ${symbol} Tercapai`;
-      message = `Harga ${symbol} mencapai ${formatRupiahPlain(holding.marketPrice)} dan melampaui target profit ${formatRupiahPlain(rule.thresholdValue)}.`;
+      if (isHeldPosition) {
+        title = `Target Profit Harga ${symbol} Tercapai`;
+        message = `Harga ${symbol} mencapai ${formatRupiahPlain(holding.marketPrice)} dan melampaui target profit ${formatRupiahPlain(rule.thresholdValue)}.`;
+      } else {
+        title = `Harga ${symbol} Tembus Target Valuasi`;
+        message = `Harga ${symbol} naik mencapai ${formatRupiahPlain(holding.marketPrice)} dan menembus target pantauan ${formatRupiahPlain(rule.thresholdValue)}.`;
+      }
     } else {
       title = `Target Profit P/L ${symbol} Tercapai`;
       message = `Unrealized P/L ${symbol} mencapai ${formatPctPlain(observedValue)} (${formatRupiahPlain(holding.marketPrice)}) dan memenuhi target profit ${formatPctPlain(rule.thresholdValue)}.`;
@@ -197,7 +208,8 @@ export function evaluatePortfolioAlertRules(
   rules: PortfolioAlertRule[],
   holdings: HoldingAlertSnapshot[],
   nowMs: number = Date.now(),
-  createId?: () => string
+  createId?: () => string,
+  marketPriceMap?: Record<string, number>
 ): {
   notifications: PortfolioNotificationEvent[];
   updatedRules: PortfolioAlertRule[];
@@ -213,7 +225,21 @@ export function evaluatePortfolioAlertRules(
   const triggeredRuleIds: string[] = [];
 
   const updatedRules = rules.map((rule) => {
-    const holding = holdingBySymbol.get(rule.symbol.toUpperCase());
+    const sym = rule.symbol.toUpperCase();
+    let holding = holdingBySymbol.get(sym);
+    if (!holding && marketPriceMap) {
+      const mktPx = marketPriceMap[sym];
+      if (Number.isFinite(mktPx) && mktPx > 0) {
+        holding = {
+          symbol: sym,
+          units: 0,
+          avgCost: 0,
+          marketPrice: mktPx,
+          unrealizedPnl: null,
+          unrealizedPnlPct: null,
+        };
+      }
+    }
     const result = evaluateHoldingAlertRule(rule, holding, nowMs, createId);
 
     if (result.triggered && result.notification) {
@@ -244,7 +270,12 @@ export function computeRuleProximity(
   deltaPct: number | null;
   isConditionMet: boolean;
 } {
-  if (!holding || holding.units <= 0 || holding.marketPrice === null || holding.marketPrice <= 0) {
+  if (
+    !holding ||
+    holding.marketPrice === null ||
+    holding.marketPrice <= 0 ||
+    (rule.metric === 'PNL_PCT' && holding.units <= 0)
+  ) {
     return { currentValue: null, delta: null, deltaPct: null, isConditionMet: false };
   }
 

@@ -294,7 +294,7 @@ export function MarketIntelligenceSummary({ onSelectSymbol }: MarketIntelligence
       {(errorMsg || summaryData?.notice) && (
         <div
           role="alert"
-          className="mx-4 mt-4 px-3.5 py-2.5 rounded-lg wt-warning-glow flex items-center justify-between gap-3 text-xs text-[var(--wt-text)]"
+          className="mx-3 mt-3 px-3 py-2 rounded-lg wt-warning-glow flex items-center justify-between gap-2.5 text-xs text-[var(--wt-text)]"
         >
           <div className="flex items-center gap-2 min-w-0">
             <AlertTriangle className="w-4 h-4 text-[var(--wt-warning)] shrink-0" />
@@ -312,7 +312,7 @@ export function MarketIntelligenceSummary({ onSelectSymbol }: MarketIntelligence
       )}
 
       {(checking || generating) && !summaryData ? (
-        <div role="status" className="p-4 space-y-3" aria-busy="true" aria-label="Menyusun Market Intelligence Summary">
+        <div role="status" className="p-3 space-y-2.5" aria-busy="true" aria-label="Menyusun Market Intelligence Summary">
           <div className="h-4 w-56 rounded bg-[var(--wt-elevated)] animate-pulse" />
           <div className="h-5 w-4/5 rounded bg-[var(--wt-elevated)] animate-pulse" />
           <div className="space-y-1.5">
@@ -328,7 +328,7 @@ export function MarketIntelligenceSummary({ onSelectSymbol }: MarketIntelligence
       ) : summaryData ? (
         <div className={generating ? 'opacity-65 transition-opacity' : ''}>
           {/* 1. Persuasive Daily Summary & IDX Sentiment Lead */}
-          <div className="px-4 py-4 space-y-2 border-b border-[var(--wt-border)]">
+          <div className="px-3.5 py-2.5 space-y-1.5 border-b border-[var(--wt-border)]">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--wt-muted)]">
               <span>
                 Sentimen IDX{' '}

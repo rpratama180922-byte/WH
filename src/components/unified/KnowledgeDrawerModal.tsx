@@ -28,27 +28,27 @@ export function KnowledgeDrawerModal({
       aria-label="Pusat Pengetahuan dan Metodologi WealthRio"
     >
       <div className="wt-glass border border-[var(--wt-border)] rounded-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden shadow-2xl">
-        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-[var(--wt-border)] bg-[var(--wt-surface)]">
+        <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[var(--wt-border)] bg-[var(--wt-surface)]">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-[var(--wt-blue-text)]">
+            <div className="flex items-center gap-2 text-[10.5px] font-mono uppercase tracking-wider text-[var(--wt-blue-text)]">
               <BookOpen className="w-3.5 h-3.5" />
               <span>Knowledge &amp; Methodology Center</span>
             </div>
-            <h2 className="font-heading text-base sm:text-lg font-semibold text-[var(--wt-text)] truncate">
+            <h2 className="font-heading text-sm sm:text-base font-semibold text-[var(--wt-text)] truncate">
               Arsitektur {UNIFIED_MODULES.length} Modul, 12 Layanan Inti &amp; Standar Provenance Data
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-lg border border-[var(--wt-border)] text-[var(--wt-muted)] hover:text-[var(--wt-text)] hover:bg-[var(--wt-elevated)] transition-colors"
+            className="p-1.5 rounded-lg border border-[var(--wt-border)] text-[var(--wt-muted)] hover:text-[var(--wt-text)] hover:bg-[var(--wt-elevated)] transition-colors"
             aria-label="Tutup panel pengetahuan"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex items-center gap-2 px-4 sm:px-6 py-2.5 border-b border-[var(--wt-border)] bg-[var(--wt-elevated)]/50 overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-1.5 px-4 py-2 border-b border-[var(--wt-border)] bg-[var(--wt-elevated)]/50 overflow-x-auto no-scrollbar">
           {[
             { id: 'architecture' as const, label: `${UNIFIED_MODULES.length} Modul & 12 Core Services`, icon: Layers },
             { id: 'provenance' as const, label: 'Legenda Provenance & Simbol', icon: ShieldCheck },
@@ -61,7 +61,7 @@ export function KnowledgeDrawerModal({
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                   active
                     ? 'bg-[var(--wt-blue-fill)] text-white shadow-sm'
                     : 'text-[var(--wt-muted)] hover:text-[var(--wt-text)] hover:bg-[var(--wt-surface)]'
@@ -74,7 +74,7 @@ export function KnowledgeDrawerModal({
           })}
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+        <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
           {tab === 'architecture' && (
             <>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

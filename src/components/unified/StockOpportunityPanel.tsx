@@ -8,9 +8,11 @@ import {
   RefreshCw,
   CheckCircle2,
   Ban,
+  ShoppingCart,
 } from 'lucide-react';
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import { formatIDR, formatPct } from '../../lib/finance.ts';
+import { openQuickTrade } from '../../lib/quickTrade.ts';
 import {
   buildStockOpportunityCandidates,
   evaluateDataEligibilityGate,
@@ -80,6 +82,7 @@ export function StockOpportunityPanel({
   const [sectorFilter, setSectorFilter] = useState<string>('ALL');
   const [serverCandidates, setServerCandidates] = useState<StockOpportunityCandidate[] | null>(null);
   const [marketCondition, setMarketCondition] = useState<ApiOpportunitiesResponse['marketCondition'] | null>(null);
+  const [latestSignalBySymbol, setLatestSignalBySymbol] = useState<Record<string, { title: string; date: string; polarity: string }>>({});
   const [loading, setLoading] = useState(false);
 
   const sectors = useMemo(() => {
@@ -148,6 +151,31 @@ export function StockOpportunityPanel({
     serverCandidates && serverCandidates.length > 0 ? serverCandidates : localFallbackCandidates;
   const meta = PERSPECTIVE_LABELS[perspective];
 
+  const candidateSymbolsKey = displayCandidates.map((c) => c.symbol).sort().join(',');
+  useEffect(() => {
+    if (!candidateSymbolsKey) return;
+    let cancelled = false;
+    apiFetch<{ items?: Array<{ symbol: string; title: string; date: string; polarity: string }> }>(
+      `/api/market/intelligence-feed?symbols=${encodeURIComponent(candidateSymbolsKey)}&limit=30`
+    )
+      .then((res) => {
+        if (cancelled || !Array.isArray(res?.items)) return;
+        const map: Record<string, { title: string; date: string; polarity: string }> = {};
+        for (const item of res.items) {
+          const sym = item.symbol.toUpperCase();
+          if (!map[sym]) {
+            map[sym] = { title: item.title, date: item.date, polarity: item.polarity };
+          }
+        }
+        setLatestSignalBySymbol(map);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [candidateSymbolsKey]);
+
   const defaultRoute = (symbol: string) => {
     if (targetRouteBuilder) return targetRouteBuilder(symbol);
     if (perspective === 'SMART_MONEY') return `/smart-money-lab/${symbol}`;
@@ -159,25 +187,25 @@ export function StockOpportunityPanel({
 
   return (
     <div className="wt-glass overflow-hidden">
-      <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--wt-border)]/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-[var(--wt-elevated)]/30">
+      <div className="px-3.5 lg:px-4 py-2.5 border-b border-[var(--wt-border)]/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[var(--wt-elevated)]/30">
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <Compass className="w-4 h-4 text-[var(--wt-blue-text)] shrink-0 self-center" />
-            <h3 className="font-heading text-sm font-semibold text-[var(--wt-text)]">{meta.title}</h3>
+            <Compass className="w-3.5 h-3.5 text-[var(--wt-blue-text)] shrink-0 self-center" />
+            <h3 className="font-heading text-[13px] font-semibold text-[var(--wt-text)]">{meta.title}</h3>
             {marketCondition && (
-              <span className="text-[11px] font-mono text-[var(--wt-muted)]">
+              <span className="text-[10.5px] font-mono text-[var(--wt-muted)]">
                 · Rezim {marketCondition.regime.replaceAll('_', ' ')} ({marketCondition.advancers} naik / {marketCondition.decliners} turun)
               </span>
             )}
           </div>
-          {!compact && <p className="text-xs text-[var(--wt-muted)] mt-0.5">{meta.subtitle}</p>}
+          {!compact && <p className="text-[11px] text-[var(--wt-muted)] mt-0.5">{meta.subtitle}</p>}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           <select
             value={sectorFilter}
             onChange={(e) => setSectorFilter(e.target.value)}
-            className="wt-select max-w-[190px]"
+            className="wt-select lg:!h-7 max-w-[175px]"
             aria-label="Filter sektor kandidat"
           >
             {sectors.map((sec) => (
@@ -190,26 +218,26 @@ export function StockOpportunityPanel({
             type="button"
             onClick={loadFromServer}
             disabled={loading}
-            className="wt-btn-secondary"
+            className="wt-btn-secondary lg:!h-7 lg:text-[11px]"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
             <span>Segarkan</span>
           </button>
         </div>
       </div>
 
       {displayCandidates.length === 0 ? (
-        <div className="p-6 text-center text-xs text-[var(--wt-muted)]">
+        <div className="p-4 text-center text-xs text-[var(--wt-muted)]">
           Belum ada kandidat yang memenuhi filter sektor atau gerbang kelayakan data saat ini.
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 p-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 p-3">
           {displayCandidates.map((cand) => {
             const fit = cand.portfolioFit;
             return (
               <div
                 key={cand.symbol}
-                className="wt-bento-tile p-4 flex flex-col justify-between gap-2.5"
+                className="wt-bento-tile p-3 flex flex-col justify-between gap-2"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
@@ -291,30 +319,65 @@ export function StockOpportunityPanel({
                   )}
 
                   <p className="text-[11px] text-[var(--wt-muted)] mt-2 leading-snug">{cand.rationaleSummary}</p>
+
+                  {latestSignalBySymbol[cand.symbol.toUpperCase()] && (
+                    <div className="mt-1.5 px-2 py-1 rounded border border-[var(--wt-border)]/70 bg-[var(--wt-surface)]/70 text-[10px] text-[var(--wt-muted)] flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                          latestSignalBySymbol[cand.symbol.toUpperCase()].polarity === 'POSITIVE'
+                            ? 'bg-[var(--wt-positive)]'
+                            : latestSignalBySymbol[cand.symbol.toUpperCase()].polarity === 'NEGATIVE'
+                              ? 'bg-[var(--wt-negative)]'
+                              : 'bg-[var(--wt-muted)]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate" title={latestSignalBySymbol[cand.symbol.toUpperCase()].title}>
+                        {latestSignalBySymbol[cand.symbol.toUpperCase()].title}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--wt-border)]/60">
                   <span className="text-[10px] font-mono text-[var(--wt-muted)]">
                     {cand.standaloneRating.replaceAll('_', ' ')}
                   </span>
-                  {onSelectSymbol ? (
+                  <div className="flex items-center gap-2.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => onSelectSymbol(cand.symbol)}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--wt-blue-text)] hover:underline"
+                      onClick={() =>
+                        openQuickTrade({
+                          symbol: cand.symbol,
+                          type: 'BUY',
+                          notes: `[${meta.title}] Skor ${cand.compositeScore}/100 · ${cand.rationaleSummary}`,
+                          sourceLabel: `${meta.title} · ${cand.symbol}`,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--wt-positive)] hover:underline wt-press"
                     >
-                      <span>{meta.ctaLabel}</span>
-                      <ArrowUpRight className="w-3.5 h-3.5" />
+                      <ShoppingCart className="w-3 h-3" />
+                      <span>Beli</span>
                     </button>
-                  ) : (
-                    <Link
-                      to={defaultRoute(cand.symbol)}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--wt-blue-text)] hover:underline"
-                    >
-                      <span>{meta.ctaLabel}</span>
-                      <ArrowUpRight className="w-3.5 h-3.5" />
-                    </Link>
-                  )}
+                    {onSelectSymbol ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelectSymbol(cand.symbol)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[var(--wt-blue-text)] hover:underline"
+                      >
+                        <span>{meta.ctaLabel}</span>
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                      </button>
+                    ) : (
+                      <Link
+                        to={defaultRoute(cand.symbol)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[var(--wt-blue-text)] hover:underline"
+                      >
+                        <span>{meta.ctaLabel}</span>
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                      </Link>
+                    )}
+                  </div>
                 </div>
               </div>
             );
@@ -347,52 +410,52 @@ export function DataEligibilityGateBanner() {
   }, [stocks]);
 
   return (
-    <div className="wt-glass rounded-xl border border-[var(--wt-border)] p-4 space-y-3">
+    <div className="wt-glass rounded-xl border border-[var(--wt-border)] p-3 space-y-2.5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-[var(--wt-blue-text)] shrink-0" />
           <div>
-            <h3 className="font-heading text-sm font-semibold text-[var(--wt-text)]">
+            <h3 className="font-heading text-[13px] font-semibold text-[var(--wt-text)]">
               Gerbang Kelayakan Data (Lintas Modul)
             </h3>
-            <p className="text-xs text-[var(--wt-muted)]">
+            <p className="text-[11px] text-[var(--wt-muted)]">
               Tata kelola menentukan kelayakan data masukan untuk Modul 01–06 dan tidak pernah menerbitkan sinyal BELI atau JUAL.
             </p>
           </div>
         </div>
-        <span className="px-2.5 py-1 rounded-full text-[10.5px] font-mono bg-[var(--wt-elevated)] border border-[var(--wt-border)] text-[var(--wt-text)] shrink-0">
+        <span className="px-2 py-0.5 rounded-md text-[10.5px] font-mono bg-[var(--wt-elevated)] border border-[var(--wt-border)] text-[var(--wt-text)] shrink-0">
           Cakupan BEI: {summary.total} Emiten
         </span>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-        <div className="p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs font-medium text-emerald-400">
-            <CheckCircle2 className="w-4 h-4" />
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div className="px-3 py-2 rounded-lg border border-emerald-500/30 bg-emerald-500/5 flex items-center justify-between">
+          <div className="flex items-center gap-2 text-[11px] font-medium text-emerald-400">
+            <CheckCircle2 className="w-3.5 h-3.5" />
             <span>TERVERIFIKASI LAYAK</span>
           </div>
-          <span className="font-mono text-base font-bold text-[var(--wt-text)]">{summary.verified}</span>
+          <span className="font-mono text-sm font-bold text-[var(--wt-text)]">{summary.verified}</span>
         </div>
 
-        <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/5 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs font-medium text-amber-400">
-            <AlertTriangle className="w-4 h-4" />
+        <div className="px-3 py-2 rounded-lg border border-amber-500/30 bg-amber-500/5 flex items-center justify-between">
+          <div className="flex items-center gap-2 text-[11px] font-medium text-amber-400">
+            <AlertTriangle className="w-3.5 h-3.5" />
             <span>PARSIAL (PERHATIAN)</span>
           </div>
-          <span className="font-mono text-base font-bold text-[var(--wt-text)]">{summary.partial}</span>
+          <span className="font-mono text-sm font-bold text-[var(--wt-text)]">{summary.partial}</span>
         </div>
 
-        <div className="p-3 rounded-lg border border-rose-500/30 bg-rose-500/5 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs font-medium text-rose-400">
-            <Ban className="w-4 h-4" />
+        <div className="px-3 py-2 rounded-lg border border-rose-500/30 bg-rose-500/5 flex items-center justify-between">
+          <div className="flex items-center gap-2 text-[11px] font-medium text-rose-400">
+            <Ban className="w-3.5 h-3.5" />
             <span>TERBLOKIR TATA KELOLA</span>
           </div>
-          <span className="font-mono text-base font-bold text-[var(--wt-text)]">{summary.blocked}</span>
+          <span className="font-mono text-sm font-bold text-[var(--wt-text)]">{summary.blocked}</span>
         </div>
       </div>
 
       {summary.blockedSymbols.length > 0 && (
-        <div className="text-[11px] text-[var(--wt-muted)]">
+        <div className="text-[10.5px] text-[var(--wt-muted)]">
           Contoh emiten tertahan di gerbang kelayakan (data harga/ADV tidak tersedia):{' '}
           <span className="font-mono text-[var(--wt-text)]">{summary.blockedSymbols.join(', ')}</span>
         </div>

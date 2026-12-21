@@ -35,15 +35,23 @@ import {
   FinancialWaterfall,
 } from '../components/charts/index.ts';
 import { buildDcfValuationBridge } from '../lib/chartEngine.ts';
+import { MethodologyPopover } from '../components/ui/MethodologyPopover.tsx';
+import { EmitenThesisPanel } from '../components/research/EmitenThesisPanel.tsx';
 
 // 1. /valuation — DCF, Bull/Base/Bear, 2D Sensitivity Matrix, DDM & Peer Comparison
-export function ValuationPage() {
+export function ValuationPage({ symbolOverride }: { symbolOverride?: string } = {}) {
   const [searchParams] = useSearchParams();
   const { stocks, activePortfolio, notify } = useTerminal();
-  const initialSym = (searchParams.get('symbol') || 'BBCA').toUpperCase();
+  const urlSym = (symbolOverride || searchParams.get('symbol') || 'BBCA').toUpperCase().replace(/\.JK$/i, '');
   const [viewMode, setViewMode] = useState<'ALL' | 'NARRATIVE' | 'MODELS'>('ALL');
 
-  const [symbol, setSymbol] = useState(initialSym);
+  const [symbol, setSymbol] = useState(urlSym);
+
+  useEffect(() => {
+    if (urlSym && urlSym !== symbol) {
+      setSymbol(urlSym);
+    }
+  }, [urlSym]);
   const [growth5yPct, setGrowth5yPct] = useState(9);
   const [terminalGrowthPct, setTerminalGrowthPct] = useState(4);
   const [waccPct, setWaccPct] = useState(10.5);
@@ -466,16 +474,28 @@ export function ValuationPage() {
                   baseDcf.status === 'VALID'
                     ? `Margin of Safety: ${formatPct(baseDcf.marginOfSafetyPct)}`
                     : 'DCF tidak valid untuk FCF <= 0',
+                metricId: 'dcf_intrinsic',
+                explainSymbol: symbol,
+                explainCompany: detail?.asset?.name ?? stockMeta?.name,
+                explainSector: detail?.asset?.sectorName ?? stockMeta?.sectorName,
               },
               {
                 label: 'Nilai Wajar DDM',
                 value: ddm.status === 'VALID' ? formatIDR(ddm.fairValue) : '—',
                 subValue: ddm.status === 'VALID' ? `Upside: ${formatPct(ddm.upsidePct)}` : ddm.reason,
+                metricId: 'two_stage_ddm',
+                explainSymbol: symbol,
+                explainCompany: detail?.asset?.name ?? stockMeta?.name,
+                explainSector: detail?.asset?.sectorName ?? stockMeta?.sectorName,
               },
               {
                 label: 'FCF Tahunan Terakhir & Net Debt',
                 value: formatCompactIDR(latestFcf),
                 subValue: `Net Debt: ${formatCompactIDR(netDebt)}`,
+                metricId: 'owner_earnings',
+                explainSymbol: symbol,
+                explainCompany: detail?.asset?.name ?? stockMeta?.name,
+                explainSector: detail?.asset?.sectorName ?? stockMeta?.sectorName,
               },
             ]}
           />
@@ -492,8 +512,19 @@ export function ValuationPage() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {/* Parameter Inputs */}
             <Panel>
-              <SectionHeader title="Asumsi Parameter Valuasi" />
-              <div className="p-4 space-y-3 text-xs">
+              <SectionHeader
+                title="Asumsi Parameter Valuasi"
+                actions={
+                  <MethodologyPopover
+                    metricId="wacc"
+                    currentValue={`WACC ${waccPct.toFixed(1)}% · Growth ${growth5yPct.toFixed(1)}%`}
+                    symbol={symbol}
+                    companyName={detail?.asset?.name ?? stockMeta?.name}
+                    sectorName={detail?.asset?.sectorName ?? stockMeta?.sectorName}
+                  />
+                }
+              />
+              <div className="wt-compact-panel-body space-y-2.5 text-xs">
                 <div>
                   <label htmlFor="val-g5" className="flex justify-between font-medium mb-1">
                     <span>Pertumbuhan FCF 5 Tahun (%)</span>
@@ -610,7 +641,7 @@ export function ValuationPage() {
             {/* Scenarios + Sensitivity Matrix */}
             <Panel className="lg:col-span-2">
               <SectionHeader title="Skenario Bull / Base / Bear & Matriks Sensitivitas DCF" />
-              <div className="p-4 space-y-4 text-xs">
+              <div className="wt-compact-panel-body space-y-3 text-xs">
                 {baseDcf.status === 'INSUFFICIENT_DATA' ? (
                   <div className="p-3.5 rounded-md border border-[var(--wt-warning)]/40 dark:border-[#E5A93B]/40 bg-[var(--wt-warning)]/8 dark:bg-[#E5A93B]/10 flex items-start gap-2.5">
                     <AlertTriangle className="w-4 h-4 text-[var(--wt-warning)] shrink-0 mt-0.5" />
@@ -685,16 +716,16 @@ export function ValuationPage() {
                         <table className="w-full text-xs">
                           <thead>
                             <tr className="wt-table-head">
-                              <th className="px-3 py-2 text-left font-mono">WACC \ TG</th>
+                              <th className="px-2.5 py-1.5 text-left font-mono">WACC \ TG</th>
                               {tgGrid.map((tg) => (
-                                <th key={tg} className="px-3 py-2 text-right font-mono">{tg.toFixed(1)}%</th>
+                                <th key={tg} className="px-2.5 py-1.5 text-right font-mono">{tg.toFixed(1)}%</th>
                               ))}
                             </tr>
                           </thead>
                           <tbody>
                             {waccGrid.map((w) => (
                               <tr key={w} className="wt-table-row">
-                                <td className="px-3 py-2 font-mono font-semibold bg-[#F1F4F9] dark:bg-[#0B0D13]">
+                                <td className="px-2.5 py-1.5 font-mono font-semibold bg-[#F1F4F9] dark:bg-[#0B0D13]">
                                   {w.toFixed(2)}%
                                 </td>
                                 {tgGrid.map((tg) => {
@@ -723,7 +754,7 @@ export function ValuationPage() {
                                   return (
                                     <td
                                       key={tg}
-                                      className={`px-3 py-2 text-right font-mono tabular-nums ${tintClass} ${
+                                      className={`px-2.5 py-1.5 text-right font-mono tabular-nums ${tintClass} ${
                                         isUndervalued
                                           ? 'text-[#065F46] dark:text-[#1FD195] font-semibold'
                                           : 'text-[#B91C1C] dark:text-[#F05A66]'
@@ -774,10 +805,23 @@ export function ValuationPage() {
               meta={[`WACC ${waccPct.toFixed(1)}%`, `Cost of Equity ${ddmKePct.toFixed(1)}%`]}
             />
             <div className="p-3 sm:p-4 space-y-3 text-[11px] sm:text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 {/* 1. Reverse DCF */}
-                <div className="p-3 rounded-md border border-[#E2E7F0] dark:border-[#232A3B] bg-[#F1F4F9]/60 dark:bg-[#0B0D13]/50 space-y-1">
-                  <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">1. Reverse DCF (Implied Growth)</div>
+                <div className="p-2.5 rounded-md border border-[#E2E7F0] dark:border-[#232A3B] bg-[#F1F4F9]/60 dark:bg-[#0B0D13]/50 space-y-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">1. Reverse DCF (Implied Growth)</div>
+                    <MethodologyPopover
+                      metricId="reverse_dcf"
+                      currentValue={
+                        extendedSuite.reverseDcf.impliedGrowth5yPct !== null && extendedSuite.reverseDcf.impliedGrowth5yPct !== undefined
+                          ? `${extendedSuite.reverseDcf.impliedGrowth5yPct.toFixed(1)}%/thn`
+                          : undefined
+                      }
+                      symbol={symbol}
+                      companyName={detail?.asset?.name ?? stockMeta?.name}
+                      sectorName={detail?.asset?.sectorName ?? stockMeta?.sectorName}
+                    />
+                  </div>
                   {extendedSuite.reverseDcf.status === 'VALID' ? (
                     <>
                       <div className="font-mono tabular-nums text-base font-bold text-[var(--wt-blue)]">
@@ -797,8 +841,21 @@ export function ValuationPage() {
                 </div>
 
                 {/* 2. Owner Earnings */}
-                <div className="p-3 rounded-md border border-[#E2E7F0] dark:border-[#232A3B] bg-[#F1F4F9]/60 dark:bg-[#0B0D13]/50 space-y-1">
-                  <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">2. Buffett Owner Earnings</div>
+                <div className="p-2.5 rounded-md border border-[#E2E7F0] dark:border-[#232A3B] bg-[#F1F4F9]/60 dark:bg-[#0B0D13]/50 space-y-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">2. Buffett Owner Earnings</div>
+                    <MethodologyPopover
+                      metricId="owner_earnings"
+                      currentValue={
+                        extendedSuite.ownerEarnings.fairValueYieldAdjusted
+                          ? formatIDR(extendedSuite.ownerEarnings.fairValueYieldAdjusted)
+                          : undefined
+                      }
+                      symbol={symbol}
+                      companyName={detail?.asset?.name ?? stockMeta?.name}
+                      sectorName={detail?.asset?.sectorName ?? stockMeta?.sectorName}
+                    />
+                  </div>
                   {extendedSuite.ownerEarnings.status === 'VALID' ? (
                     <>
                       <div className="font-mono tabular-nums text-base font-bold text-[var(--wt-blue)]">
@@ -823,8 +880,21 @@ export function ValuationPage() {
                 </div>
 
                 {/* 3. Residual Income */}
-                <div className="p-3 rounded-md border border-[#E2E7F0] dark:border-[#232A3B] bg-[#F1F4F9]/60 dark:bg-[#0B0D13]/50 space-y-1">
-                  <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">3. Ohlson Residual Income</div>
+                <div className="p-2.5 rounded-md border border-[#E2E7F0] dark:border-[#232A3B] bg-[#F1F4F9]/60 dark:bg-[#0B0D13]/50 space-y-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">3. Ohlson Residual Income</div>
+                    <MethodologyPopover
+                      metricId="residual_income"
+                      currentValue={
+                        extendedSuite.residualIncome.fairValuePerShare
+                          ? formatIDR(extendedSuite.residualIncome.fairValuePerShare)
+                          : undefined
+                      }
+                      symbol={symbol}
+                      companyName={detail?.asset?.name ?? stockMeta?.name}
+                      sectorName={detail?.asset?.sectorName ?? stockMeta?.sectorName}
+                    />
+                  </div>
                   {extendedSuite.residualIncome.status === 'VALID' ? (
                     <>
                       <div className="font-mono tabular-nums text-base font-bold text-[var(--wt-blue)]">
@@ -849,8 +919,21 @@ export function ValuationPage() {
                 </div>
 
                 {/* 4. Benjamin Graham & Asset Floor */}
-                <div className="p-3 rounded-md border border-[#E2E7F0] dark:border-[#232A3B] bg-[#F1F4F9]/60 dark:bg-[#0B0D13]/50 space-y-1">
-                  <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">4. Graham &amp; Asset Floor</div>
+                <div className="p-2.5 rounded-md border border-[#E2E7F0] dark:border-[#232A3B] bg-[#F1F4F9]/60 dark:bg-[#0B0D13]/50 space-y-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">4. Graham &amp; Asset Floor</div>
+                    <MethodologyPopover
+                      metricId="graham_number"
+                      currentValue={
+                        extendedSuite.grahamFloor.grahamNumber
+                          ? formatIDR(extendedSuite.grahamFloor.grahamNumber)
+                          : undefined
+                      }
+                      symbol={symbol}
+                      companyName={detail?.asset?.name ?? stockMeta?.name}
+                      sectorName={detail?.asset?.sectorName ?? stockMeta?.sectorName}
+                    />
+                  </div>
                   {extendedSuite.grahamFloor.status === 'VALID' ? (
                     <>
                       <div className="font-mono tabular-nums text-base font-bold text-[var(--wt-blue)]">
@@ -946,9 +1029,18 @@ export function ValuationPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="p-3 rounded-md border border-[#E2E7F0] dark:border-[#232A3B] bg-[#F1F4F9]/60 dark:bg-[#0B0D13]/50 space-y-1">
-                    <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">Two-Stage DDM</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="p-2.5 rounded-md border border-[#E2E7F0] dark:border-[#232A3B] bg-[#F1F4F9]/60 dark:bg-[#0B0D13]/50 space-y-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">Two-Stage DDM</div>
+                      <MethodologyPopover
+                        metricId="two_stage_ddm"
+                        currentValue={twoStageDdm.fairValuePerShare ? formatIDR(twoStageDdm.fairValuePerShare) : undefined}
+                        symbol={symbol}
+                        companyName={detail?.asset?.name ?? stockMeta?.name}
+                        sectorName={detail?.asset?.sectorName ?? stockMeta?.sectorName}
+                      />
+                    </div>
                     {twoStageDdm.status === 'VALID' ? (
                       <>
                         <div className="font-mono tabular-nums text-base font-bold text-[var(--wt-blue)]">
@@ -966,8 +1058,17 @@ export function ValuationPage() {
                     )}
                   </div>
 
-                  <div className="p-3 rounded-md border border-[#E2E7F0] dark:border-[#232A3B] bg-[#F1F4F9]/60 dark:bg-[#0B0D13]/50 space-y-1">
-                    <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">Adjusted Present Value (APV)</div>
+                  <div className="p-2.5 rounded-md border border-[#E2E7F0] dark:border-[#232A3B] bg-[#F1F4F9]/60 dark:bg-[#0B0D13]/50 space-y-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">Adjusted Present Value (APV)</div>
+                      <MethodologyPopover
+                        metricId="apv_valuation"
+                        currentValue={apvVal.fairValuePerShare ? formatIDR(apvVal.fairValuePerShare) : undefined}
+                        symbol={symbol}
+                        companyName={detail?.asset?.name ?? stockMeta?.name}
+                        sectorName={detail?.asset?.sectorName ?? stockMeta?.sectorName}
+                      />
+                    </div>
                     {apvVal.status === 'VALID' ? (
                       <>
                         <div className="font-mono tabular-nums text-base font-bold text-[var(--wt-blue)]">
@@ -1057,13 +1158,13 @@ export function ValuationPage() {
               <table className="w-full text-xs">
                 <thead>
                   <tr className="wt-table-head">
-                    <th className="text-left px-4 py-2.5 font-medium">Emiten</th>
-                    <th className="text-right px-3 py-2.5 font-medium">Harga</th>
-                    <th className="text-right px-3 py-2.5 font-medium">PER</th>
-                    <th className="text-right px-3 py-2.5 font-medium">PBV</th>
-                    <th className="text-right px-3 py-2.5 font-medium">ROE %</th>
-                    <th className="text-right px-3 py-2.5 font-medium">DER</th>
-                    <th className="text-right px-4 py-2.5 font-medium">Div Yield</th>
+                    <th className="text-left px-3 py-1.5 font-medium">Emiten</th>
+                    <th className="text-right px-2.5 py-1.5 font-medium">Harga</th>
+                    <th className="text-right px-2.5 py-1.5 font-medium">PER</th>
+                    <th className="text-right px-2.5 py-1.5 font-medium">PBV</th>
+                    <th className="text-right px-2.5 py-1.5 font-medium">ROE %</th>
+                    <th className="text-right px-2.5 py-1.5 font-medium">DER</th>
+                    <th className="text-right px-3 py-1.5 font-medium">Div Yield</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1074,7 +1175,7 @@ export function ValuationPage() {
                         p.symbol === symbol ? 'bg-[var(--wt-blue-soft)]' : ''
                       }`}
                     >
-                      <td className="px-4 py-2.5">
+                      <td className="px-3 py-1.5">
                         <Link
                           to={`/stocks/${p.symbol}`}
                           className="font-mono font-semibold text-[var(--wt-blue)] hover:underline"
@@ -1082,12 +1183,12 @@ export function ValuationPage() {
                           {p.symbol}
                         </Link>
                       </td>
-                      <td className="px-3 py-2.5 text-right font-mono tabular-nums">{formatIDR(p.close)}</td>
-                      <td className="px-3 py-2.5 text-right font-mono tabular-nums">{p.ratios?.per ? `${p.ratios.per.toFixed(1)}x` : '—'}</td>
-                      <td className="px-3 py-2.5 text-right font-mono tabular-nums">{p.ratios?.pbv ? `${p.ratios.pbv.toFixed(2)}x` : '—'}</td>
-                      <td className="px-3 py-2.5 text-right font-mono tabular-nums">{p.ratios?.roePct ? `${p.ratios.roePct.toFixed(1)}%` : '—'}</td>
-                      <td className="px-3 py-2.5 text-right font-mono tabular-nums">{p.ratios?.der !== null && p.ratios?.der !== undefined ? `${p.ratios.der.toFixed(2)}x` : '—'}</td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[#065F46] dark:text-[#1FD195]">
+                      <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">{formatIDR(p.close)}</td>
+                      <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">{p.ratios?.per ? `${p.ratios.per.toFixed(1)}x` : '—'}</td>
+                      <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">{p.ratios?.pbv ? `${p.ratios.pbv.toFixed(2)}x` : '—'}</td>
+                      <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">{p.ratios?.roePct ? `${p.ratios.roePct.toFixed(1)}%` : '—'}</td>
+                      <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">{p.ratios?.der !== null && p.ratios?.der !== undefined ? `${p.ratios.der.toFixed(2)}x` : '—'}</td>
+                      <td className="px-3 py-1.5 text-right font-mono tabular-nums text-[#065F46] dark:text-[#1FD195]">
                         {p.ratios?.dividendYieldPct ? `${p.ratios.dividendYieldPct.toFixed(2)}%` : '—'}
                       </td>
                     </tr>
@@ -1098,6 +1199,25 @@ export function ValuationPage() {
           </Panel>
           </>
           )}
+
+          <EmitenThesisPanel
+            symbol={symbol}
+            companyName={detail?.asset?.name ?? stockMeta?.name}
+            sectorName={detail?.asset?.sectorName ?? stockMeta?.sectorName}
+            currentPrice={close}
+            valuationAnchor={{
+              dcfBase: baseDcf.intrinsicValuePerShare,
+              dcfBull: bullDcf.intrinsicValuePerShare,
+              dcfBear: bearDcf.intrinsicValuePerShare,
+              ddm: ddm.fairValue,
+              twoStageDdm: twoStageDdm.fairValuePerShare,
+              ownerEarnings: extendedSuite.ownerEarnings.fairValueYieldAdjusted,
+              residualIncome: extendedSuite.residualIncome.fairValuePerShare,
+              grahamNumber: extendedSuite.grahamFloor.grahamNumber,
+              reverseDcfImpliedGrowthPct: extendedSuite.reverseDcf.impliedGrowth5yPct,
+            }}
+            compact
+          />
         </>
       )}
     </div>

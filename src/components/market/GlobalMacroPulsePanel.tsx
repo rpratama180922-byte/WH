@@ -24,7 +24,9 @@ interface GlobalMacroQuote {
   prevClose: number | null;
   changePct: number | null;
   priceDate: string | null;
-  source: 'YAHOO_FINANCE';
+  source: string;
+  provenance?: 'INTERNET_LIVE' | 'GEMINI_GROUNDED' | 'AI_BENCHMARK';
+  isBenchmark?: boolean;
   isDelayed: boolean;
   status: 'OK' | 'UNAVAILABLE';
 }
@@ -44,14 +46,16 @@ export function GlobalMacroPulsePanel() {
   const [correlations, setCorrelations] = useState<GlobalCorrelationRow[]>([]);
   const [corrLoading, setCorrLoading] = useState(false);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [provenanceSummary, setProvenanceSummary] = useState<string | null>(null);
+  const [citations, setCitations] = useState<Array<{ title?: string; url: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Reference Yield Curve & Taylor Rule inputs (explicitly editable REFERENCE_BENCHMARK)
+  // Reference Yield Curve & Taylor Rule inputs hydrated from Internet + AI Benchmark
   const [sbnPoints, setSbnPoints] = useState<YieldCurvePoint[]>(DEFAULT_SBN_CURVE_POINTS);
-  const [ustPoints] = useState<YieldCurvePoint[]>(DEFAULT_UST_CURVE_POINTS);
-  const [biRatePct, setBiRatePct] = useState(6.0);
-  const [inflationPct, setInflationPct] = useState(2.6);
+  const [ustPoints, setUstPoints] = useState<YieldCurvePoint[]>(DEFAULT_UST_CURVE_POINTS);
+  const [biRatePct, setBiRatePct] = useState(5.75);
+  const [inflationPct, setInflationPct] = useState(2.35);
   const [targetInflationPct, setTargetInflationPct] = useState(2.5);
   const [outputGapPct, setOutputGapPct] = useState(0.2);
 
@@ -59,13 +63,25 @@ export function GlobalMacroPulsePanel() {
     if (force) setRefreshing(true);
     else setLoading(true);
     try {
-      const data = await fetchJson<{ quotes?: GlobalMacroQuote[]; fetchedAt?: string | null }>(
-        `/api/market/global-macro${force ? '?refresh=1' : ''}`
-      );
+      const data = await fetchJson<{
+        quotes?: GlobalMacroQuote[];
+        sbnCurve?: YieldCurvePoint[];
+        ustCurve?: YieldCurvePoint[];
+        benchmarks?: { biRatePct?: number; inflationPct?: number };
+        citations?: Array<{ title?: string; url: string }>;
+        provenanceSummary?: string;
+        fetchedAt?: string | null;
+      }>(`/api/market/global-macro${force ? '?refresh=1' : ''}`);
       if (Array.isArray(data.quotes)) {
         setQuotes(data.quotes);
         setFetchedAt(data.fetchedAt ?? null);
       }
+      if (Array.isArray(data.sbnCurve) && data.sbnCurve.length > 0) setSbnPoints(data.sbnCurve);
+      if (Array.isArray(data.ustCurve) && data.ustCurve.length > 0) setUstPoints(data.ustCurve);
+      if (typeof data.benchmarks?.biRatePct === 'number') setBiRatePct(data.benchmarks.biRatePct);
+      if (typeof data.benchmarks?.inflationPct === 'number') setInflationPct(data.benchmarks.inflationPct);
+      if (Array.isArray(data.citations)) setCitations(data.citations);
+      if (typeof data.provenanceSummary === 'string') setProvenanceSummary(data.provenanceSummary);
     } catch {
       // Preserve existing state
     } finally {
@@ -192,7 +208,7 @@ export function GlobalMacroPulsePanel() {
     <Panel testId="global-macro-panel">
       <SectionHeader
         title="Pasar Global, Valas, Kurva SBN/UST & Korelasi Makro"
-        meta={['Yahoo Finance Delayed', `Update ${fetchedTimeLabel}`]}
+        meta={[provenanceSummary || 'Internet Live + Gemini Search + AI Benchmark', `Update ${fetchedTimeLabel}`]}
         actions={
           <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full w-full lg:w-auto">
             <div className="min-w-0 max-w-full flex-1 sm:flex-initial">
@@ -225,6 +241,7 @@ export function GlobalMacroPulsePanel() {
         loading && quotes.length === 0 ? (
           <TableSkeleton rows={3} cols={4} />
         ) : (
+          <div>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-[#E2E7F0] dark:divide-[#232A3B]">
             {groups.map((grp) => {
               const rows = quotes.filter((q) => q.category === grp.key);
@@ -245,7 +262,7 @@ export function GlobalMacroPulsePanel() {
                             {q.label}
                           </div>
                           <div className="font-mono text-[10px] text-[#475569] dark:text-[#8C95AA]">
-                            {q.symbol} · {q.unit}
+                            {q.symbol} · {q.unit} · <span className={q.provenance === 'INTERNET_LIVE' ? 'text-[#065F46] dark:text-[#1FD195]' : q.provenance === 'GEMINI_GROUNDED' ? 'text-[var(--wt-blue)]' : 'text-[var(--wt-warning)]'}>{q.provenance === 'INTERNET_LIVE' ? 'LIVE' : q.provenance === 'GEMINI_GROUNDED' ? 'SEARCH' : 'AI BENCHMARK'}</span>
                           </div>
                         </div>
                         <div className="text-right shrink-0">
@@ -279,6 +296,17 @@ export function GlobalMacroPulsePanel() {
                 </div>
               );
             })}
+          </div>
+          {citations.length > 0 && (
+            <div className="px-3 sm:px-4 py-2 border-t border-[#E2E7F0] dark:border-[#232A3B] text-[10px] text-[#475569] dark:text-[#8C95AA] flex flex-wrap items-center gap-2">
+              <span className="font-mono uppercase">Referensi Internet (Google Search Grounding):</span>
+              {citations.slice(0, 4).map((c, i) => (
+                <a key={i} href={c.url} target="_blank" rel="noreferrer" className="underline text-[var(--wt-blue)] hover:opacity-80">
+                  {c.title || `Sumber ${i + 1}`}
+                </a>
+              ))}
+            </div>
+          )}
           </div>
         )
       )}

@@ -119,16 +119,16 @@
     --wt-grain-opacity: 0.015;
 
     /* Global Density & Typography Scale Tokens */
-    --density-scale: 0.92;
-    --font-scale: 1.03;
-    --spacing-unit: 0.25rem;
-    --card-padding: 0.9375rem;
-    --section-header-py: 0.625rem;
-    --table-row-height: 2.25rem;
-    --table-cell-px: 0.75rem;
-    --table-cell-py: 0.4375rem;
-    --control-height: 2rem;
-    --panel-radius: 0.875rem;
+    --density-scale: 0.88;
+    --font-scale: 0.98;
+    --spacing-unit: 0.22rem;
+    --card-padding: 0.75rem;
+    --section-header-py: 0.5rem;
+    --table-row-height: 2rem;
+    --table-cell-px: 0.625rem;
+    --table-cell-py: 0.3125rem;
+    --control-height: 1.875rem;
+    --panel-radius: 0.625rem;
 
     /* ui-ux-pro-max: Fintech accent expansion (AI/quant secondary actions) */
     --wt-accent-purple: #8B5CF6;
@@ -247,51 +247,66 @@
   }
 
   html[data-density="compact"] {
-    --density-scale: 0.84;
-    --spacing-unit: 0.22rem;
-    --card-padding: 0.5625rem;
-    --section-header-py: 0.375rem;
-    --table-row-height: 1.75rem;
-    --table-cell-px: 0.5rem;
-    --table-cell-py: 0.25rem;
-    --control-height: 1.75rem;
+    --density-scale: 0.8;
+    --spacing-unit: 0.1875rem;
+    --card-padding: 0.5rem;
+    --section-header-py: 0.34rem;
+    --table-row-height: 1.68rem;
+    --table-cell-px: 0.45rem;
+    --table-cell-py: 0.175rem;
+    --control-height: 1.7rem;
+    --panel-radius: 0.5625rem;
   }
 
   html[data-density="default"] {
-    --density-scale: 1;
-    --spacing-unit: 0.3125rem;
-    --card-padding: 0.9375rem;
-    --section-header-py: 0.6875rem;
-    --table-row-height: 2.375rem;
-    --table-cell-px: 0.75rem;
-    --table-cell-py: 0.5rem;
-    --control-height: 2.0625rem;
+    --density-scale: 0.94;
+    --spacing-unit: 0.25rem;
+    --card-padding: 0.75rem;
+    --section-header-py: 0.5rem;
+    --table-row-height: 2.125rem;
+    --table-cell-px: 0.625rem;
+    --table-cell-py: 0.375rem;
+    --control-height: 1.9375rem;
   }
 
   html[data-density="comfortable"] {
-    --density-scale: 1.12;
-    --spacing-unit: 0.375rem;
-    --card-padding: 1.1875rem;
-    --section-header-py: 0.8125rem;
-    --table-row-height: 2.75rem;
-    --table-cell-px: 0.875rem;
-    --table-cell-py: 0.6875rem;
-    --control-height: 2.25rem;
+    --density-scale: 1.06;
+    --spacing-unit: 0.3125rem;
+    --card-padding: 1rem;
+    --section-header-py: 0.6875rem;
+    --table-row-height: 2.5rem;
+    --table-cell-px: 0.75rem;
+    --table-cell-py: 0.5625rem;
+    --control-height: 2.125rem;
   }
 
   html[data-font-scale="small"] {
-    --font-scale: 0.94;
-    font-size: 14.8px;
+    --font-scale: 0.92;
+    font-size: 14px;
   }
 
   html[data-font-scale="medium"] {
-    --font-scale: 1.03;
-    font-size: 16px;
+    --font-scale: 0.98;
+    font-size: 15px;
   }
 
   html[data-font-scale="large"] {
-    --font-scale: 1.12;
-    font-size: 17.5px;
+    --font-scale: 1.06;
+    font-size: 16.5px;
+  }
+
+  @media (min-width: 1024px) {
+    html[data-font-scale="small"] {
+      font-size: 13.5px;
+    }
+
+    html[data-font-scale="medium"] {
+      font-size: 14.5px;
+    }
+
+    html[data-font-scale="large"] {
+      font-size: 15.5px;
+    }
   }
 
   html {
@@ -566,8 +581,91 @@
   50% { box-shadow: 0 0 0 4px rgba(255,154,31,0.10); }
 }
 .wt-soft-pulse { animation: wt-soft-pulse 2.4s ease-in-out infinite; }
+
+/* Shimmer loading skeleton (Linear/Stripe style, zero CLS) */
+@keyframes wt-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.wt-skeleton-shimmer {
+  background-color: var(--wt-elevated);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--wt-text) 6%, transparent) 42%,
+    color-mix(in srgb, var(--wt-gold) 10%, transparent) 52%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: wt-shimmer 1.6s linear infinite;
+}
+
+/* Live numeric delta flash (emerald up / muted rose down) */
+@keyframes wt-flash-up {
+  0% { background-color: color-mix(in srgb, var(--wt-positive) 28%, transparent); }
+  100% { background-color: transparent; }
+}
+@keyframes wt-flash-down {
+  0% { background-color: color-mix(in srgb, var(--wt-negative) 28%, transparent); }
+  100% { background-color: transparent; }
+}
+.wt-price-flash-up {
+  animation: wt-flash-up 700ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.wt-price-flash-down {
+  animation: wt-flash-down 700ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Subtle top scroll progress bar */
+.wt-scroll-progress-bar {
+  background: var(--wt-accent-grad);
+  opacity: 0.72;
+}
+
+/* Tactile press feedback for interactive controls */
+.wt-press {
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.wt-press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Subtle interactive row hover transition */
+.wt-row-hover {
+  transition: background-color 140ms cubic-bezier(0.16, 1, 0.3, 1), color 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Hover illumination & crisp micro-lift on bento tiles */
+.wt-card-interactive {
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.wt-card-interactive:hover {
+  transform: translateY(-1px);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .wt-chart-enter, .wt-ticker-swap, .wt-page-enter, .wt-fade-up, .wt-fade-up-1, .wt-fade-up-2, .wt-fade-up-3, .wt-soft-pulse { animation: none; }
+  .wt-chart-enter,
+  .wt-ticker-swap,
+  .wt-page-enter,
+  .wt-fade-up,
+  .wt-fade-up-1,
+  .wt-fade-up-2,
+  .wt-fade-up-3,
+  .wt-soft-pulse,
+  .wt-skeleton-shimmer,
+  .wt-price-flash-up,
+  .wt-price-flash-down {
+    animation: none;
+  }
+  .wt-scroll-progress-bar {
+    display: none;
+  }
+  .wt-card-interactive:hover,
+  .wt-press:active:not(:disabled) {
+    transform: none;
+  }
 }
 
 @layer components {
@@ -615,8 +713,8 @@
     position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    padding: 0.55rem 0.875rem;
+    gap: 0.35rem;
+    padding: 0.42rem 0.75rem;
     font-size: calc(0.75rem * var(--font-scale));
     font-weight: 500;
     color: var(--wt-muted);
@@ -666,6 +764,21 @@
     background: var(--wt-accent-grad);
     box-shadow: 0 0 8px rgba(255, 178, 36, 0.75), 0 0 16px rgba(255, 122, 26, 0.4);
     transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .ui5-sidenav-item-active-motion::before {
+    display: none;
+  }
+
+  .wt-sidenav-active-pill {
+    position: absolute;
+    left: 0;
+    top: 0.32rem;
+    bottom: 0.32rem;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--wt-accent-grad);
+    box-shadow: 0 0 8px rgba(255, 178, 36, 0.75), 0 0 16px rgba(255, 122, 26, 0.4);
   }
 
   /* Liquid Glass & Bento Card Surfaces */
@@ -718,7 +831,7 @@
   .wt-bento-grid {
     display: grid;
     grid-template-columns: repeat(1, minmax(0, 1fr));
-    gap: calc(var(--spacing-unit) * 3);
+    gap: calc(var(--spacing-unit) * 2.75);
   }
 
   @media (min-width: 768px) {
@@ -730,7 +843,7 @@
   @media (min-width: 1280px) {
     .wt-bento-grid {
       grid-template-columns: repeat(12, minmax(0, 1fr));
-      gap: calc(var(--spacing-unit) * 3.5);
+      gap: calc(var(--spacing-unit) * 3);
     }
   }
 
@@ -784,8 +897,8 @@
   /* Primary Action Button */
   .wt-btn-primary {
     height: var(--control-height);
-    padding: 0 0.875rem;
-    border-radius: 0.5rem;
+    padding: 0 0.75rem;
+    border-radius: 0.4375rem;
     background-color: var(--wt-blue-fill);
     border: 1px solid var(--wt-blue-fill);
     color: #FFFFFF;
@@ -794,7 +907,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.375rem;
+    gap: 0.325rem;
     white-space: nowrap;
     flex-shrink: 0;
     box-shadow: 0 1px 2px rgba(2, 132, 199, 0.25);
@@ -822,8 +935,8 @@
   /* Secondary Button */
   .wt-btn-secondary {
     height: var(--control-height);
-    padding: 0 0.75rem;
-    border-radius: 0.5rem;
+    padding: 0 0.625rem;
+    border-radius: 0.4375rem;
     border: 1px solid var(--wt-border-strong);
     background-color: var(--wt-surface);
     color: var(--wt-text);
@@ -832,7 +945,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.375rem;
+    gap: 0.325rem;
     white-space: nowrap;
     flex-shrink: 0;
     transition: border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -889,6 +1002,7 @@
   .wt-table-head th {
     padding-top: var(--table-cell-py);
     padding-bottom: var(--table-cell-py);
+    line-height: 1.25;
   }
 
   .wt-table-row {
@@ -900,6 +1014,29 @@
   .wt-table-row td {
     padding-top: var(--table-cell-py);
     padding-bottom: var(--table-cell-py);
+    line-height: 1.3;
+  }
+
+  @media (min-width: 1024px) {
+    html[data-density="compact"] .wt-table-head th {
+      padding-top: 0.24rem !important;
+      padding-bottom: 0.24rem !important;
+      padding-left: 0.5rem !important;
+      padding-right: 0.5rem !important;
+      font-size: 10.5px;
+    }
+
+    html[data-density="compact"] .wt-table-row td {
+      padding-top: 0.24rem !important;
+      padding-bottom: 0.24rem !important;
+      padding-left: 0.5rem !important;
+      padding-right: 0.5rem !important;
+      font-size: 11.5px;
+    }
+
+    html[data-density="compact"] .wt-compact-panel-body {
+      padding: 0.625rem !important;
+    }
   }
 
   .wt-table-row:last-child {
@@ -931,13 +1068,13 @@
   .wt-legend-chip {
     display: inline-flex;
     align-items: center;
-    gap: 0.375rem;
-    padding: 0.2rem 0.55rem;
-    border-radius: 999px;
+    gap: 0.3rem;
+    padding: 0.125rem 0.45rem;
+    border-radius: 0.375rem;
     border: 1px solid transparent;
-    font-size: calc(11px * var(--font-scale));
+    font-size: calc(10.5px * var(--font-scale));
     font-weight: 600;
-    line-height: 1.25;
+    line-height: 1.2;
     white-space: nowrap;
   }
 

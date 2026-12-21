@@ -10,6 +10,7 @@ import {
   ArrowDown,
   ArrowUpDown,
   Download,
+  Database,
 } from 'lucide-react';
 import { useTerminal } from '../context/TerminalContext.tsx';
 import { fetchJson } from '../lib/apiClient.ts';
@@ -50,6 +51,7 @@ import { calculateExtendedValuationSuite } from '../lib/quantExpansion.ts';
 import { calculateTwoStageDDM, calculateAPVValuation } from '../lib/quantModels.ts';
 import { buildFundamentalNarrativeReport } from '../lib/fundamentalNarrative.ts';
 import { FundamentalNarrativePanel } from '../components/research/FundamentalNarrativePanel.tsx';
+import { BeiFinancialAutoImporter } from '../components/research/BeiFinancialAutoImporter.tsx';
 import {
   AnalyticalViewsBar,
   FinancialBarChart,
@@ -1112,6 +1114,7 @@ export function StockDetailPage({ symbol: symbolProp }: { symbol?: string } = {}
   const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'FINANCIALS' | 'VALUATION' | 'NARRATIVE' | 'DIVIDENDS' | 'NOTES'>('OVERVIEW');
   const [stmtTab, setStmtTab] = useState<'INCOME' | 'BALANCE' | 'CASHFLOW'>('INCOME');
   const [syncingFinancials, setSyncingFinancials] = useState(false);
+  const [beiImporterOpen, setBeiImporterOpen] = useState(false);
   const [txOpen, setTxOpen] = useState(false);
 
   const loadStockDetail = async (sym: string) => {
@@ -1610,10 +1613,19 @@ export function StockDetailPage({ symbol: symbolProp }: { symbol?: string } = {}
                   />
                   <button
                     type="button"
+                    onClick={() => setBeiImporterOpen(true)}
+                    className="wt-btn-primary !h-7 !px-2.5 text-[11px]"
+                    title="Audit kelengkapan 39 pos, impor otomatis BEI (idx.co.id + Web + AI), atau unggah PDF Laporan Tahunan"
+                  >
+                    <Database className="w-3 h-3" />
+                    <span>Impor Lengkap BEI / PDF</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={handleSyncFinancials}
                     disabled={syncingFinancials}
                     className="wt-btn-secondary !h-7 !px-2.5 text-[11px]"
-                    title="Ambil ulang laporan keuangan tahunan langsung dari Yahoo Finance Fundamentals"
+                    title="Ambil ulang laporan keuangan tahunan lengkap 39 pos"
                   >
                     <RefreshCw className={`w-3 h-3 ${syncingFinancials ? 'animate-spin' : ''}`} />
                     <span>{syncingFinancials ? 'Mengambil...' : 'Segarkan dari Web'}</span>
@@ -1931,6 +1943,13 @@ export function StockDetailPage({ symbol: symbolProp }: { symbol?: string } = {}
       )}
 
       <TransactionModal open={txOpen} onClose={() => setTxOpen(false)} defaultSymbol={detail.asset.symbol} />
+      <BeiFinancialAutoImporter
+        symbol={detail.asset.symbol}
+        asModal
+        isOpen={beiImporterOpen}
+        onClose={() => setBeiImporterOpen(false)}
+        onImported={() => void loadStockDetail(detail.asset.symbol)}
+      />
     </div>
   );
 }

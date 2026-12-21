@@ -33,6 +33,7 @@ import {
 } from '../../../db/schema.ts';
 import type { StockSummary } from '../../../context/TerminalContext.tsx';
 import { ensureMarketMasterSeeded, getLatestPricesMap } from '../../../services/marketData/syncService.ts';
+import { getResolvedMacroSnapshot } from '../internetMacroAndBenchmarkService.ts';
 import {
   classifyUnifiedEvents,
   computeStatementDiagnostics,
@@ -608,16 +609,17 @@ export async function executeCoordinatedResearchWorkflow(params: {
   });
 
   // Step 8: Macro Regime & Catalysts / Risks Seed
+  const macroSnap = await getResolvedMacroSnapshot().catch(() => null);
   const macro = evaluateMacroRegimeAndScenarios({
-    usdIdr: ctx.usdIdr,
-    usdIdrChangePct: 0.3,
-    biRatePct: 6.0,
-    inflationPct: 2.6,
-    sbn10yPct: 6.85,
-    sbn2yPct: 6.45,
-    brentPrice: null,
-    brentChangePct: null,
-    goldPrice: null,
+    usdIdr: ctx.usdIdr ?? macroSnap?.usdIdr ?? null,
+    usdIdrChangePct: macroSnap?.usdIdrChangePct ?? 0.2,
+    biRatePct: macroSnap?.biRatePct ?? 5.75,
+    inflationPct: macroSnap?.inflationPct ?? 2.35,
+    sbn10yPct: macroSnap?.sbn10yPct ?? 6.85,
+    sbn2yPct: macroSnap?.sbn2yPct ?? 6.45,
+    brentPrice: macroSnap?.brentPrice ?? null,
+    brentChangePct: macroSnap?.brentChangePct ?? null,
+    goldPrice: macroSnap?.goldPrice ?? null,
     ihsgChangePct: null,
     observationDate: ctx.lastUpdatedDate,
   });
@@ -1024,16 +1026,17 @@ export async function getFullResearchWorkspacePayload(params: {
     sourceProvider: ctx.sourceProvider,
   });
 
+  const macroSnap = await getResolvedMacroSnapshot().catch(() => null);
   const macroRegime = evaluateMacroRegimeAndScenarios({
-    usdIdr: ctx.usdIdr,
-    usdIdrChangePct: 0.3,
-    biRatePct: 6.0,
-    inflationPct: 2.6,
-    sbn10yPct: 6.85,
-    sbn2yPct: 6.45,
-    brentPrice: null,
-    brentChangePct: null,
-    goldPrice: null,
+    usdIdr: ctx.usdIdr ?? macroSnap?.usdIdr ?? null,
+    usdIdrChangePct: macroSnap?.usdIdrChangePct ?? 0.2,
+    biRatePct: macroSnap?.biRatePct ?? 5.75,
+    inflationPct: macroSnap?.inflationPct ?? 2.35,
+    sbn10yPct: macroSnap?.sbn10yPct ?? 6.85,
+    sbn2yPct: macroSnap?.sbn2yPct ?? 6.45,
+    brentPrice: macroSnap?.brentPrice ?? null,
+    brentChangePct: macroSnap?.brentChangePct ?? null,
+    goldPrice: macroSnap?.goldPrice ?? null,
     ihsgChangePct: null,
     observationDate: ctx.lastUpdatedDate,
   });

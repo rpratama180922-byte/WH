@@ -2,6 +2,7 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { eq, and, asc, desc, inArray } from 'drizzle-orm';
 import { z } from 'zod';
+import { GoogleGenAI } from '@google/genai';
 import { db } from '../../db/index.ts';
 import {
   assets,
@@ -27,6 +28,7 @@ import {
 } from '../../db/schema.ts';
 import { optionalAuth, requireAuth, type AuthRequest } from '../../middleware/auth.ts';
 import { ensureMarketMasterSeeded, getLatestPricesMap } from '../../services/marketData/syncService.ts';
+import { getResolvedMacroSnapshot } from '../services/internetMacroAndBenchmarkService.ts';
 import { reconcilePortfolioLedger, type CostBasisMethod, type LedgerTransaction, type TxType } from '../../lib/finance.ts';
 import { buildIndonesianEconomicCalendar } from '../../lib/economicCalendar.ts';
 import {
@@ -752,23 +754,24 @@ intelligenceRouter.get('/research-context/:symbol', async (req, res) => {
 
     const latestFx = fxRows[0];
     const prevFx = fxRows[1];
-    const usdIdr = latestFx ? Number(latestFx.rate) : null;
+    const macroSnap = await getResolvedMacroSnapshot().catch(() => null);
+    const usdIdr = latestFx ? Number(latestFx.rate) : (macroSnap?.usdIdr ?? null);
     const usdIdrChg =
       latestFx && prevFx && Number(prevFx.rate) > 0
         ? ((Number(latestFx.rate) - Number(prevFx.rate)) / Number(prevFx.rate)) * 100
-        : null;
+        : (macroSnap?.usdIdrChangePct ?? null);
 
     const macroRegime = evaluateMacroRegimeAndScenarios({
       usdIdr,
       usdIdrChangePct: usdIdrChg,
-      biRatePct: 6.0,
-      inflationPct: 2.6,
-      sbn10yPct: 6.85,
-      sbn2yPct: 6.45,
-      brentPrice: null,
-      brentChangePct: null,
-      goldPrice: null,
-      ihsgChangePct: null,
+      biRatePct: macroSnap?.biRatePct ?? 5.75,
+      inflationPct: macroSnap?.inflationPct ?? 2.35,
+      sbn10yPct: macroSnap?.sbn10yPct ?? 6.85,
+      sbn2yPct: macroSnap?.sbn2yPct ?? 6.45,
+      brentPrice: macroSnap?.brentPrice ?? null,
+      brentChangePct: macroSnap?.brentChangePct ?? null,
+      goldPrice: macroSnap?.goldPrice ?? null,
+      ihsgChangePct: pInfo && pInfo.prevClose > 0 ? ((pInfo.close - pInfo.prevClose) / pInfo.prevClose) * 100 : null,
       observationDate: latestDate || new Date().toISOString().slice(0, 10),
     });
 
@@ -794,8 +797,11 @@ intelligenceRouter.get('/research-context/:symbol', async (req, res) => {
         regimeCode: macroRegime.regimeCode,
         regimeLabel: macroRegime.regimeLabel,
         usdIdr,
-        sbn10yBenchmarkPct: 6.85,
-        suggestedWaccBenchmarkPct: 10.5,
+        sbn10yBenchmarkPct: macroSnap?.sbn10yPct ?? 6.85,
+        biRatePct: macroSnap?.biRatePct ?? 5.75,
+        inflationPct: macroSnap?.inflationPct ?? 2.35,
+        provenance: macroSnap?.provenance ?? 'AI_BENCHMARK',
+        suggestedWaccBenchmarkPct: Number(((macroSnap?.sbn10yPct ?? 6.85) + 3.65).toFixed(2)),
       },
       recentEvents: {
         dividends: divRows.map((d) => ({
@@ -831,18 +837,19 @@ intelligenceRouter.get('/macro-regime', async (req, res) => {
 
     const latestFx = fxRows[0];
     const prevFx = fxRows[1];
-    const usdIdr = latestFx ? Number(latestFx.rate) : null;
+    const macroSnap = await getResolvedMacroSnapshot().catch(() => null);
+    const usdIdr = latestFx ? Number(latestFx.rate) : (macroSnap?.usdIdr ?? null);
     const usdIdrChg =
       latestFx && prevFx && Number(prevFx.rate) > 0
         ? ((Number(latestFx.rate) - Number(prevFx.rate)) / Number(prevFx.rate)) * 100
-        : null;
+        : (macroSnap?.usdIdrChangePct ?? null);
 
-    const biRatePct = Number.isFinite(Number(req.query.biRate)) ? Number(req.query.biRate) : 6.0;
-    const inflationPct = Number.isFinite(Number(req.query.inflation)) ? Number(req.query.inflation) : 2.6;
-    const sbn10yPct = Number.isFinite(Number(req.query.sbn10y)) ? Number(req.query.sbn10y) : 6.85;
-    const sbn2yPct = Number.isFinite(Number(req.query.sbn2y)) ? Number(req.query.sbn2y) : 6.45;
-    const brentPrice = Number.isFinite(Number(req.query.brent)) ? Number(req.query.brent) : null;
-    const brentChangePct = Number.isFinite(Number(req.query.brentChg)) ? Number(req.query.brentChg) : null;
+    const biRatePct = Number.isFinite(Number(req.query.biRate)) ? Number(req.query.biRate) : (macroSnap?.biRatePct ?? 5.75);
+    const inflationPct = Number.isFinite(Number(req.query.inflation)) ? Number(req.query.inflation) : (macroSnap?.inflationPct ?? 2.35);
+    const sbn10yPct = Number.isFinite(Number(req.query.sbn10y)) ? Number(req.query.sbn10y) : (macroSnap?.sbn10yPct ?? 6.85);
+    const sbn2yPct = Number.isFinite(Number(req.query.sbn2y)) ? Number(req.query.sbn2y) : (macroSnap?.sbn2yPct ?? 6.45);
+    const brentPrice = Number.isFinite(Number(req.query.brent)) ? Number(req.query.brent) : (macroSnap?.brentPrice ?? null);
+    const brentChangePct = Number.isFinite(Number(req.query.brentChg)) ? Number(req.query.brentChg) : (macroSnap?.brentChangePct ?? null);
 
     const result = evaluateMacroRegimeAndScenarios({
       usdIdr,
@@ -853,12 +860,12 @@ intelligenceRouter.get('/macro-regime', async (req, res) => {
       sbn2yPct,
       brentPrice,
       brentChangePct,
-      goldPrice: null,
+      goldPrice: macroSnap?.goldPrice ?? null,
       ihsgChangePct: null,
       observationDate: latestDate || new Date().toISOString().slice(0, 10),
     });
 
-    res.json(result);
+    res.json({ ...result, macroBenchmarks: macroSnap });
   } catch (error) {
     console.error('Error in GET /api/v1/intelligence/macro-regime:', error);
     res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal menghitung klasifikasi regime makro.' });
@@ -982,5 +989,222 @@ intelligenceRouter.get('/events-center', optionalAuth, async (req: AuthRequest, 
   } catch (error) {
     console.error('Error in GET /api/v1/intelligence/events-center:', error);
     res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Gagal memuat Unified Event Intelligence Center.' });
+  }
+});
+
+function createGeminiClient(): GoogleGenAI {
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY_NOT_CONFIGURED');
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
+}
+
+function extractInteractionText(interaction: unknown): string {
+  const outputs = (interaction as { outputs?: Array<{ type?: string; text?: string }> } | null)?.outputs;
+  if (!Array.isArray(outputs)) return '';
+  const textPart = outputs.find((o) => o && o.type === 'text' && typeof o.text === 'string');
+  return textPart?.text?.trim() ?? '';
+}
+
+const explainMetricSchema = z.object({
+  metricId: z.string().min(1).max(80),
+  metricLabel: z.string().min(1).max(160),
+  currentValue: z.string().max(120).optional(),
+  symbol: z.string().max(20).optional(),
+  companyName: z.string().max(160).optional(),
+  sectorName: z.string().max(120).optional(),
+  contextNote: z.string().max(600).optional(),
+});
+
+intelligenceRouter.post('/explain-metric', optionalAuth, async (req: AuthRequest, res) => {
+  try {
+    const parsed = explainMetricSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'VALIDATION_ERROR',
+        message: 'Parameter metrik untuk dijelaskan tidak valid.',
+        issues: parsed.error.issues,
+      });
+    }
+    const { metricId, metricLabel, currentValue, symbol, companyName, sectorName, contextNote } = parsed.data;
+    const ai = createGeminiClient();
+
+    const prompt = [
+      'Anda adalah analis ekuitas & kuantitatif senior pasar modal Indonesia (BEI) yang menjelaskan metrik rumit dengan bahasa Indonesia yang jernih, praktis, dan bebas jargon membingungkan.',
+      `Metrik: ${metricLabel} (ID: ${metricId})`,
+      currentValue ? `Nilai Terukur Saat Ini: ${currentValue}` : null,
+      symbol ? `Emiten: ${symbol}${companyName ? ` (${companyName})` : ''}${sectorName ? ` — Sektor ${sectorName}` : ''}` : null,
+      contextNote ? `Konteks Tambahan: ${contextNote}` : null,
+      'Jelaskan arti praktis angka ini bagi investor ritel maupun institusional di BEI secara akurat, objektif, dan jujur (bukan ajakan beli/jual).',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      input: prompt,
+      store: false,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            plainSummary: {
+              type: 'string',
+              description: 'Ringkasan arti metrik dalam 1-2 kalimat bahasa Indonesia awam.',
+            },
+            interpretationOfValue: {
+              type: 'string',
+              description: 'Tafsiran konkret terhadap nilai saat ini (apakah kuat/mahal/murah/berisiko dan mengapa).',
+            },
+            analogy: {
+              type: 'string',
+              description: 'Analogi sehari-hari (bisnis kecil, rumah, dll) dalam 1 kalimat.',
+            },
+            actionableChecklist: {
+              type: 'array',
+              items: { type: 'string' },
+              description: '2-3 hal konkret yang perlu dicek investor selanjutnya.',
+            },
+            watchOut: {
+              type: 'string',
+              description: 'Satu jebakan atau keterbatasan utama metrik ini yang harus diwaspadai.',
+            },
+          },
+          required: ['plainSummary', 'interpretationOfValue', 'analogy', 'actionableChecklist', 'watchOut'],
+        },
+      },
+    });
+
+    const rawText = extractInteractionText(interaction);
+    const data = JSON.parse(rawText) as {
+      plainSummary: string;
+      interpretationOfValue: string;
+      analogy: string;
+      actionableChecklist: string[];
+      watchOut: string;
+    };
+
+    res.json({
+      metricId,
+      metricLabel,
+      symbol: symbol ?? null,
+      explanation: data,
+      generatedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg === 'GEMINI_API_KEY_NOT_CONFIGURED') {
+      return res.status(503).json({
+        error: 'AI_UNAVAILABLE',
+        message: 'GEMINI_API_KEY belum dikonfigurasi pada server untuk penjelasan AI.',
+      });
+    }
+    console.error('Error in POST /api/v1/intelligence/explain-metric:', error);
+    res.status(502).json({
+      error: 'AI_GENERATION_FAILED',
+      message: `Gagal menghasilkan tafsir AI metrik: ${msg}`,
+    });
+  }
+});
+
+const thesisAssistantSchema = z.object({
+  symbol: z.string().min(1).max(20),
+  companyName: z.string().min(1).max(160),
+  sectorName: z.string().max(120).optional(),
+  currentPrice: z.number().nonnegative(),
+  valuationSummary: z.string().max(1500).optional(),
+  fundamentalSummary: z.string().max(1500).optional(),
+  userFocus: z.string().max(500).optional(),
+});
+
+intelligenceRouter.post('/thesis-assistant', optionalAuth, async (req: AuthRequest, res) => {
+  try {
+    const parsed = thesisAssistantSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'VALIDATION_ERROR',
+        message: 'Data input emiten untuk sintesis tesis tidak lengkap.',
+        issues: parsed.error.issues,
+      });
+    }
+    const { symbol, companyName, sectorName, currentPrice, valuationSummary, fundamentalSummary, userFocus } = parsed.data;
+    const ai = createGeminiClient();
+
+    const prompt = [
+      'Anda adalah Komite Riset Ekuitas BEI independen. Susun draf tesis investasi terstruktur dan debat Bull vs Bear yang seimbang berbasis bukti kuantitatif & valuasi.',
+      `Emiten: ${symbol.toUpperCase()} — ${companyName}${sectorName ? ` (Sektor: ${sectorName})` : ''}`,
+      `Harga Pasar Terkini: Rp ${Math.round(currentPrice).toLocaleString('id-ID')}`,
+      valuationSummary ? `Ringkasan Valuasi & Margin of Safety:\n${valuationSummary}` : null,
+      fundamentalSummary ? `Ringkasan Fundamental & Kualitas Laba:\n${fundamentalSummary}` : null,
+      userFocus ? `Fokus Spesifik Investor:\n${userFocus}` : null,
+      'Aturan keras: Dilarang mengarang angka historis di luar konteks; jika ada metrik valuasi, hubungkan target harga wajar secara konsisten dan sertakan syarat pembatalan tesis (invalidation trigger) yang terukur.',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      input: prompt,
+      store: false,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            title: { type: 'string', description: 'Judul tesis investasi ringkas dan spesifik (maks 80 karakter).' },
+            conviction: { type: 'string', enum: ['HIGH', 'MEDIUM', 'LOW'] },
+            horizon: { type: 'string', description: 'Horizon investasi misal "12–24 Bulan".' },
+            suggestedTargetPrice: { type: 'number', description: 'Estimasi target harga wajar (IDR) berbasis ringkasan valuasi.' },
+            bullCase: { type: 'array', items: { type: 'string' }, description: '3 argumen utama skenario Bull.' },
+            bearCase: { type: 'array', items: { type: 'string' }, description: '3 argumen utama skenario Bear / risiko penekan.' },
+            entryRationale: { type: 'string', description: 'Ringkasan tesis inti (alasan masuk & keunggulan kompetitif/valuasi).' },
+            riskFactors: { type: 'string', description: 'Faktor risiko utama dan apa yang bisa mematahkan tesis.' },
+            catalysts: { type: 'string', description: 'Katalis terdekat (laba kuartalan, dividen, ekspansi, suku bunga).' },
+            invalidationTrigger: { type: 'string', description: 'Syarat objektif kapan tesis harus dievaluasi ulang atau dihentikan.' },
+          },
+          required: [
+            'title',
+            'conviction',
+            'horizon',
+            'suggestedTargetPrice',
+            'bullCase',
+            'bearCase',
+            'entryRationale',
+            'riskFactors',
+            'catalysts',
+            'invalidationTrigger',
+          ],
+        },
+      },
+    });
+
+    const rawText = extractInteractionText(interaction);
+    const synthesis = JSON.parse(rawText);
+
+    res.json({
+      symbol: symbol.toUpperCase(),
+      synthesis,
+      generatedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg === 'GEMINI_API_KEY_NOT_CONFIGURED') {
+      return res.status(503).json({
+        error: 'AI_UNAVAILABLE',
+        message: 'GEMINI_API_KEY belum dikonfigurasi pada server untuk sintesis tesis AI.',
+      });
+    }
+    console.error('Error in POST /api/v1/intelligence/thesis-assistant:', error);
+    res.status(502).json({
+      error: 'AI_GENERATION_FAILED',
+      message: `Gagal menyusun draf tesis AI: ${msg}`,
+    });
   }
 });

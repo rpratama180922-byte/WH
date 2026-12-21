@@ -5,6 +5,7 @@ import { db } from '../../db/index.ts';
 import { financialDnaRuns } from '../../db/schema.ts';
 import { requireAuth, type AuthRequest } from '../../middleware/auth.ts';
 import { execPythonJsonScript } from '../services/pythonQuantRunner.ts';
+import { enrichFinancialDnaForUser } from '../services/module2EnrichmentService.ts';
 
 export const financialDnaRouter = Router();
 financialDnaRouter.use(requireAuth);
@@ -54,12 +55,21 @@ financialDnaRouter.get('/runs/:symbol', async (req: AuthRequest, res) => {
     const userId = req.dbUser!.id;
     const symbol = req.params.symbol.trim().toUpperCase();
     const limit = Math.min(50, Math.max(1, Number(req.query.limit ?? 20) || 20));
-    const rows = await db
+    let rows = await db
       .select()
       .from(financialDnaRuns)
       .where(and(eq(financialDnaRuns.userId, userId), eq(financialDnaRuns.symbol, symbol)))
       .orderBy(desc(financialDnaRuns.createdAt))
       .limit(limit);
+    if (rows.length === 0) {
+      await enrichFinancialDnaForUser(userId, [symbol]);
+      rows = await db
+        .select()
+        .from(financialDnaRuns)
+        .where(and(eq(financialDnaRuns.userId, userId), eq(financialDnaRuns.symbol, symbol)))
+        .orderBy(desc(financialDnaRuns.createdAt))
+        .limit(limit);
+    }
     res.json({ symbol, runs: rows });
   } catch (error) {
     console.error('Error in GET /api/v1/financial-dna/runs:', error);

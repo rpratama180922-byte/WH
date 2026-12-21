@@ -212,9 +212,9 @@ export function PortfolioQuantDesk({
           }
         />
 
-        <div className="p-4 grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="p-3 grid grid-cols-1 lg:grid-cols-3 gap-3">
           {/* Interactive Controls & Projected KPIs */}
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div>
               <div className="flex items-center justify-between text-xs mb-1.5">
                 <label htmlFor="stress-ihsg-slider" className="font-medium">

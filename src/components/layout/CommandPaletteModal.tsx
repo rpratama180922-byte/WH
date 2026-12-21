@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
+import { MOTION_EASE, MOTION_SPRINGS } from '../ui/MotionPrimitives.tsx';
 import {
   Search,
   ArrowRight,
@@ -18,6 +20,7 @@ import {
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import { useDesktopUpdater } from '../../hooks/useDesktopUpdater.tsx';
 import { formatIDR, formatPct } from '../../lib/finance.ts';
+import { openQuickTrade } from '../../lib/quickTrade.ts';
 import { fuzzyMatchScore, type UiDensity } from '../../lib/uiPreferences.ts';
 
 interface CommandItem {
@@ -363,22 +366,53 @@ export function CommandPaletteModal({
       return [...recentMatches, ...defaults].slice(0, 14);
     }
 
-    return allItems
+    const ranked = allItems
       .map((item) => ({
         item,
         score: Math.max(fuzzyMatchScore(q, item.label), fuzzyMatchScore(q, item.keywords) * 0.9),
       }))
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score)
-      .slice(0, 16)
+      .slice(0, 14)
       .map((x) => x.item);
-  }, [query, allItems, recentIds, stocks]);
+
+    // Inject contextual one-click actions for the top matched BEI issuer
+    const topStock = ranked.find((it) => it.id.startsWith('stock:'));
+    if (topStock) {
+      const sym = topStock.id.replace('stock:', '');
+      const quickActions: CommandItem[] = [
+        {
+          id: `quick-trade:${sym}`,
+          group: 'Aksi Terminal',
+          label: `Catat Transaksi ${sym} (Beli / Jual)`,
+          subtitle: `Buka jendela transaksi satu layar untuk ${sym}`,
+          keywords: `${sym} beli jual transaksi order`,
+          onSelect: () =>
+            openQuickTrade({
+              symbol: sym,
+              type: 'BUY',
+              notes: `Aksi cepat dari Command Palette — ${sym}`,
+              sourceLabel: `Command Palette · ${sym}`,
+            }),
+        },
+        {
+          id: `quick-compare:${sym}`,
+          group: 'Aksi Terminal',
+          label: `Bandingkan ${sym} vs Rekan Sektor`,
+          subtitle: `Rasio, valuasi, momentum, dan berita terbaru berdampingan`,
+          keywords: `${sym} banding compare peer rasio valuasi`,
+          onSelect: () => navigate(`/equity-research/workspace?symbol=${encodeURIComponent(sym)}&compare=1`),
+        },
+      ];
+      return [topStock, ...quickActions, ...ranked.filter((it) => it.id !== topStock.id)].slice(0, 16);
+    }
+
+    return ranked;
+  }, [query, allItems, recentIds, stocks, navigate]);
 
   useEffect(() => {
     setSelectedIndex(0);
   }, [query]);
-
-  if (!open) return null;
 
   const executeItem = (item: CommandItem) => {
     recordRecent(item.id);
@@ -403,18 +437,29 @@ export function CommandPaletteModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[70] flex items-start justify-center pt-[10vh] px-3 sm:px-4 bg-black/65 backdrop-blur-md"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Command Center Terminal"
-      data-testid="command-palette-modal"
-    >
-      <div
-        className="w-full max-w-xl wt-glass-strong overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="command-palette-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16, ease: MOTION_EASE }}
+          className="fixed inset-0 z-[70] flex items-start justify-center pt-[10vh] px-3 sm:px-4 bg-black/65 backdrop-blur-md"
+          onClick={onClose}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Command Center Terminal"
+          data-testid="command-palette-modal"
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: -10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: -6 }}
+            transition={MOTION_SPRINGS.modal}
+            className="w-full max-w-xl wt-glass-strong overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
         <div className="flex items-center gap-2.5 px-4 py-3 border-b border-[var(--wt-border)]/80">
           <Search className="w-4 h-4 text-[var(--wt-blue-text)] shrink-0" />
           <input
@@ -527,7 +572,9 @@ export function CommandPaletteModal({
             <span>K</span>
           </div>
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

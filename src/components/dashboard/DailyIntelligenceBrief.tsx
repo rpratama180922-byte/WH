@@ -158,7 +158,7 @@ export function DailyIntelligenceBrief() {
       {(errorMsg || brief?.notice) && (
         <div
           role="alert"
-          className="mx-4 mt-4 px-3.5 py-2.5 rounded border border-[#E5A93B]/50 bg-[#E5A93B]/10 flex items-center justify-between gap-3 text-xs text-[#17263A] dark:text-[#F1F5F9]"
+          className="mx-3 mt-3 px-3 py-2 rounded border border-[#E5A93B]/50 bg-[#E5A93B]/10 flex items-center justify-between gap-2.5 text-xs text-[#17263A] dark:text-[#F1F5F9]"
         >
           <div className="flex items-center gap-2 min-w-0">
             <AlertTriangle className="w-4 h-4 text-[var(--wt-warning)] shrink-0" />
@@ -176,7 +176,7 @@ export function DailyIntelligenceBrief() {
       )}
 
       {(checking || generating) && !brief ? (
-        <div role="status" className="p-4 space-y-3" aria-busy="true" aria-label="Menyusun Daily Intelligence Brief">
+        <div role="status" className="p-3 space-y-2.5" aria-busy="true" aria-label="Menyusun Daily Intelligence Brief">
           <div className="h-4 w-48 rounded bg-[var(--wt-elevated)] animate-pulse" />
           <div className="h-5 w-3/4 rounded bg-[var(--wt-elevated)] animate-pulse" />
           <div className="space-y-1.5">
@@ -192,7 +192,7 @@ export function DailyIntelligenceBrief() {
       ) : brief ? (
         <div className={generating ? 'opacity-65 transition-opacity' : ''}>
           {/* Editorial Lead Summary */}
-          <div className="px-4 py-4 space-y-2">
+          <div className="px-3.5 py-2.5 space-y-1.5">
             <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--wt-muted)]">
               <span>
                 Nada Pasar{' '}
@@ -211,29 +211,29 @@ export function DailyIntelligenceBrief() {
               )}
             </div>
 
-            <h3 className="font-heading text-base font-semibold tracking-tight text-[var(--wt-text)] leading-snug max-w-4xl text-balance">
+            <h3 className="font-heading text-sm font-semibold tracking-tight text-[var(--wt-text)] leading-snug max-w-4xl text-balance">
               {brief.headline}
             </h3>
 
-            <p className="text-[13px] leading-relaxed text-[var(--wt-text)]/90 max-w-4xl">
+            <p className="text-xs leading-relaxed text-[var(--wt-text)]/90 max-w-4xl">
               {brief.summary}
             </p>
 
             {brief.toneReason && (
-              <p className="text-xs text-[var(--wt-muted)]">{brief.toneReason}</p>
+              <p className="text-[11px] text-[var(--wt-muted)]">{brief.toneReason}</p>
             )}
           </div>
 
           {/* Two-Column Structured Insights */}
           {(brief.macroPoints.length > 0 || brief.actionTakeaways.length > 0) && (
             <div className="grid grid-cols-1 lg:grid-cols-2 border-t border-[var(--wt-border)] divide-y lg:divide-y-0 lg:divide-x divide-[var(--wt-border)]">
-              <div className="p-4 space-y-2.5">
+              <div className="p-3 space-y-1.5">
                 <div className="text-xs font-semibold text-[var(--wt-text)]">
                   Poin Makro Ekonomi Terkini
                 </div>
-                <ul className="space-y-2 text-xs leading-relaxed text-[var(--wt-muted)]">
+                <ul className="space-y-1.5 text-xs leading-snug text-[var(--wt-muted)]">
                   {brief.macroPoints.map((pt, idx) => (
-                    <li key={idx} className="flex items-start gap-2.5">
+                    <li key={idx} className="flex items-start gap-2">
                       <span className="tabular-nums text-[11px] font-semibold text-[var(--wt-blue)] shrink-0 mt-0.5">
                         {String(idx + 1).padStart(2, '0')}.
                       </span>
@@ -243,13 +243,13 @@ export function DailyIntelligenceBrief() {
                 </ul>
               </div>
 
-              <div className="p-4 space-y-2.5">
+              <div className="p-3 space-y-1.5">
                 <div className="text-xs font-semibold text-[var(--wt-text)]">
                   Peluang dan Langkah Bijak Investor
                 </div>
-                <ul className="space-y-2 text-xs leading-relaxed text-[var(--wt-muted)]">
+                <ul className="space-y-1.5 text-xs leading-snug text-[var(--wt-muted)]">
                   {brief.actionTakeaways.map((item, idx) => (
-                    <li key={idx} className="flex items-start gap-2.5">
+                    <li key={idx} className="flex items-start gap-2">
                       <span className="tabular-nums text-[11px] font-semibold text-[var(--wt-positive)] shrink-0 mt-0.5">
                         {String(idx + 1).padStart(2, '0')}.
                       </span>

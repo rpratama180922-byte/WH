@@ -5,6 +5,8 @@ import { UNIFIED_MODULES } from '../../lib/core/platformArchitecture.ts';
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import { ModuleWorkspaceShell } from '../../components/unified/ModuleWorkspaceShell.tsx';
 import { StockOpportunityPanel } from '../../components/unified/StockOpportunityPanel.tsx';
+import { IssuerIntelligenceFeedPanel } from '../../components/unified/IssuerIntelligenceFeedPanel.tsx';
+import { PeerComparisonPanel } from '../../components/unified/PeerComparisonPanel.tsx';
 import { MarketsPage, StocksListPage } from '../MarketPages.tsx';
 import { ScreenerPage } from '../ScreenerPage.tsx';
 import { DividendsPage, SectorsPage } from '../DividendsAndSectorsPages.tsx';
@@ -44,12 +46,22 @@ export function MarketOpportunityModulePage({ initialTab }: { initialTab?: strin
   return (
     <ModuleWorkspaceShell module={MODULE_01} activeTab={activeTab} onSelectTab={handleTabChange} deckContext={deckContext}>
       {activeTab === 'overview' && (
-        <div className="space-y-4">
+        <div className="space-y-3">
           <MarketIntelligenceCommandOverview />
 
-          <StockOpportunityPanel perspective="MARKET_OPPORTUNITY" limit={9} />
+          <StockOpportunityPanel perspective="MARKET_OPPORTUNITY" limit={9} compact />
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
+          <IssuerIntelligenceFeedPanel
+            title="Berita, Keterbukaan & Aksi Korporasi Terkini BEI"
+            subtitle="Feed intelijen emiten hasil pengayaan lintas modul — langsung ke riset atau eksekusi transaksi."
+            limit={9}
+            compact
+            sourceLabel="Radar Pasar BEI"
+          />
+
+          <PeerComparisonPanel title="Perbandingan Emiten BEI Berdampingan" />
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2">
             {[
               { id: 'hub', label: 'Hub Peluang Pasar', icon: Radar },
               { id: 'economic-intelligence', label: 'Pusat Intelijen Ekonomi', icon: Globe },
@@ -69,12 +81,12 @@ export function MarketOpportunityModulePage({ initialTab }: { initialTab?: strin
                   key={item.id}
                   type="button"
                   onClick={() => handleTabChange(item.id)}
-                  className="wt-bento-tile p-3.5 text-left flex items-center gap-2.5"
+                  className="wt-bento-tile p-2.5 text-left flex items-center gap-2"
                 >
-                  <span className="w-8 h-8 rounded-[10px] bg-[var(--wt-blue-soft)] border border-[var(--wt-cyan)]/25 flex items-center justify-center shrink-0">
-                    <Icon className="w-4 h-4 text-[var(--wt-blue-text)]" />
+                  <span className="w-7 h-7 rounded-lg bg-[var(--wt-blue-soft)] border border-[var(--wt-cyan)]/25 flex items-center justify-center shrink-0">
+                    <Icon className="w-3.5 h-3.5 text-[var(--wt-blue-text)]" />
                   </span>
-                  <span className="text-xs font-medium text-[var(--wt-text)]">{item.label}</span>
+                  <span className="text-[11.5px] font-medium text-[var(--wt-text)] leading-tight">{item.label}</span>
                 </button>
               );
             })}

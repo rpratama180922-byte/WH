@@ -332,7 +332,7 @@ export function FioriExecutiveAnalyticsDeck({
   return (
     <div
       data-testid="fiori-executive-analytics-deck"
-      className="grid grid-cols-1 lg:grid-cols-3 gap-3.5"
+      className="grid grid-cols-1 lg:grid-cols-3 gap-2.5 lg:gap-3"
     >
       {/* Card 1: Holdings Attribution Ranked Bar */}
       <Panel className="overflow-hidden flex flex-col">
@@ -348,7 +348,7 @@ export function FioriExecutiveAnalyticsDeck({
             ) : null
           }
         />
-        <div className="p-3 flex-1 flex flex-col justify-between gap-2">
+        <div className="p-2.5 flex-1 flex flex-col justify-between gap-1.5">
           <div className="flex items-center justify-between text-[11px] text-[var(--wt-muted)]">
             <span className="inline-flex items-center gap-1.5">
               <BarChart3 className="w-3.5 h-3.5 text-[var(--wt-blue)]" />
@@ -391,7 +391,7 @@ export function FioriExecutiveAnalyticsDeck({
           meta={[`${scatterDataset.length} emiten`, is52wScatter ? 'Ukuran = Bobot / Kap' : 'Ukuran = Bobot Aset']}
           actions={<StatusTextBadge label="Analytical" tone="info" />}
         />
-        <div className="p-3 flex-1 flex flex-col justify-between gap-2">
+        <div className="p-2.5 flex-1 flex flex-col justify-between gap-1.5">
           <div className="flex items-center justify-between text-[11px] text-[var(--wt-muted)]">
             <span className="inline-flex items-center gap-1.5">
               <Compass className="w-3.5 h-3.5 text-[var(--wt-blue)]" />
@@ -430,7 +430,7 @@ export function FioriExecutiveAnalyticsDeck({
             </Link>
           }
         />
-        <div className="p-3 flex-1 flex flex-col justify-between gap-2.5">
+        <div className="p-2.5 flex-1 flex flex-col justify-between gap-2">
           <div className="grid grid-cols-12 gap-2 items-center flex-1">
             <div className="col-span-5 relative">
               {sectorAlloc.length > 0 ? (

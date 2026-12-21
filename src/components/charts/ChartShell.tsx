@@ -94,10 +94,16 @@ export function ChartShell({
 }: ChartShellProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const isMobile = useIsMobileViewport(768);
+  const isCompactDesktop =
+    !isMobile &&
+    typeof document !== 'undefined' &&
+    document.documentElement.dataset.density === 'compact';
 
   const adaptiveHeight = isMobile
     ? mobileHeight ?? (height >= 320 ? 235 : Math.max(190, Math.round(height * 0.78)))
-    : height;
+    : isCompactDesktop && height >= 220
+      ? Math.max(195, Math.round(height * 0.86))
+      : height;
 
   const fullHeight =
     typeof window !== 'undefined' ? Math.max(360, window.innerHeight - 120) : 560;
@@ -120,7 +126,7 @@ export function ChartShell({
     if (!title && !subtitle && !hasToolbarControls) return null;
 
     return (
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--wt-border)]/70">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 pb-1.5 border-b border-[var(--wt-border)]/70">
         {(title || subtitle) && (
           <div className="min-w-0">
             <div className="flex items-center gap-2">

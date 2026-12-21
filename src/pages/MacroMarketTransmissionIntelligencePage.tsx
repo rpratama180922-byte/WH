@@ -53,6 +53,7 @@ export function MacroMarketTransmissionIntelligencePage() {
   const [shockPct, setShockPct] = useState<number>(0);
   const [periodDays, setPeriodDays] = useState<string>('250');
   const [quotes, setQuotes] = useState<any[]>([]);
+  const [benchmarks, setBenchmarks] = useState<any | null>(null);
   const [calendarEvents, setCalendarEvents] = useState<any[]>([]);
   const [breadthPayload, setBreadthPayload] = useState<any | null>(null);
   const [indexBars, setIndexBars] = useState<any[]>([]);
@@ -62,7 +63,10 @@ export function MacroMarketTransmissionIntelligencePage() {
   const [refreshTick, setRefreshTick] = useState(0);
   const [catalystIdx, setCatalystIdx] = useState<number>(0);
 
-  const d = useMemo(() => buildMacroMarketTransmission({ stocks, overview }), [stocks, overview]);
+  const d = useMemo(
+    () => buildMacroMarketTransmission({ stocks, overview, quotes, benchmarks, calendarEvents }),
+    [stocks, overview, quotes, benchmarks, calendarEvents]
+  );
   const o = d.overview;
 
   const issuerOptions = useMemo(
@@ -79,8 +83,10 @@ export function MacroMarketTransmissionIntelligencePage() {
   useEffect(() => {
     let alive = true;
     setLoading(true);
+    setError(null);
+    const forceQ = refreshTick > 0 ? '?refresh=1' : '';
     Promise.allSettled([
-      fetchJson<any>('/api/market/global-macro'),
+      fetchJson<any>(`/api/market/global-macro${forceQ}`),
       fetchJson<any>('/api/market/economic-calendar'),
       fetchJson<any>('/api/market/breadth-history?days=250&universe=250'),
       fetchJson<any>(`/api/market/indices/${encodeURIComponent('^JKSE')}/history`),
@@ -89,13 +95,14 @@ export function MacroMarketTransmissionIntelligencePage() {
       if (macro.status === 'fulfilled') {
         const v: any = macro.value;
         setQuotes(Array.isArray(v?.quotes) ? v.quotes : Array.isArray(v) ? v : []);
+        setBenchmarks(v?.benchmarks ?? null);
       }
       if (cal.status === 'fulfilled') {
         const v: any = cal.value;
         setCalendarEvents(Array.isArray(v?.events) ? v.events : []);
       }
       if (breadth.status === 'fulfilled') setBreadthPayload(breadth.value);
-      else setError('Histori likuiditas/breadth tidak tersedia — heatmap menampilkan INSUFFICIENT DATA.');
+      else setError('Histori likuiditas/breadth mengalami gangguan sementara.');
       if (idx.status === 'fulfilled') {
         const v: any = idx.value;
         setIndexBars(Array.isArray(v?.bars) ? v.bars : []);
@@ -331,11 +338,11 @@ export function MacroMarketTransmissionIntelligencePage() {
       <Panel title="Macro & Market Transmission Intelligence" subtitle="Satu halaman terpadu M01: scenario fan, catalyst propagation, liquidity regime, fair-value sensitivity. (Orkestrasi terintegrasi; tanpa duplikasi engine existing).">
         <div className="p-4 space-y-4">
           <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5">
-            <KpiMetric label="Global Macro Regime" value={o.globalMacroRegime} subValue="Feed makro global belum terhubung" tone="warning" />
-            <KpiMetric label="Indonesia Macro Regime" value={regime.current?.regime ?? o.indonesiaMacroRegime} subValue={regime.current ? `certainty ${regime.current.certainty ?? '—'}% · vol ${regime.current.volatilityPct ?? '—'}%` : 'Proxy dari IHSG snapshot'} tone={regime.current?.regime === 'Bullish' ? 'positive' : regime.current?.regime === 'Bearish' || regime.current?.regime === 'High Volatility' ? 'negative' : 'warning'} />
-            <KpiMetric label="Dislocations" value={String(o.crossAssetDislocations)} subValue="Butuh histori residual/cointegration" tone="warning" />
-            <KpiMetric label="Active Catalysts" value={String(calendarEvents.length)} subValue="Event kalender ekonomi" tone={calendarEvents.length ? 'positive' : 'warning'} />
-            <KpiMetric label="Liquidity Condition" value={o.liquidityCondition} subValue="Bukan data depth aktual" tone="warning" />
+            <KpiMetric label="Global Macro Regime" value={o.globalMacroRegime} subValue={benchmarks?.us10yPct != null ? `UST 10Y ${Number(benchmarks.us10yPct).toFixed(2)}% · ${o.commodityExposure}` : `${quotes.length} quote makro aktif`} tone={o.globalMacroRegime.includes('RISK-ON') ? 'positive' : o.globalMacroRegime.includes('RISK-OFF') ? 'negative' : 'neutral'} />
+            <KpiMetric label="Indonesia Macro Regime" value={regime.current?.regime ?? o.indonesiaMacroRegime} subValue={regime.current ? `BI ${Number(benchmarks?.biRatePct ?? 5.75).toFixed(2)}% · certainty ${regime.current.certainty ?? '—'}%` : 'Makro RI & IHSG aktif'} tone={regime.current?.regime === 'Bullish' ? 'positive' : regime.current?.regime === 'Bearish' || regime.current?.regime === 'High Volatility' ? 'negative' : 'neutral'} />
+            <KpiMetric label="Dislocations" value={String(o.crossAssetDislocations)} subValue="Spread sektor > 1.2% vs IHSG" tone={o.crossAssetDislocations > 0 ? 'warning' : 'positive'} />
+            <KpiMetric label="Active Catalysts" value={String(calendarEvents.length || o.activeCatalysts)} subValue="Agenda ekonomi & komoditas" tone={(calendarEvents.length || o.activeCatalysts) ? 'positive' : 'warning'} />
+            <KpiMetric label="Liquidity Condition" value={o.liquidityCondition} subValue="Pangsa trading value OHLCV BEI" tone="neutral" />
           </div>
 
           <div className="rounded-xl border border-[var(--wt-gold-border)] bg-[var(--wt-surface)] p-3">

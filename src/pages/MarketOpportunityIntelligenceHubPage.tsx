@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, Clock3, Compass, Download, GitBranch, Maximize2, Minimize2, Network, Radar, Search, TrendingUp, X } from 'lucide-react';
 import { useTerminal } from '../context/TerminalContext.tsx';
+import { fetchJson } from '../lib/apiClient.ts';
 import {
   buildCompetitionBubble,
   buildEvidenceNetwork,
@@ -361,8 +362,17 @@ export function MarketOpportunityIntelligenceHubPage() {
   const [dateRange, setDateRange] = useState<string>('ALL');
   const [fullscreen, setFullscreen] = useState(false);
   const [inspector, setInspector] = useState<{ title: string; kind: string; lines: Array<[string, string]> } | null>(null);
+  const [macroBundle, setMacroBundle] = useState<any | null>(null);
 
-  const hub = useMemo(() => buildMarketOpportunityHub({ stocks, overview, limit: 10 }), [stocks, overview]);
+  useEffect(() => {
+    let alive = true;
+    fetchJson<any>('/api/market/global-macro')
+      .then((res) => { if (alive) setMacroBundle(res); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  const hub = useMemo(() => buildMarketOpportunityHub({ stocks, overview, macroBundle, limit: 10 }), [stocks, overview, macroBundle]);
   const stockBySymbol = useMemo(() => new Map(stocks.map((s) => [s.symbol, s])), [stocks]);
   const sectorOptions = useMemo(() => [...new Set(hub.opportunities.map((o) => o.sectorName))].sort(), [hub.opportunities]);
   const filteredOpportunities = useMemo(() => {

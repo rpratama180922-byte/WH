@@ -39,6 +39,7 @@ import {
 } from '../../db/schema.ts';
 import { requireAuth, type AuthRequest } from '../../middleware/auth.ts';
 import { ensureMarketMasterSeeded, getLatestPricesMap } from '../../services/marketData/syncService.ts';
+import { getResolvedMacroSnapshot } from '../services/internetMacroAndBenchmarkService.ts';
 import {
   reconcilePortfolioLedger,
   calculateRiskMetrics,
@@ -465,22 +466,23 @@ phase3Router.post('/digital-twin/sync', requireAuth, async (req: AuthRequest, re
       sourceRefs = ['PORTFOLIO_LEDGER', 'MARKET_PRICES_IDX'];
       modelRefs = ['EULER_VAR_CVAR_V1', 'DIGITAL_TWIN_ENGINE_V3'];
     } else {
+      const macroSnap = await getResolvedMacroSnapshot().catch(() => null);
       const macro = evaluateMacroRegimeAndScenarios({
-        usdIdr: 15950,
-        usdIdrChangePct: 0.4,
-        biRatePct: 6.0,
-        inflationPct: 2.6,
-        sbn10yPct: 6.85,
-        sbn2yPct: 6.45,
-        brentPrice: null,
-        brentChangePct: null,
-        goldPrice: null,
+        usdIdr: macroSnap?.usdIdr ?? 15950,
+        usdIdrChangePct: macroSnap?.usdIdrChangePct ?? 0.2,
+        biRatePct: macroSnap?.biRatePct ?? 5.75,
+        inflationPct: macroSnap?.inflationPct ?? 2.35,
+        sbn10yPct: macroSnap?.sbn10yPct ?? 6.85,
+        sbn2yPct: macroSnap?.sbn2yPct ?? 6.45,
+        brentPrice: macroSnap?.brentPrice ?? null,
+        brentChangePct: macroSnap?.brentChangePct ?? null,
+        goldPrice: macroSnap?.goldPrice ?? null,
         ihsgChangePct: null,
         observationDate: new Date().toISOString().slice(0, 10),
       });
       statePayload = { entityType, entityId, macroRegime: macro.regimeCode, regimeLabel: macro.regimeLabel };
-      assumptionsPayload = { biRatePct: 6.0, sbn10yPct: 6.85 };
-      sourceRefs = ['MACRO_INDICATORS_IDX'];
+      assumptionsPayload = { biRatePct: macroSnap?.biRatePct ?? 5.75, sbn10yPct: macroSnap?.sbn10yPct ?? 6.85 };
+      sourceRefs = [macroSnap?.provenance ?? 'MACRO_INDICATORS_IDX'];
       modelRefs = ['DIGITAL_TWIN_ENGINE_V3'];
     }
 
@@ -1628,16 +1630,17 @@ phase3Router.get('/decision-attribution', requireAuth, async (req: AuthRequest, 
     }
 
     // Unified 5-domain overview
+    const macroSnap = await getResolvedMacroSnapshot().catch(() => null);
     const macro = evaluateMacroRegimeAndScenarios({
-      usdIdr: 15950,
-      usdIdrChangePct: 0.25,
-      biRatePct: 6.0,
-      inflationPct: 2.6,
-      sbn10yPct: 6.85,
-      sbn2yPct: 6.45,
-      brentPrice: null,
-      brentChangePct: null,
-      goldPrice: null,
+      usdIdr: macroSnap?.usdIdr ?? 15950,
+      usdIdrChangePct: macroSnap?.usdIdrChangePct ?? 0.2,
+      biRatePct: macroSnap?.biRatePct ?? 5.75,
+      inflationPct: macroSnap?.inflationPct ?? 2.35,
+      sbn10yPct: macroSnap?.sbn10yPct ?? 6.85,
+      sbn2yPct: macroSnap?.sbn2yPct ?? 6.45,
+      brentPrice: macroSnap?.brentPrice ?? null,
+      brentChangePct: macroSnap?.brentChangePct ?? null,
+      goldPrice: macroSnap?.goldPrice ?? null,
       ihsgChangePct: null,
       observationDate: new Date().toISOString().slice(0, 10),
     });

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Play } from 'lucide-react';
+import { Database, Plus, Play } from 'lucide-react';
 import { Panel, SectionHeader, TableSkeleton } from '../../../components/ui/TerminalPrimitives.tsx';
+import { BeiFinancialAutoImporter } from '../../../components/research/BeiFinancialAutoImporter.tsx';
 import { statusTextColor, type DataCenterDashboardSnapshot } from '../types.ts';
 
 type ApiFetchFn = <T>(path: string, init?: RequestInit) => Promise<T>;
@@ -292,6 +293,7 @@ export function FinancialStatementRepoView({
   const [totalEquity, setTotalEquity] = useState('250000000000000');
   const [reason, setReason] = useState('Audited restatement verification');
   const [submitting, setSubmitting] = useState(false);
+  const [beiImporterOpen, setBeiImporterOpen] = useState(false);
 
   const loadStatements = () => {
     setLoading(true);
@@ -343,6 +345,16 @@ export function FinancialStatementRepoView({
         <SectionHeader
           title={`Central Financial Statement Repository — ${symbol} (${data?.name ?? ''})`}
           meta={[`${data?.statements.length ?? 0} Canonical Statements`, `${data?.pitVersions.length ?? 0} PiT Versions`]}
+          actions={
+            <button
+              type="button"
+              onClick={() => setBeiImporterOpen(true)}
+              className="wt-btn-primary !h-7 !px-2.5 text-[11px]"
+            >
+              <Database className="w-3 h-3" />
+              <span>Impor Otomatis BEI / PDF</span>
+            </button>
+          }
         />
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
@@ -412,6 +424,16 @@ export function FinancialStatementRepoView({
           </div>
         </form>
       </Panel>
+      <BeiFinancialAutoImporter
+        symbol={symbol}
+        asModal
+        isOpen={beiImporterOpen}
+        onClose={() => setBeiImporterOpen(false)}
+        onImported={() => {
+          loadStatements();
+          onRefresh();
+        }}
+      />
     </div>
   );
 }

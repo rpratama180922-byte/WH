@@ -110,6 +110,65 @@ const SECTION_LINKS = [
   ['thesis', 'Thesis Monitor'],
 ] as const;
 
+function normalizeStockDetailPayload(raw: any): StockDetail {
+  const asset = raw?.asset ?? raw ?? {};
+  const profileRaw = raw?.profile ?? null;
+  const statements = raw?.financials?.statements ?? raw?.statements ?? [];
+  const ratios = raw?.financials?.ratios ?? raw?.ratios ?? [];
+  const pricesArr: any[] = Array.isArray(raw?.prices) ? raw.prices : [];
+  const lastBar = pricesArr.length > 0 ? pricesArr[pricesArr.length - 1] : null;
+  const prevBar = pricesArr.length > 1 ? pricesArr[pricesArr.length - 2] : lastBar;
+  const close = lastBar ? Number(lastBar.close) : 0;
+  const prevClose = prevBar ? Number(prevBar.close) : close;
+  const change = close - prevClose;
+  const changePct = prevClose > 0 ? (change / prevClose) * 100 : 0;
+  const shares = asset.sharesOutstanding != null ? Number(asset.sharesOutstanding) : undefined;
+  const marketCap = raw?.statistics?.marketCap != null
+    ? Number(raw.statistics.marketCap)
+    : (raw?.marketCap != null ? Number(raw.marketCap) : (close > 0 && shares ? close * shares : undefined));
+
+  return {
+    id: asset.id ?? '',
+    symbol: asset.symbol ?? raw?.symbol ?? '',
+    name: asset.name ?? raw?.name ?? '',
+    yahooSymbol: asset.yahooSymbol ?? raw?.yahooSymbol,
+    idxTicker: asset.symbol ?? raw?.idxTicker,
+    sectorCode: asset.sectorCode ?? raw?.sectorCode,
+    sectorName: asset.sectorName ?? raw?.sectorName,
+    industryCode: asset.industryCode ?? raw?.industryCode,
+    industryName: asset.industryName ?? raw?.industryName,
+    board: asset.board ?? raw?.board,
+    listingDate: asset.listingDate ?? raw?.listingDate,
+    sharesOutstanding: shares,
+    marketCap,
+    latestPrice: raw?.latestPrice ?? (lastBar ? {
+      close,
+      previousClose: prevClose,
+      change,
+      changePct,
+      volume: Number(lastBar.volume ?? 0),
+      tradingValue: Number(lastBar.volume ?? 0) * close,
+      priceDate: String(lastBar.date ?? ''),
+    } : null),
+    profile: profileRaw ? {
+      description: profileRaw.description ?? profileRaw.overview ?? undefined,
+      website: profileRaw.website ?? undefined,
+      address: profileRaw.address ?? undefined,
+      phone: profileRaw.phone ?? undefined,
+      employees: profileRaw.employees ?? undefined,
+      mainBusiness: profileRaw.mainBusiness ?? profileRaw.competitiveLandscape ?? undefined,
+      management: Array.isArray(profileRaw.management)
+        ? profileRaw.management.map((m: any) => ({ name: m.name, position: m.position ?? m.role ?? '' }))
+        : undefined,
+      subsidiaries: Array.isArray(profileRaw.subsidiaries) ? profileRaw.subsidiaries : undefined,
+    } : null,
+    financials: {
+      statements: Array.isArray(statements) ? statements : [],
+      ratios: Array.isArray(ratios) ? ratios : [],
+    },
+  };
+}
+
 export function CompanyIntelligenceProfilePage({ symbol }: { symbol: string }) {
   const { theme, overview } = useTerminal();
   const [detail, setDetail] = useState<StockDetail | null>(null);
@@ -119,8 +178,8 @@ export function CompanyIntelligenceProfilePage({ symbol }: { symbol: string }) {
   useEffect(() => {
     let alive = true;
     setLoading(true); setError(null);
-    fetchJson<StockDetail>(`/api/market/stocks/${encodeURIComponent(symbol)}`)
-      .then((d) => { if (alive) setDetail(d); })
+    fetchJson<any>(`/api/market/stocks/${encodeURIComponent(symbol)}`)
+      .then((d) => { if (alive) setDetail(normalizeStockDetailPayload(d)); })
       .catch((e: any) => { if (alive) setError(e?.message ?? 'Gagal memuat profil perusahaan.'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
@@ -138,8 +197,8 @@ export function CompanyIntelligenceProfilePage({ symbol }: { symbol: string }) {
     const labels = yrs.map(String);
     const revenue = yrs.map((y) => getItem(detail?.financials, 'INCOME', y, 'REVENUE'));
     const netIncome = yrs.map((y) => getItem(detail?.financials, 'INCOME', y, 'NET_INCOME'));
-    const opCash = yrs.map((y) => getItem(detail?.financials, 'CASHFLOW', y, 'OPERATING_CASH_FLOW'));
-    const cfo = yrs.map((y) => getItem(detail?.financials, 'CASHFLOW', y, 'OPERATING_CASH_FLOW'));
+    const opCash = yrs.map((y) => getItem(detail?.financials, 'CASHFLOW', y, 'CFO') ?? getItem(detail?.financials, 'CASHFLOW', y, 'OPERATING_CASH_FLOW'));
+    const cfo = yrs.map((y) => getItem(detail?.financials, 'CASHFLOW', y, 'CFO') ?? getItem(detail?.financials, 'CASHFLOW', y, 'OPERATING_CASH_FLOW'));
     const grossMargin = yrs.map((y) => ratios.find(r=>r.fiscalYear===y)?.grossMarginPct ?? null);
     const netMargin = yrs.map((y) => ratios.find(r=>r.fiscalYear===y)?.netMarginPct ?? null);
     return { labels, revenue, netIncome, opCash, cfo, grossMargin, netMargin };
@@ -148,7 +207,7 @@ export function CompanyIntelligenceProfilePage({ symbol }: { symbol: string }) {
   const earningsQuality = useMemo(() => {
     if (!latestYear) return null;
     const ni = getItem(detail?.financials, 'INCOME', latestYear, 'NET_INCOME');
-    const cfo = getItem(detail?.financials, 'CASHFLOW', latestYear, 'OPERATING_CASH_FLOW');
+    const cfo = getItem(detail?.financials, 'CASHFLOW', latestYear, 'CFO') ?? getItem(detail?.financials, 'CASHFLOW', latestYear, 'OPERATING_CASH_FLOW');
     const rev = getItem(detail?.financials, 'INCOME', latestYear, 'REVENUE');
     const revPrev = prevYear ? getItem(detail?.financials, 'INCOME', prevYear, 'REVENUE') : null;
     const recv = getItem(detail?.financials, 'BALANCE', latestYear, 'RECEIVABLES');
@@ -207,7 +266,7 @@ export function CompanyIntelligenceProfilePage({ symbol }: { symbol: string }) {
     const revenue = getItem(detail.financials, 'INCOME', latestYear, 'REVENUE');
     const netIncome = getItem(detail.financials, 'INCOME', latestYear, 'NET_INCOME');
     const grossProfit = getItem(detail.financials, 'INCOME', latestYear, 'GROSS_PROFIT');
-    const operatingProfit = getItem(detail.financials, 'INCOME', latestYear, 'OPERATING_INCOME');
+    const operatingProfit = getItem(detail.financials, 'INCOME', latestYear, 'OPERATING_PROFIT') ?? getItem(detail.financials, 'INCOME', latestYear, 'OPERATING_INCOME');
     const prevRevenue = prevYear ? getItem(detail.financials, 'INCOME', prevYear, 'REVENUE') : null;
     const prevNetIncome = prevYear ? getItem(detail.financials, 'INCOME', prevYear, 'NET_INCOME') : null;
     return buildEquityStorySpec({

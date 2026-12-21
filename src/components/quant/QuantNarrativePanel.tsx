@@ -181,11 +181,11 @@ export function QuantNarrativePanel({ report, onJumpToTab }: QuantNarrativePanel
           : 'text-[#0284C7] dark:text-[#22D3EE]';
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* Executive Verdict Panel */}
       <Panel className="overflow-hidden">
-        <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b border-[#E2E7F0] dark:border-[#232A3B] flex flex-col lg:flex-row lg:items-start justify-between gap-3">
-          <div className="min-w-0 space-y-1.5">
+        <div className="px-3.5 py-2.5 sm:px-4 sm:py-3 border-b border-[#E2E7F0] dark:border-[#232A3B] flex flex-col lg:flex-row lg:items-start justify-between gap-2.5">
+          <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] font-semibold uppercase tracking-[0.06em]">
               <span className={postureTone}>{report.postureTitle}</span>
               <span className="text-[#94A3B8]" aria-hidden="true">·</span>
@@ -202,20 +202,20 @@ export function QuantNarrativePanel({ report, onJumpToTab }: QuantNarrativePanel
               </span>
             </div>
 
-            <h2 className="font-heading text-[15px] sm:text-[17px] font-semibold tracking-tight text-[#0F172A] dark:text-[#F1F5F9] leading-snug">
+            <h2 className="font-heading text-sm sm:text-[15px] font-semibold tracking-tight text-[#0F172A] dark:text-[#F1F5F9] leading-snug">
               {report.executiveHeadline}
             </h2>
 
-            <p className="text-xs sm:text-[13px] text-[#334155] dark:text-[#CBD5E1] leading-relaxed max-w-4xl">
+            <p className="text-xs text-[#334155] dark:text-[#CBD5E1] leading-snug max-w-4xl">
               {report.executiveSummary}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={handleCopyMarkdown}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E2E7F0] dark:border-[#232A3B] text-[11.5px] font-medium text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#F5F7FA] dark:hover:bg-[#1C2233] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-[#E2E7F0] dark:border-[#232A3B] text-[11px] font-medium text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#F5F7FA] dark:hover:bg-[#1C2233] transition-colors cursor-pointer"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-[#065F46] dark:text-[#1FD195]" /> : <Copy className="w-3.5 h-3.5" />}
               {copied ? 'Tersalin' : 'Salin Markdown'}
@@ -225,7 +225,7 @@ export function QuantNarrativePanel({ report, onJumpToTab }: QuantNarrativePanel
               type="button"
               onClick={handleSaveToJournal}
               disabled={savingNote}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] dark:bg-[#22D3EE] text-white dark:text-[#0B0D13] text-[11.5px] font-semibold hover:opacity-90 disabled:opacity-60 transition-opacity cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-[#0F172A] dark:bg-[#22D3EE] text-white dark:text-[#0B0D13] text-[11px] font-semibold hover:opacity-90 disabled:opacity-60 transition-opacity cursor-pointer"
             >
               <BookmarkPlus className="w-3.5 h-3.5" />
               {savingNote ? 'Menyimpan...' : 'Simpan ke Jurnal Riset'}
@@ -234,7 +234,7 @@ export function QuantNarrativePanel({ report, onJumpToTab }: QuantNarrativePanel
         </div>
 
         {/* Stage Quick Filter Bar */}
-        <div className="px-4 py-2 sm:px-5 bg-[#F8FAFC] dark:bg-[#0F131E] flex flex-wrap items-center justify-between gap-2">
+        <div className="px-3.5 py-1.5 sm:px-4 bg-[#F8FAFC] dark:bg-[#0F131E] flex flex-wrap items-center justify-between gap-2">
           <span className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#475569] dark:text-[#8C95AA]">
             Alur Narrative Intelligence (Descriptive → Diagnostic → Predictive → Prescriptive)
           </span>

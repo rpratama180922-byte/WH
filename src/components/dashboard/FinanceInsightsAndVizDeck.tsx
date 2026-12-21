@@ -797,7 +797,7 @@ export function FinanceInsightsAndVizDeck({
   }, [alignedSeries, ct]);
 
   return (
-    <div className="space-y-4" data-testid="finance-insights-viz-deck">
+    <div className="space-y-3" data-testid="finance-insights-viz-deck">
       {/* Multi-Dimensional Executive Insight Hub */}
       <Panel>
         <SectionHeader
@@ -835,26 +835,26 @@ export function FinanceInsightsAndVizDeck({
           }
         />
 
-        <div className="p-3 sm:p-3.5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+        <div className="p-2.5 sm:p-3 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
           {visibleInsights.map((card) => (
             <div
               key={card.id}
-              className="rounded-lg border border-[var(--wt-border)] bg-[var(--wt-elevated)]/40 hover:bg-[var(--wt-elevated)]/75 hover:border-[var(--wt-blue)]/45 p-3 flex flex-col justify-between gap-2.5 transition-colors"
+              className="rounded-lg border border-[var(--wt-border)] bg-[var(--wt-elevated)]/40 hover:bg-[var(--wt-elevated)]/75 hover:border-[var(--wt-blue)]/45 p-2.5 flex flex-col justify-between gap-2 transition-colors"
             >
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <div className="flex items-center justify-between gap-2">
                   <SemanticLegendBadge type={card.legendType} label={card.categoryLabel} compact />
                   <Lightbulb className="w-3.5 h-3.5 text-[var(--wt-blue)]/75 shrink-0" aria-hidden="true" />
                 </div>
-                <h3 className="font-heading text-xs sm:text-[13px] font-semibold text-[var(--wt-text)] leading-snug">
+                <h3 className="font-heading text-xs font-semibold text-[var(--wt-text)] leading-snug">
                   {card.title}
                 </h3>
                 <div className="font-mono tabular-nums text-[11px] font-semibold text-[var(--wt-blue)]">
                   {card.headlineMetric}
                 </div>
-                <p className="text-[11.5px] text-[var(--wt-muted)] leading-relaxed">{card.summary}</p>
+                <p className="text-[11px] text-[var(--wt-muted)] leading-snug">{card.summary}</p>
               </div>
-              <div className="pt-2 border-t border-[var(--wt-border)]/70 flex items-center justify-end">
+              <div className="pt-1.5 border-t border-[var(--wt-border)]/70 flex items-center justify-end">
                 <Link
                   to={card.actionTo}
                   className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--wt-blue)] hover:underline"
@@ -869,7 +869,7 @@ export function FinanceInsightsAndVizDeck({
       </Panel>
 
       {/* 2x2 Institutional Finance Visualization Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 lg:gap-3">
         {/* Viz 1: Equity Value Waterfall Bridge */}
         <Panel className="lg:col-span-6 overflow-hidden">
           <SectionHeader

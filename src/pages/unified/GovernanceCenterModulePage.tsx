@@ -56,14 +56,14 @@ export function GovernanceCenterModulePage({
   return (
     <ModuleWorkspaceShell module={MODULE_07} activeTab={activeTab} onSelectTab={handleTabChange}>
       {activeTab === 'data-intelligence' && (
-        <div className="space-y-4">
+        <div className="space-y-3">
           <DataEligibilityGateBanner />
           <DataIntelligenceCenterPage />
         </div>
       )}
 
       {activeTab === 'data-ops' && (
-        <div className="space-y-4">
+        <div className="space-y-3">
           <DataEligibilityGateBanner />
           <DataCenterPage />
         </div>
@@ -75,8 +75,8 @@ export function GovernanceCenterModulePage({
       {activeTab === 'architecture' && <ArchitectureAndWorkflowsPage />}
 
       {activeTab === 'knowledge' && (
-        <div className="space-y-4">
-          <div className="wt-glass rounded-xl border border-[var(--wt-border)] p-3 flex flex-wrap items-center gap-2">
+        <div className="space-y-3">
+          <div className="wt-glass rounded-xl border border-[var(--wt-border)] px-3 py-2 flex flex-wrap items-center gap-1.5">
             {[
               { id: 'learning' as const, label: 'Buku Ajar Sistem WealthRio' },
               { id: 'academy' as const, label: 'Lab Akademik & Rumus Interaktif' },
@@ -86,7 +86,7 @@ export function GovernanceCenterModulePage({
                 key={k.id}
                 type="button"
                 onClick={() => setKnowledgeSub(k.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium transition-colors ${
                   knowledgeSub === k.id
                     ? 'bg-[var(--wt-blue-fill)] text-white'
                     : 'text-[var(--wt-muted)] hover:text-[var(--wt-text)] hover:bg-[var(--wt-elevated)]'

@@ -1,12 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ShieldCheck, Scale, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { ShieldCheck, Scale, AlertTriangle, CheckCircle2, ShoppingCart } from 'lucide-react';
 import { UNIFIED_MODULES } from '../../lib/core/platformArchitecture.ts';
 import { evaluatePortfolioSuitability, type PortfolioHoldingSlice } from '../../lib/core/recommendationIntelligence.ts';
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import { formatIDR } from '../../lib/finance.ts';
+import { openQuickTrade } from '../../lib/quickTrade.ts';
 import { ModuleWorkspaceShell } from '../../components/unified/ModuleWorkspaceShell.tsx';
 import { StockOpportunityPanel } from '../../components/unified/StockOpportunityPanel.tsx';
+import { IssuerIntelligenceFeedPanel } from '../../components/unified/IssuerIntelligenceFeedPanel.tsx';
+import { MonthlyPerformanceSummaryPanel } from '../../components/portfolio/MonthlyPerformanceSummaryPanel.tsx';
 import { DashboardPage } from '../DashboardPage.tsx';
 import { PortfolioListPage, PortfolioDetailPage, HoldingsPage, TransactionsPage } from '../PortfolioPages.tsx';
 import { RiskPage } from '../RiskPage.tsx';
@@ -67,12 +70,12 @@ export function PortfolioRiskModulePage({
   }, [stocks, evalSymbol, activePortfolio, proposedAllocationIdr, settings]);
 
   const portfolioToolbar = portfolios.length > 0 ? (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1.5">
       <span className="text-[11px] font-mono text-[var(--wt-muted)]">Portofolio Aktif:</span>
       <select
         value={activePortfolioId}
         onChange={(e) => setActivePortfolioId(e.target.value)}
-        className="wt-input !py-1 !px-2.5 !text-xs min-w-[150px]"
+        className="wt-input !h-7 !py-0 !px-2 !text-[11px] min-w-[140px]"
         aria-label="Pilih portofolio aktif"
       >
         {portfolios.map((p) => (
@@ -99,28 +102,28 @@ export function PortfolioRiskModulePage({
       deckContext={deckContext}
     >
       {activeTab === 'overview' && (
-        <div className="space-y-4">
+        <div className="space-y-3">
           <DashboardPage />
 
-          <div className="wt-glass rounded-xl border border-[var(--wt-border)] p-4 space-y-3">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5">
+          <div className="wt-glass rounded-xl border border-[var(--wt-border)] p-3 space-y-2.5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+              <div className="flex items-start gap-2">
                 <Scale className="w-4 h-4 text-[var(--wt-blue-text)] shrink-0 mt-0.5" />
                 <div>
-                  <h2 className="font-heading text-sm font-semibold text-[var(--wt-text)]">
+                  <h2 className="font-heading text-xs sm:text-[13px] font-semibold text-[var(--wt-text)]">
                     Evaluator Kecocokan Portofolio — Daya Tarik Emiten vs Portofolio Aktif
                   </h2>
-                  <p className="text-xs text-[var(--wt-muted)]">
+                  <p className="text-[11px] text-[var(--wt-muted)]">
                     Menguji batas konsentrasi IPS ({settings.riskMaxSingleStockPct}%), eksposur sektor (40%), kapasitas likuidasi ADV, korelasi &amp; penyangga kas RDN sebelum eksekusi ledger.
                   </p>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <select
                   value={evalSymbol}
                   onChange={(e) => setEvalSymbol(e.target.value)}
-                  className="wt-input !py-1.5 !px-2.5 !text-xs font-mono"
+                  className="wt-input !h-7 !py-0 !px-2 !text-[11px] font-mono"
                   aria-label="Emiten yang diuji suitability"
                 >
                   {stocks.slice(0, 100).map((s) => (
@@ -135,15 +138,34 @@ export function PortfolioRiskModulePage({
                   step={1_000_000}
                   value={proposedAllocationIdr}
                   onChange={(e) => setProposedAllocationIdr(Math.max(1_000_000, Number(e.target.value) || 0))}
-                  className="wt-input !py-1.5 !px-2.5 !text-xs font-mono w-36"
+                  className="wt-input !h-7 !py-0 !px-2 !text-[11px] font-mono w-32"
                   aria-label="Rencana nominal alokasi IDR"
                 />
+                <button
+                  type="button"
+                  data-testid="suitability-quick-trade-button"
+                  onClick={() => {
+                    const st = stocks.find((s) => s.symbol === evalSymbol) ?? stocks[0];
+                    const lots = st && st.close > 0 ? Math.max(1, Math.floor(proposedAllocationIdr / (st.close * 100))) : 1;
+                    openQuickTrade({
+                      symbol: evalSymbol,
+                      type: 'BUY',
+                      lots,
+                      notes: `Uji Kecocokan IPS: ${suitabilityEvaluation?.verdict?.replaceAll('_', ' ') ?? '—'} (${suitabilityEvaluation?.suitabilityScore ?? 0}/100) · Target alokasi ${formatIDR(proposedAllocationIdr)}`,
+                      sourceLabel: `Evaluator Kecocokan · ${evalSymbol}`,
+                    });
+                  }}
+                  className="wt-btn-primary !h-7 !px-2.5 !text-[11px] wt-press"
+                >
+                  <ShoppingCart className="w-3 h-3" />
+                  <span>Eksekusi {evalSymbol}</span>
+                </button>
               </div>
             </div>
 
             {suitabilityEvaluation && (
-              <div className="space-y-2.5">
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
                   <div className="p-2.5 rounded-lg border border-[var(--wt-border)] bg-[var(--wt-surface)]">
                     <div className="text-[10.5px] text-[var(--wt-muted)]">Putusan Kecocokan</div>
                     <div
@@ -202,15 +224,26 @@ export function PortfolioRiskModulePage({
             )}
           </div>
 
+          <MonthlyPerformanceSummaryPanel />
+
           <StockOpportunityPanel perspective="PORTFOLIO_SUITABILITY" limit={6} onSelectSymbol={setEvalSymbol} />
+
+          <IssuerIntelligenceFeedPanel
+            title="Berita & Keterbukaan Emiten Portofolio"
+            subtitle="Kabar terbaru, aksi korporasi, dan narasi manajemen dari saham yang Anda miliki saat ini."
+            symbols={(activePortfolio?.summary.holdings ?? []).map((h) => h.symbol)}
+            limit={9}
+            compact
+            sourceLabel="Berita Portofolio"
+          />
         </div>
       )}
 
       {activeTab === 'portfolios' && (detailPortfolioId ? <PortfolioDetailPage /> : <PortfolioListPage />)}
       {activeTab === 'holdings' && <HoldingsPage />}
       {activeTab === 'transactions' && (
-        <div className="space-y-3">
-          <div className="wt-glass rounded-xl border border-[var(--wt-border)] px-4 py-2.5 text-xs text-[var(--wt-muted)] flex items-center gap-2">
+        <div className="space-y-2.5">
+          <div className="wt-glass rounded-xl border border-[var(--wt-border)] px-3.5 py-2 text-xs text-[var(--wt-muted)] flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-[var(--wt-positive)] shrink-0" />
             <span>
               <strong className="text-[var(--wt-text)]">Buku Besar Tunggal Kanonik:</strong> Seluruh pencatatan beli, jual,

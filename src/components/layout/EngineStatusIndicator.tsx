@@ -66,9 +66,9 @@ export function EngineStatusIndicator() {
     <footer
       data-testid="engine-status-footer"
       aria-label="Engine Status Bar"
-      className="print:hidden sticky bottom-[52px] lg:bottom-0 z-20 border-t border-[var(--wt-border)] bg-[var(--wt-navy)]/95 backdrop-blur-md px-2.5 sm:px-5"
+      className="print:hidden sticky bottom-[52px] lg:bottom-0 z-20 border-t border-[var(--wt-border)] bg-[var(--wt-navy)]/95 backdrop-blur-md px-2.5 lg:px-3"
     >
-      <div className="max-w-[1600px] mx-auto h-7 flex items-center justify-between gap-2 text-[10.5px] font-mono tabular-nums">
+      <div className="max-w-[1600px] mx-auto h-6 flex items-center justify-between gap-2 text-[10px] font-mono tabular-nums">
         <div className="relative flex items-center gap-2 min-w-0" ref={wrapRef}>
           <button
             type="button"
