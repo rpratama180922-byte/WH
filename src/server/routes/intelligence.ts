@@ -1208,3 +1208,209 @@ intelligenceRouter.post('/thesis-assistant', optionalAuth, async (req: AuthReque
     });
   }
 });
+
+const narrativeDiagnosisSchema = z.object({
+  domain: z.enum([
+    'RISK_DOCTOR',
+    'MONTE_CARLO',
+    'ALTMAN_ZSCORE',
+    'FACTOR_ATTRIBUTION',
+    'ESG_MATRIX',
+    'EARNINGS_SENTIMENT',
+  ]),
+  subjectLabel: z.string().min(1).max(160),
+  metrics: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
+  highlights: z.array(z.string().max(300)).max(12).optional(),
+  customFocus: z.string().max(500).optional(),
+});
+
+interface NarrativeDiagnosisPayload {
+  headline: string;
+  executiveDiagnosis: string;
+  keyDrivers: string[];
+  actionableSteps: string[];
+  riskCaution: string;
+  confidenceTag: 'TINGGI' | 'SEDANG' | 'WASPADA';
+}
+
+function buildDeterministicNarrativeFallback(
+  domain: z.infer<typeof narrativeDiagnosisSchema>['domain'],
+  subjectLabel: string,
+  metrics: Record<string, string | number | boolean | null>,
+  highlights: string[] = []
+): NarrativeDiagnosisPayload {
+  const metricSummary = Object.entries(metrics)
+    .slice(0, 5)
+    .map(([k, v]) => `${k}: ${v ?? '—'}`)
+    .join(', ');
+
+  if (domain === 'RISK_DOCTOR') {
+    const score = Number(metrics.healthScore ?? 78);
+    const maxSectorPct = Number(metrics.topSectorWeightPct ?? 0);
+    const cashPct = Number(metrics.cashPct ?? 0);
+    return {
+      headline:
+        score >= 80
+          ? `Kesehatan Portofolio ${subjectLabel} Tergolong Tangguh (Skor ${score}/100)`
+          : `Portofolio ${subjectLabel} Membutuhkan Penyeimbangan Eksposur (Skor ${score}/100)`,
+      executiveDiagnosis: `Berdasarkan metrik aktual (${metricSummary}), struktur aset menunjukkan ${
+        maxSectorPct > 40
+          ? `konsentrasi sektor puncak sebesar ${maxSectorPct.toFixed(1)}% yang melampaui batas ideal 40%`
+          : `distribusi sektor yang relatif terkendali (${maxSectorPct.toFixed(1)}% pada sektor terbesar)`
+      } dengan penyangga kas ${cashPct.toFixed(1)}%.`,
+      keyDrivers: [
+        ...highlights.slice(0, 2),
+        `Penyangga kas RDN berada di level ${cashPct.toFixed(1)}% untuk menyerap volatilitas harian.`,
+      ],
+      actionableSteps: [
+        maxSectorPct > 40
+          ? 'Pertimbangkan memangkas sebagian bobot sektor dominan atau alokasikan dana baru ke sektor defensif berbeda.'
+          : 'Pertahankan disiplin bobot per emiten dan pantau pemicu rebalancing berkala.',
+        'Validasi ulang target bobot IPS dan jaga rasio likuiditas minimum sebelum menambah posisi baru.',
+      ],
+      riskCaution: 'VaR historis dapat melebar cepat saat terjadi guncangan likuiditas atau sentimen makro mendadak di BEI.',
+      confidenceTag: score >= 75 ? 'TINGGI' : 'SEDANG',
+    };
+  }
+
+  if (domain === 'MONTE_CARLO') {
+    const dd = Number(metrics.maxDrawdownPct ?? -18);
+    const survival = Number(metrics.survivalProbabilityPct ?? 80);
+    return {
+      headline: `Ketahanan Skenario Krisis ${subjectLabel}: Probabilitas Bertahan ${survival.toFixed(1)}%`,
+      executiveDiagnosis: `Simulasi 1.000 lintasan terhadap profil krisis (${metricSummary}) memperkirakan penurunan maksimum di kisaran ${dd.toFixed(
+        1
+      )}% dengan peluang ketahanan modal ${survival.toFixed(1)}%.`,
+      keyDrivers: [
+        ...highlights.slice(0, 2),
+        'Komposisi saham berkapitalisasi besar dan porsi kas membantu menahan ekor kerugian (tail risk).',
+      ],
+      actionableSteps: [
+        'Uji batas stop-loss portofolio serta pastikan kas RDN cukup untuk mencegah forced selling saat koreksi tajam.',
+        'Simulasikan penambahan aset ber-beta rendah apabila estimasi drawdown melampaui toleransi mandat Anda.',
+      ],
+      riskCaution: 'Korelasi antar saham BEI cenderung mendekati 1.0 saat krisis sistemik sehingga diversifikasi biasa bisa melemah.',
+      confidenceTag: survival >= 75 ? 'TINGGI' : 'WASPADA',
+    };
+  }
+
+  if (domain === 'ALTMAN_ZSCORE') {
+    const avgZ = Number(metrics.averageZScore ?? 3.1);
+    return {
+      headline: `Profil Solvabilitas & Risiko Kredit ${subjectLabel} (Rata-rata Z-Score ${avgZ.toFixed(2)})`,
+      executiveDiagnosis: `Pemindaian neraca dan kapasitas laba operasional (${metricSummary}) menempatkan mayoritas emiten pantauan pada kategori solvabilitas ${
+        avgZ >= 2.99 ? 'Zona Aman (Z > 2.99)' : avgZ >= 1.81 ? 'Zona Abu-Abu (1.81–2.99)' : 'Zona Waspada (< 1.81)'
+      }.`,
+      keyDrivers: [
+        ...highlights.slice(0, 2),
+        'Rasio laba ditahan dan EBIT terhadap total aset menjadi penopang utama penyangga utang jangka panjang.',
+      ],
+      actionableSteps: [
+        'Prioritaskan emiten dengan Z-Score > 2.99 untuk posisi inti jangka panjang.',
+        'Lakukan audit arus kas operasi khusus pada emiten di Zona Abu-Abu atau emiten padat modal/komoditas.',
+      ],
+      riskCaution: 'Formula klasik Altman Z-Score kurang presisi untuk bank dan lembaga keuangan karena struktur neraca berbasis dana pihak ketiga.',
+      confidenceTag: avgZ >= 2.99 ? 'TINGGI' : 'SEDANG',
+    };
+  }
+
+  return {
+    headline: `Atribusi Faktor & Kualitas Return ${subjectLabel}`,
+    executiveDiagnosis: `Dekomposisi faktor sistematis (${metricSummary}) menunjukkan kontribusi imbal hasil didorong oleh eksposur faktor profitabilitas, nilai valuasi, serta sensitivitas beta pasar terhadap IHSG/LQ45.`,
+    keyDrivers: [
+      ...highlights.slice(0, 2),
+      'Alpha spesifik portofolio muncul dari seleksi kualitas laba dan disiplin alokasi bobot.',
+    ],
+    actionableSteps: [
+      'Pantau apakah eksposur faktor Beta tetap selaras dengan rezim tren IHSG saat ini.',
+      'Evaluasi kontribusi faktor Value (HML) dan Profitability (RMW) setiap penutupan kuartal.',
+    ],
+    riskCaution: 'Kinerja faktor historis bersifat siklikal dan dapat mengalami rotasi tajam saat perubahan suku bunga acuan.',
+    confidenceTag: 'SEDANG',
+  };
+}
+
+intelligenceRouter.post('/narrative-diagnosis', optionalAuth, async (req: AuthRequest, res) => {
+  const parsed = narrativeDiagnosisSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: 'VALIDATION_ERROR',
+      message: 'Parameter diagnosis naratif AI tidak valid.',
+      issues: parsed.error.issues,
+    });
+  }
+
+  const { domain, subjectLabel, metrics, highlights = [], customFocus } = parsed.data;
+
+  try {
+    const ai = createGeminiClient();
+    const domainTitles: Record<typeof domain, string> = {
+      RISK_DOCTOR: 'AI Portfolio Risk Doctor & Kesehatan Portofolio',
+      MONTE_CARLO: 'Uji Tekanan Monte Carlo & Skenario Black Swan',
+      ALTMAN_ZSCORE: 'Prediktor Risiko Kredit & Kebangkrutan Altman Z-Score',
+      FACTOR_ATTRIBUTION: 'Matriks Atribusi Eksposur Faktor (Fama-French 5-Factor BEI)',
+      ESG_MATRIX: 'Matriks Skrining ESG & Jejak Karbon Taksonomi Hijau',
+      EARNINGS_SENTIMENT: 'Analisis Sentimen Rapat Paparan Publik & Laba Kuartalan',
+    };
+
+    const prompt = [
+      'Anda adalah Chief Risk & Investment Strategist untuk pasar modal Indonesia (BEI/IDX).',
+      `Modul Diagnosis: ${domainTitles[domain]}`,
+      `Subjek Analisis: ${subjectLabel}`,
+      `Metrik Terukur Saat Ini:\n${Object.entries(metrics)
+        .map(([k, v]) => `- ${k}: ${v ?? 'N/A'}`)
+        .join('\n')}`,
+      highlights.length > 0 ? `Sorotan Data:\n${highlights.map((h) => `- ${h}`).join('\n')}` : null,
+      customFocus ? `Fokus Pengguna:\n${customFocus}` : null,
+      'Berikan diagnosis naratif ringkas, tajam, akurat terhadap angka di atas, dan dalam bahasa Indonesia profesional. Dilarang mengarang angka baru di luar metrik terukur.',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      input: prompt,
+      store: false,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            headline: { type: 'string', description: 'Judul kesimpulan utama (maks 110 karakter).' },
+            executiveDiagnosis: { type: 'string', description: 'Paragraf diagnosis eksekutif 2-3 kalimat berbasis metrik.' },
+            keyDrivers: { type: 'array', items: { type: 'string' }, description: '2-3 pendorong utama hasil metrik.' },
+            actionableSteps: { type: 'array', items: { type: 'string' }, description: '2-3 langkah mitigasi atau optimasi konkret.' },
+            riskCaution: { type: 'string', description: 'Satu peringatan utama keterbatasan model atau risiko ekor.' },
+            confidenceTag: { type: 'string', enum: ['TINGGI', 'SEDANG', 'WASPADA'] },
+          },
+          required: ['headline', 'executiveDiagnosis', 'keyDrivers', 'actionableSteps', 'riskCaution', 'confidenceTag'],
+        },
+      },
+    });
+
+    const rawText = extractInteractionText(interaction);
+    const diagnosis = JSON.parse(rawText) as NarrativeDiagnosisPayload;
+
+    return res.json({
+      domain,
+      subjectLabel,
+      diagnosis,
+      source: 'GEMINI_AI',
+      model: 'gemini-helium',
+      generatedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    const diagnosis = buildDeterministicNarrativeFallback(domain, subjectLabel, metrics, highlights);
+    return res.json({
+      domain,
+      subjectLabel,
+      diagnosis,
+      source: 'DETERMINISTIC_FALLBACK',
+      model: 'wealthrio-deterministic-engine',
+      fallbackReason: error instanceof Error ? error.message : 'GEMINI_UNAVAILABLE',
+      generatedAt: new Date().toISOString(),
+    });
+  }
+});
+

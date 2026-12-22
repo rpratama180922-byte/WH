@@ -11,6 +11,8 @@ import {
   Check,
   Send,
   FileText,
+  SlidersHorizontal,
+  ShieldAlert,
 } from 'lucide-react';
 import { MermaidDiagramCanvas } from '../../components/architecture/MermaidDiagramCanvas.tsx';
 import {
@@ -21,6 +23,8 @@ import {
   StatusTextBadge,
   type FinancialColumn,
 } from '../../components/ui/TerminalPrimitives.tsx';
+import { useTerminal } from '../../context/TerminalContext.tsx';
+import { roundToIdxTick } from '../../lib/algoTradingEngine.ts';
 import { formatCompactIDR, formatIDR, formatPct } from '../../lib/finance.ts';
 import type {
   AlgoAuditLogEntry,
@@ -39,6 +43,15 @@ import {
 // Paper Trading & Human Approval Gate View
 // ============================================================================
 
+export interface ManualOrderTicketPayload {
+  orderType: 'MARKET' | 'LIMIT';
+  lots: number;
+  limitPrice?: number;
+  stopLoss?: number | null;
+  targetPrice?: number | null;
+  note?: string;
+}
+
 export function PaperTradingApprovalView({
   overview,
   ticker,
@@ -46,6 +59,8 @@ export function PaperTradingApprovalView({
   busyProposalId,
   onCreateProposal,
   onDecideProposal,
+  onBatchDecideProposals,
+  onSimulateBrackets,
   onResetPaper,
   onReconcilePaper,
 }: {
@@ -53,14 +68,77 @@ export function PaperTradingApprovalView({
   ticker: string;
   strategyId: string;
   busyProposalId: string | null;
-  onCreateProposal: (ticker: string, strategyId: string, side: 'BUY' | 'SELL') => Promise<void>;
+  onCreateProposal: (
+    ticker: string,
+    strategyId: string,
+    side: 'BUY' | 'SELL',
+    manualTicket?: ManualOrderTicketPayload
+  ) => Promise<void>;
   onDecideProposal: (proposalId: string, decision: 'APPROVE' | 'REJECT', note?: string) => Promise<void>;
+  onBatchDecideProposals?: (decision: 'APPROVE' | 'REJECT', note?: string) => Promise<void>;
+  onSimulateBrackets?: () => Promise<void>;
   onResetPaper: () => Promise<void>;
   onReconcilePaper: () => Promise<void>;
 }) {
+  const { stocks } = useTerminal();
   const pt = overview.paperTrading;
   const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
   const [creating, setCreating] = useState(false);
+  const [checkingBrackets, setCheckingBrackets] = useState(false);
+
+  // Order Simulator Ticket State
+  const [simTicker, setSimTicker] = useState(ticker);
+  const [simSide, setSimSide] = useState<'BUY' | 'SELL'>('BUY');
+  const [simOrderType, setSimOrderType] = useState<'MARKET' | 'LIMIT'>('LIMIT');
+  const [simLots, setSimLots] = useState<number>(10);
+  const [simLimitPrice, setSimLimitPrice] = useState<number>(0);
+  const [simStopLoss, setSimStopLoss] = useState<string>('');
+  const [simTargetPrice, setSimTargetPrice] = useState<string>('');
+  const [simNote, setSimNote] = useState<string>('');
+
+  const marketMatch = React.useMemo(
+    () => stocks.find((s) => s.symbol.toUpperCase() === simTicker.trim().toUpperCase()),
+    [stocks, simTicker]
+  );
+  const positionMatch = React.useMemo(
+    () => pt.positions.find((p) => p.ticker.toUpperCase() === simTicker.trim().toUpperCase()),
+    [pt.positions, simTicker]
+  );
+  const refMarketPrice = marketMatch?.close ?? positionMatch?.currentPrice ?? 0;
+
+  React.useEffect(() => {
+    setSimTicker(ticker);
+  }, [ticker]);
+
+  React.useEffect(() => {
+    if (refMarketPrice > 0) {
+      const snapped = roundToIdxTick(refMarketPrice, 'nearest');
+      setSimLimitPrice(snapped);
+      setSimStopLoss(String(roundToIdxTick(snapped * 0.94, 'floor')));
+      setSimTargetPrice(String(roundToIdxTick(snapped * 1.12, 'ceil')));
+    }
+  }, [simTicker, refMarketPrice]);
+
+  const effectiveTicketPrice =
+    simOrderType === 'MARKET'
+      ? roundToIdxTick(refMarketPrice, 'nearest')
+      : roundToIdxTick(simLimitPrice || refMarketPrice, 'nearest');
+  const ticketShares = Math.max(1, Math.floor(simLots || 0)) * overview.mandate.idxLotSize;
+  const ticketNotional = ticketShares * effectiveTicketPrice;
+  const ticketFeePct = simSide === 'BUY' ? overview.mandate.buyFeePct : overview.mandate.sellFeeTaxPct;
+  const ticketEstFee = Math.round((ticketNotional * ticketFeePct) / 100);
+  const parsedSl = Number(simStopLoss);
+  const parsedTp = Number(simTargetPrice);
+  const ticketRrRatio =
+    simSide === 'BUY' &&
+    effectiveTicketPrice > 0 &&
+    Number.isFinite(parsedSl) &&
+    parsedSl > 0 &&
+    parsedSl < effectiveTicketPrice &&
+    Number.isFinite(parsedTp) &&
+    parsedTp > effectiveTicketPrice
+      ? (parsedTp - effectiveTicketPrice) / (effectiveTicketPrice - parsedSl)
+      : null;
 
   const pendingProposals = pt.proposals.filter((p) => p.status === 'PENDING_APPROVAL');
 
@@ -185,6 +263,9 @@ export function PaperTradingApprovalView({
             {r.side}
           </span>{' '}
           <span className="font-bold text-[var(--wt-text)]">{r.ticker}</span> · {r.quantityLots} lot
+          <div className="text-[9.5px] text-[var(--wt-muted)]">
+            {r.orderType ?? 'MARKET'} {r.isManualTicket ? '· Simulator' : '· Sinyal Algo'}
+          </div>
         </div>
       ),
     },
@@ -336,12 +417,259 @@ export function PaperTradingApprovalView({
         </div>
       </Panel>
 
+      {/* Simulator Order Ticket */}
+      <Panel testId="paper-order-simulator">
+        <SectionHeader
+          title="Order Simulator Ticket (BEI Paper Trading)"
+          subtitle="Simulasikan order MARKET atau LIMIT dengan validasi fraksi harga BEI, lot, SL/TP bracket, serta persetujuan wajib di Human Approval Gate."
+          meta={[
+            `Kas: ${formatCompactIDR(pt.paperCashIdr)}`,
+            refMarketPrice > 0 ? `Pasar ${simTicker}: ${formatIDR(refMarketPrice)}` : `Ticker: ${simTicker}`,
+          ]}
+        />
+        <div className="p-4 space-y-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end">
+            <label className="space-y-1">
+              <span className="text-[11px] text-[var(--wt-muted)]">Emiten BEI</span>
+              <input
+                type="text"
+                data-testid="sim-ticker-input"
+                value={simTicker}
+                onChange={(e) => setSimTicker(e.target.value.toUpperCase())}
+                placeholder="BBCA"
+                className="wt-input w-full font-mono uppercase"
+              />
+            </label>
+
+            <div className="space-y-1">
+              <span className="text-[11px] text-[var(--wt-muted)] block">Sisi & Tipe Order</span>
+              <div className="grid grid-cols-2 gap-1.5">
+                <div className="wt-segmented !p-0.5 grid grid-cols-2">
+                  {(['BUY', 'SELL'] as const).map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setSimSide(s)}
+                      className={`h-7 rounded text-[11px] font-semibold transition-colors ${
+                        simSide === s
+                          ? s === 'BUY'
+                            ? 'bg-[var(--wt-positive)] text-white'
+                            : 'bg-[var(--wt-negative)] text-white'
+                          : 'text-[var(--wt-muted)]'
+                      }`}
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+                <div className="wt-segmented !p-0.5 grid grid-cols-2">
+                  {(['MARKET', 'LIMIT'] as const).map((ot) => (
+                    <button
+                      key={ot}
+                      type="button"
+                      onClick={() => setSimOrderType(ot)}
+                      className={`h-7 rounded text-[11px] font-semibold transition-colors ${
+                        simOrderType === ot
+                          ? 'bg-[var(--wt-blue-fill)] text-white'
+                          : 'text-[var(--wt-muted)]'
+                      }`}
+                    >
+                      {ot}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <label className="space-y-1">
+              <span className="text-[11px] text-[var(--wt-muted)] flex items-center justify-between">
+                <span>Lot BEI (100 lbr)</span>
+                {positionMatch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSimSide('SELL');
+                      setSimLots(positionMatch.lots);
+                    }}
+                    className="text-[10px] text-[var(--wt-blue)] hover:underline"
+                  >
+                    Max {positionMatch.lots} lot
+                  </button>
+                )}
+              </span>
+              <input
+                type="number"
+                data-testid="sim-lots-input"
+                min={1}
+                step={1}
+                value={simLots}
+                onChange={(e) => setSimLots(Math.max(1, Number(e.target.value) || 1))}
+                className="wt-input w-full font-mono tabular-nums"
+              />
+            </label>
+
+            <label className="space-y-1">
+              <span className="text-[11px] text-[var(--wt-muted)]">
+                Harga {simOrderType === 'MARKET' ? 'Acuan (Market)' : 'Limit (Rp)'}
+              </span>
+              <input
+                type="number"
+                data-testid="sim-limit-input"
+                min={50}
+                disabled={simOrderType === 'MARKET'}
+                value={simOrderType === 'MARKET' ? effectiveTicketPrice : simLimitPrice}
+                onChange={(e) => setSimLimitPrice(Math.max(50, Number(e.target.value) || 50))}
+                className="wt-input w-full font-mono tabular-nums disabled:opacity-65"
+              />
+            </label>
+
+            <label className="space-y-1">
+              <span className="text-[11px] text-[var(--wt-muted)]">Stop Loss (Rp)</span>
+              <input
+                type="number"
+                min={50}
+                value={simStopLoss}
+                onChange={(e) => setSimStopLoss(e.target.value)}
+                placeholder="Opsional"
+                className="wt-input w-full font-mono tabular-nums"
+              />
+            </label>
+
+            <label className="space-y-1">
+              <span className="text-[11px] text-[var(--wt-muted)]">Target Profit (Rp)</span>
+              <input
+                type="number"
+                min={50}
+                value={simTargetPrice}
+                onChange={(e) => setSimTargetPrice(e.target.value)}
+                placeholder="Opsional"
+                className="wt-input w-full font-mono tabular-nums"
+              />
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="text-[var(--wt-muted)]">Preset Ukuran:</span>
+              {simSide === 'BUY' && effectiveTicketPrice > 0 ? (
+                <>
+                  {[0.05, 0.1, 0.2].map((pct) => {
+                    const lotsPreset = Math.max(
+                      1,
+                      Math.floor((pt.paperCashIdr * pct) / (effectiveTicketPrice * overview.mandate.idxLotSize))
+                    );
+                    return (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() => setSimLots(lotsPreset)}
+                        className="h-6 px-2 rounded border border-[var(--wt-border)] bg-[var(--wt-elevated)]/60 font-mono text-[10.5px] hover:border-[var(--wt-blue)]"
+                      >
+                        {Math.round(pct * 100)}% Kas ({lotsPreset} lot)
+                      </button>
+                    );
+                  })}
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!positionMatch}
+                  onClick={() => positionMatch && setSimLots(positionMatch.lots)}
+                  className="h-6 px-2 rounded border border-[var(--wt-border)] bg-[var(--wt-elevated)]/60 font-mono text-[10.5px] disabled:opacity-40"
+                >
+                  100% Posisi ({positionMatch?.lots ?? 0} lot)
+                </button>
+              )}
+              <span className="text-[var(--wt-muted)] ml-1">Emiten Cepat:</span>
+              {['BBCA', 'BBRI', 'BMRI', 'TLKM'].map((sym) => (
+                <button
+                  key={sym}
+                  type="button"
+                  onClick={() => setSimTicker(sym)}
+                  className={`h-6 px-2 rounded font-mono text-[10.5px] border ${
+                    simTicker === sym
+                      ? 'border-[var(--wt-blue)] bg-[var(--wt-blue-soft)] text-[var(--wt-blue)] font-semibold'
+                      : 'border-[var(--wt-border)] text-[var(--wt-muted)] hover:text-[var(--wt-text)]'
+                  }`}
+                >
+                  {sym}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums text-[11px] bg-[var(--wt-elevated)]/60 px-3 py-1.5 rounded-lg border border-[var(--wt-border)]">
+              <span>Notional: <strong>{formatCompactIDR(ticketNotional)}</strong></span>
+              <span>Est. Fee: <strong>{formatIDR(ticketEstFee)}</strong></span>
+              <span>R:R: <strong>{ticketRrRatio ? `1 : ${ticketRrRatio.toFixed(2)}` : '—'}</strong></span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={simNote}
+              onChange={(e) => setSimNote(e.target.value)}
+              placeholder="Catatan simulasi order (opsional, mis. Breakout MA20 atau Take Profit sebagian)..."
+              className="wt-input flex-1 min-w-[220px]"
+            />
+            <button
+              type="button"
+              data-testid="sim-submit-proposal-btn"
+              disabled={creating || overview.config.killSwitchActive || !simTicker.trim()}
+              onClick={async () => {
+                setCreating(true);
+                try {
+                  await onCreateProposal(simTicker.trim().toUpperCase(), strategyId, simSide, {
+                    orderType: simOrderType,
+                    lots: Math.max(1, Math.floor(simLots || 1)),
+                    limitPrice: simOrderType === 'LIMIT' ? effectiveTicketPrice : undefined,
+                    stopLoss: Number.isFinite(parsedSl) && parsedSl > 0 ? parsedSl : null,
+                    targetPrice: Number.isFinite(parsedTp) && parsedTp > 0 ? parsedTp : null,
+                    note: simNote.trim() || undefined,
+                  });
+                } finally {
+                  setCreating(false);
+                }
+              }}
+              className="wt-btn-primary whitespace-nowrap shrink-0"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Kirim Order Simulator ke Approval Gate</span>
+            </button>
+          </div>
+        </div>
+      </Panel>
+
       {/* Human Approval Gate Queue */}
-      <Panel emphasis={pendingProposals.length > 0 ? 'warning' : undefined}>
+      <Panel emphasis={pendingProposals.length > 0 ? 'warning' : undefined} testId="human-approval-gate-panel">
         <SectionHeader
           title="Human Approval Gate — Antrean Trade Proposal"
           subtitle="AI dan Signal Engine tidak dapat mengeksekusi order sendiri. Owner wajib meninjau tesis, stop loss, dan biaya lalu menyetujui atau menolak."
           meta={[`${pendingProposals.length} menunggu persetujuan`]}
+          actions={
+            pendingProposals.length > 1 && onBatchDecideProposals ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={busyProposalId !== null}
+                  onClick={() => void onBatchDecideProposals('APPROVE', 'Persetujuan batch owner di Approval Gate')}
+                  className="wt-btn-primary !h-7 !px-2.5 !text-[11px] whitespace-nowrap shrink-0"
+                >
+                  <CheckCircle2 className="w-3 h-3" />
+                  <span>Setujui Semua ({pendingProposals.length})</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busyProposalId !== null}
+                  onClick={() => void onBatchDecideProposals('REJECT', 'Penolakan batch owner di Approval Gate')}
+                  className="wt-btn-secondary !h-7 !px-2.5 !text-[11px] text-[var(--wt-negative)] whitespace-nowrap shrink-0"
+                >
+                  <XCircle className="w-3 h-3" />
+                  <span>Tolak Semua</span>
+                </button>
+              </div>
+            ) : undefined
+          }
         />
         {pendingProposals.length === 0 ? (
           <div className="p-6 text-center text-xs text-[var(--wt-muted)]">
@@ -403,11 +731,31 @@ export function PaperTradingApprovalView({
       </Panel>
 
       {/* Active Paper Positions */}
-      <Panel>
+      <Panel testId="paper-positions-panel">
         <SectionHeader
           title="Posisi Aktif Paper Trading (SIMULASI)"
           subtitle="Rekonsiliasi nilai pasar harian terhadap harga terakhir BEI tanpa mempengaruhi portofolio nyata."
           meta={[`${pt.positions.length} posisi terbuka`]}
+          actions={
+            onSimulateBrackets && pt.positions.length > 0 ? (
+              <button
+                type="button"
+                disabled={checkingBrackets || overview.config.killSwitchActive}
+                onClick={async () => {
+                  setCheckingBrackets(true);
+                  try {
+                    await onSimulateBrackets();
+                  } finally {
+                    setCheckingBrackets(false);
+                  }
+                }}
+                className="wt-btn-secondary !h-7 !px-2.5 !text-[11px] whitespace-nowrap shrink-0"
+              >
+                <ShieldAlert className="w-3.5 h-3.5 text-[var(--wt-warning)]" />
+                <span>{checkingBrackets ? 'Memeriksa SL/TP...' : 'Cek Pemicu SL/TP'}</span>
+              </button>
+            ) : undefined
+          }
         />
         <FinancialTable
           rows={pt.positions}

@@ -1878,4 +1878,69 @@ quantRouter.post('/ai/market-intelligence-summary', optionalAuth, async (req: Au
   }
 });
 
+quantRouter.post('/ai/dcf-analysis', async (req, res) => {
+  const { inputs, scenarios, expectedPrice, marketPrice, weights } = req.body || {};
+  try {
+    const apiKey = process.env.GEMINI_API_KEY || '';
+    if (!apiKey) {
+      throw new Error('API key not configured');
+    }
+
+    const ai = new GoogleGenAI({ apiKey });
+    const primaryModel = resolveGeminiPrimaryModel();
+    const prompt = `Bertindaklah sebagai analis ekuitas Senior Bursa Efek Indonesia (BEI). Berikan analisis valuasi DCF multi-skenario (Bull, Base, Bear) berikut dan berikan rekomendasi aksi dalam format JSON:
+- Input Harga Pasar: Rp${marketPrice}
+- Nilai Wajar Probabilitas Tertimbang (E[V]): Rp${Math.round(expectedPrice || 0)}
+- Bobot Skenario: Bull ${weights?.bull}%, Base ${weights?.base}%, Bear ${weights?.bear}%
+- Skenario Detil: ${JSON.stringify(scenarios)}
+
+Berikan output JSON valid (tanpa markdown backtick jika memungkinkan, atau dalam blok json) dengan struktur berikut:
+{
+  "recommendation": "AKUMULASI / BUY" | "TAHAN / HOLD" | "KURANGI / SELL",
+  "marginOfSafetyPct": number,
+  "summary": "Analisis naratif profesional 2-3 kalimat dalam Bahasa Indonesia.",
+  "narrative": ["Poin 1", "Poin 2", "Poin 3"],
+  "keyCatalysts": ["Katalis 1", "Katalis 2"],
+  "keyRisks": ["Risiko 1", "Risiko 2"],
+  "model": "${primaryModel}"
+}`;
+
+    let response;
+    try {
+      response = await ai.models.generateContent({
+        model: primaryModel,
+        contents: prompt,
+        config: { temperature: 0.3 },
+      });
+    } catch {
+      response = await ai.models.generateContent({
+        model: FALLBACK_GEMINI_MODEL,
+        contents: prompt,
+        config: { temperature: 0.3 },
+      });
+    }
+
+    const raw = response.text?.trim() || '';
+    const cleaned = raw.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/, '');
+    const parsed = JSON.parse(cleaned);
+    return res.json(parsed);
+  } catch {
+    const mos = expectedPrice !== null && marketPrice > 0 ? ((expectedPrice - marketPrice) / marketPrice) * 100 : 0;
+    const fallbackRec = mos >= 15 ? 'AKUMULASI / BUY' : mos >= -5 ? 'TAHAN / HOLD' : 'KURANGI / SELL';
+    return res.json({
+      recommendation: fallbackRec,
+      marginOfSafetyPct: mos,
+      summary: `Analisis deterministik model DCF menunjukkan nilai intrinsik ekspektasi E[V] Rp${Math.round(expectedPrice || 0).toLocaleString('id-ID')} terhadap harga pasar Rp${marketPrice?.toLocaleString('id-ID') || 0} (Margin of Safety ${mos.toFixed(1)}%).`,
+      narrative: [
+        'Kombinasi skenario probabilitas tertimbang menunjukkan profil risiko-imbal hasil yang sehat.',
+        'Sensitivitas WACC dan pertumbuhan terminal menentukan rentang keyakinan valuasi wajar.'
+      ],
+      keyCatalysts: ['Pertumbuhan kas operasional konsisten', 'Struktur modal dan likuiditas kuat'],
+      keyRisks: ['Fluktuasi tingkat suku bunga dan biaya modal', 'Kompresi margin industri'],
+      model: 'deterministic-fallback',
+    });
+  }
+});
+
+
 

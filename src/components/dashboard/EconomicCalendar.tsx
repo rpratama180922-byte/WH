@@ -9,11 +9,14 @@ import {
   Clock,
   CheckCircle2,
   X,
+  Bell,
+  Briefcase,
 } from 'lucide-react';
 import { Panel, SectionHeader, EmptyState } from '../ui/TerminalPrimitives.tsx';
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import { fetchJson } from '../../lib/apiClient.ts';
 import { formatPct } from '../../lib/finance.ts';
+import { evaluatePortfolioEconomicImpacts } from '../../lib/dividendAndMacroAlerts.ts';
 import {
   ECONOMIC_CATEGORY_LABELS,
   buildIndonesianEconomicCalendar,
@@ -91,13 +94,14 @@ export function EconomicCalendar({
   onSelectSector,
   heatmapRef,
 }: EconomicCalendarProps) {
-  const { stocks, overview } = useTerminal();
+  const { stocks, overview, activePortfolio, pushSystemNotification, notify } = useTerminal();
 
   const [calendarData, setCalendarData] = useState<EconomicCalendarResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [timeWindow, setTimeWindow] = useState<'ALL' | 'UPCOMING' | 'RELEASED'>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<EconomicCategory | 'ALL'>('ALL');
   const [highImpactOnly, setHighImpactOnly] = useState<boolean>(false);
+  const [portfolioOnly, setPortfolioOnly] = useState<boolean>(false);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
 
   const syncKey = overview?.freshness?.latestDate ?? overview?.freshness?.lastSyncedAt ?? '';
@@ -156,15 +160,22 @@ export function EconomicCalendar({
     return [];
   }, [calendarData, stocks]);
 
+  const portfolioImpacts = useMemo(
+    () => evaluatePortfolioEconomicImpacts(rawEvents, activePortfolio),
+    [rawEvents, activePortfolio]
+  );
+
   const filteredEvents = useMemo(() => {
     const impactFilter: ImpactLevel | 'ALL' = highImpactOnly ? 'HIGH' : 'ALL';
-    return filterEconomicEvents(rawEvents, {
+    const base = filterEconomicEvents(rawEvents, {
       window: timeWindow,
       category: categoryFilter,
       impact: impactFilter,
       sectorName: selectedSector !== 'ALL' ? selectedSector : 'ALL',
     });
-  }, [rawEvents, timeWindow, categoryFilter, highImpactOnly, selectedSector]);
+    if (!portfolioOnly) return base;
+    return base.filter((ev) => (portfolioImpacts[ev.id]?.affectedHoldings.length ?? 0) > 0);
+  }, [rawEvents, timeWindow, categoryFilter, highImpactOnly, selectedSector, portfolioOnly, portfolioImpacts]);
 
   // Keep selected event aligned to filtered list (prefer first upcoming event by default)
   useEffect(() => {
@@ -182,14 +193,33 @@ export function EconomicCalendar({
     () => filteredEvents.find((e) => e.id === selectedEventId) ?? filteredEvents[0] ?? null,
     [filteredEvents, selectedEventId]
   );
+  const activePortfolioImpact = activeEvent ? portfolioImpacts[activeEvent.id] : null;
 
   const resetFilters = () => {
     setTimeWindow('ALL');
     setCategoryFilter('ALL');
     setHighImpactOnly(false);
+    setPortfolioOnly(false);
     if (selectedSector !== 'ALL' && onSelectSector) {
       onSelectSector('ALL');
     }
+  };
+
+  const handleSetEventReminder = (ev: EconomicCalendarEvent) => {
+    const impact = portfolioImpacts[ev.id];
+    const impactedTickers =
+      impact && impact.affectedHoldings.length > 0
+        ? ` · Berdampak ke ${impact.totalAffectedWeightPct}% portofolio (${impact.affectedHoldings.map((h) => h.symbol).join(', ')})`
+        : '';
+    pushSystemNotification({
+      category: 'MARKET',
+      priority: ev.impactLevel === 'HIGH' ? 'HIGH' : 'MEDIUM',
+      severity: impact?.dominantDirection === 'WASPADA' ? 'warning' : 'positive',
+      title: `Pengingat Agenda Makro: ${ev.title}`,
+      message: `${formatIndonesianDateShort(ev.date)} ${ev.timeWib} (${ev.institution}). Perkiraan ${ev.forecastValue}${impactedTickers}.`,
+      actionRoute: '/market-opportunity',
+    });
+    notify('success', `Pengingat agenda "${ev.title}" ditambahkan ke Pusat Notifikasi.`);
   };
 
   const handleHighlightHeatmap = (sectorName: string) => {
@@ -251,6 +281,21 @@ export function EconomicCalendar({
               }`}
             >
               Dampak Tinggi Saja
+            </button>
+
+            <button
+              type="button"
+              data-testid="calendar-portfolio-filter-btn"
+              onClick={() => setPortfolioOnly((v) => !v)}
+              aria-pressed={portfolioOnly}
+              className={`h-8 px-3 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wt-blue)]/40 ${
+                portfolioOnly
+                  ? 'border-[var(--wt-blue)] bg-[var(--wt-blue-soft)] text-[var(--wt-blue)] font-semibold'
+                  : 'border-[var(--wt-border)] bg-[var(--wt-surface)] text-[var(--wt-muted)] hover:text-[var(--wt-text)]'
+              }`}
+            >
+              <Briefcase className="w-3.5 h-3.5 shrink-0" />
+              <span>Terdampak Portofolio</span>
             </button>
           </div>
         }
@@ -460,6 +505,16 @@ export function EconomicCalendar({
                             <span className="text-[var(--wt-text)]/85">
                               {ev.sectorImpacts.map((s) => s.sectorName).join(', ')}
                             </span>
+                            {(portfolioImpacts[ev.id]?.affectedHoldings.length ?? 0) > 0 && (
+                              <span className="ml-2 font-mono text-[10.5px] font-semibold text-[var(--wt-blue)]">
+                                · Portofolio {portfolioImpacts[ev.id].totalAffectedWeightPct}% (
+                                {portfolioImpacts[ev.id].affectedHoldings
+                                  .slice(0, 3)
+                                  .map((h) => h.symbol)
+                                  .join(', ')}
+                                )
+                              </span>
+                            )}
                           </div>
                         </td>
 
@@ -514,6 +569,65 @@ export function EconomicCalendar({
                   <h3 className="font-heading text-sm font-bold text-[var(--wt-text)] leading-snug">
                     {activeEvent.title}
                   </h3>
+                </div>
+
+                {/* Active Portfolio Exposure Summary */}
+                <div
+                  data-testid="calendar-portfolio-impact"
+                  className="rounded-lg border border-[var(--wt-border)] bg-[var(--wt-elevated)]/65 p-3 space-y-2 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-[var(--wt-text)] inline-flex items-center gap-1.5">
+                      <Briefcase className="w-3.5 h-3.5 text-[var(--wt-blue)] shrink-0" />
+                      <span>Dampak Langsung ke Portofolio Aktif</span>
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="calendar-reminder-btn"
+                      onClick={() => handleSetEventReminder(activeEvent)}
+                      className="wt-btn-secondary !h-6.5 !px-2.5 !text-[11px] whitespace-nowrap shrink-0"
+                    >
+                      <Bell className="w-3 h-3" />
+                      <span>Ingatkan Saya</span>
+                    </button>
+                  </div>
+                  {activePortfolioImpact && activePortfolioImpact.affectedHoldings.length > 0 ? (
+                    <div className="space-y-1">
+                      <div className="text-[11px] text-[var(--wt-muted)]">
+                        Bobot portofolio terdampak:{' '}
+                        <span className="font-mono tabular-nums font-bold text-[var(--wt-text)]">
+                          {activePortfolioImpact.totalAffectedWeightPct}%
+                        </span>{' '}
+                        ({activePortfolioImpact.affectedHoldings.length} emiten) · Bias:{' '}
+                        <span
+                          className={`font-semibold ${
+                            activePortfolioImpact.dominantDirection === 'POSITIF'
+                              ? 'text-[var(--wt-positive)]'
+                              : activePortfolioImpact.dominantDirection === 'WASPADA'
+                                ? 'text-[var(--wt-negative)]'
+                                : 'text-[var(--wt-warning)]'
+                          }`}
+                        >
+                          {directionMeta(activePortfolioImpact.dominantDirection).label}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                        {activePortfolioImpact.affectedHoldings.map((ah) => (
+                          <Link
+                            key={ah.symbol}
+                            to={`/stocks/${ah.symbol}`}
+                            className="px-2 py-0.5 rounded border border-[var(--wt-border)] bg-[var(--wt-surface)] text-[var(--wt-blue)] hover:border-[var(--wt-blue)]"
+                          >
+                            {ah.symbol} ({ah.weightPct.toFixed(1)}%)
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-[var(--wt-muted)]">
+                      Belum ada kepemilikan aktif di portofolio pada sektor utama agenda ini.
+                    </div>
+                  )}
                 </div>
 
                 {/* Hairline 3-column Data Strip */}

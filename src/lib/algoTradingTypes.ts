@@ -426,6 +426,8 @@ export interface AlgoPaperProposal {
   strategyVersion: string;
   quantityShares: number;
   quantityLots: number;
+  orderType?: 'MARKET' | 'LIMIT';
+  isManualTicket?: boolean;
   limitPrice: number;
   stopLoss: number | null;
   targetPrice: number | null;

@@ -1924,11 +1924,21 @@ export function toggleKillSwitchService(params: { active: boolean; reason: strin
   return { config: state.config, cancelledCount };
 }
 
+export interface ManualPaperTicketInput {
+  orderType: 'MARKET' | 'LIMIT';
+  lots: number;
+  limitPrice?: number;
+  stopLoss?: number | null;
+  targetPrice?: number | null;
+  note?: string;
+}
+
 export async function createPaperProposalService(params: {
   ticker: string;
   strategyId: string;
   side: 'BUY' | 'SELL';
   idempotencyKey?: string;
+  manualTicket?: ManualPaperTicketInput;
   actor: string;
 }) {
   const state = loadState();
@@ -1941,7 +1951,9 @@ export async function createPaperProposalService(params: {
 
   const idemKey =
     params.idempotencyKey?.trim() ||
-    `IDEM-${params.ticker.toUpperCase()}-${params.strategyId}-${params.side}-${new Date().toISOString().slice(0, 13)}`;
+    (params.manualTicket
+      ? `SIM-${params.ticker.toUpperCase()}-${params.side}-${params.manualTicket.lots}L-${Date.now().toString(36).toUpperCase()}`
+      : `IDEM-${params.ticker.toUpperCase()}-${params.strategyId}-${params.side}-${new Date().toISOString().slice(0, 13)}`);
   const duplicate = state.proposals.find((p) => p.idempotencyKey === idemKey && p.status !== 'REJECTED');
   if (duplicate) {
     appendAudit(
@@ -1974,32 +1986,87 @@ export async function createPaperProposalService(params: {
   if (sig.signal === 'DATA INSUFFICIENT') {
     throw new Error('Proposal ditolak: DATA INSUFFICIENT (validasi data gagal).');
   }
-  if (
-    params.side === 'BUY' &&
-    !isPaperBuySignalEligible(sig)
-  ) {
+
+  const manual = params.manualTicket;
+  if (params.side === 'BUY' && !manual && !isPaperBuySignalEligible(sig)) {
     throw new Error('Proposal BUY ditolak: sinyal atau Risk Gate tidak lagi memenuhi syarat persetujuan.');
   }
 
   let shares = sig.risk.position_size ?? 0;
   let lots = sig.risk.position_lots ?? 0;
+  let limitPrice = roundToIdxTick(analysis.stock.close, 'nearest');
+  let stopLoss: number | null = sig.stop_loss;
+  let targetPrice: number | null = sig.targets[0]?.price ?? null;
+
+  if (manual) {
+    const reqLots = Math.floor(Number(manual.lots));
+    if (!Number.isFinite(reqLots) || reqLots < 1) {
+      throw new Error('Jumlah lot simulator minimal 1 lot (100 lembar BEI).');
+    }
+    lots = reqLots;
+    shares = reqLots * state.mandate.idxLotSize;
+    if (manual.orderType === 'LIMIT') {
+      const rawLimit = Number(manual.limitPrice ?? analysis.stock.close);
+      if (!Number.isFinite(rawLimit) || rawLimit < 50) {
+        throw new Error('Harga limit BEI tidak valid (minimal Rp 50).');
+      }
+      limitPrice = roundToIdxTick(rawLimit, 'nearest');
+    }
+    if (manual.stopLoss !== undefined) {
+      stopLoss =
+        manual.stopLoss && manual.stopLoss > 0 ? roundToIdxTick(manual.stopLoss, 'nearest') : null;
+    }
+    if (manual.targetPrice !== undefined) {
+      targetPrice =
+        manual.targetPrice && manual.targetPrice > 0 ? roundToIdxTick(manual.targetPrice, 'nearest') : null;
+    }
+    if (params.side === 'BUY' && stopLoss !== null && stopLoss >= limitPrice) {
+      throw new Error('Stop Loss untuk order BUY harus lebih rendah dari harga entry/limit.');
+    }
+    if (params.side === 'BUY' && targetPrice !== null && targetPrice <= limitPrice) {
+      throw new Error('Target Profit (TP) untuk order BUY harus lebih tinggi dari harga entry/limit.');
+    }
+  }
+
   if (params.side === 'SELL') {
     const existing = state.positions.find((p) => p.ticker === analysis.stock.ticker);
     if (!existing || existing.shares <= 0) {
       throw new Error(`Tidak ada posisi Paper Trading aktif pada ${analysis.stock.ticker} untuk dijual (short selling tidak diizinkan).`);
     }
-    shares = existing.shares;
-    lots = existing.lots;
+    if (manual) {
+      if (shares > existing.shares) {
+        throw new Error(
+          `Jumlah jual ${lots} lot melebihi kepemilikan Paper Trading (${existing.lots} lot pada ${analysis.stock.ticker}).`
+        );
+      }
+    } else {
+      shares = existing.shares;
+      lots = existing.lots;
+    }
   }
 
   if (shares < state.mandate.idxLotSize) {
     throw new Error('Ukuran posisi hasil perhitungan risiko di bawah 1 lot BEI (100 lembar).');
   }
 
-  const limitPrice = roundToIdxTick(analysis.stock.close, 'nearest');
   const notional = shares * limitPrice;
   const feePct = params.side === 'BUY' ? state.mandate.buyFeePct : state.mandate.sellFeeTaxPct;
   const estimatedCostIdr = Math.round((notional * feePct) / 100);
+
+  if (params.side === 'BUY' && notional + estimatedCostIdr > state.paperCashIdr) {
+    throw new Error(
+      `Estimasi nilai order + biaya (Rp ${Math.round(notional + estimatedCostIdr).toLocaleString('id-ID')}) melampaui kas Paper Trading (Rp ${Math.round(state.paperCashIdr).toLocaleString('id-ID')}).`
+    );
+  }
+
+  const riskAmountIdr =
+    params.side === 'BUY' && stopLoss !== null && limitPrice > stopLoss
+      ? Math.round((limitPrice - stopLoss) * shares)
+      : sig.risk.risk_per_trade ?? 0;
+
+  const thesisText = manual
+    ? `[Order Simulator ${manual.orderType}] ${params.side} ${lots} lot ${analysis.stock.ticker} @ ${formatIdrPlain(limitPrice)}${manual.note?.trim() ? ` — ${manual.note.trim()}` : ''}`
+    : sig.thesis;
 
   const proposal: AlgoPaperProposal = {
     proposalId: `PROP-${analysis.stock.ticker}-${Date.now().toString(36).toUpperCase().slice(-5)}`,
@@ -2013,12 +2080,14 @@ export async function createPaperProposalService(params: {
     strategyVersion: sig.strategy.version,
     quantityShares: shares,
     quantityLots: lots,
+    orderType: manual?.orderType ?? 'MARKET',
+    isManualTicket: Boolean(manual),
     limitPrice,
-    stopLoss: sig.stop_loss,
-    targetPrice: sig.targets[0]?.price ?? null,
+    stopLoss,
+    targetPrice,
     estimatedCostIdr,
-    riskAmountIdr: sig.risk.risk_per_trade ?? 0,
-    thesis: sig.thesis,
+    riskAmountIdr,
+    thesis: thesisText,
     status: 'PENDING_APPROVAL',
     decidedBy: null,
     decidedAt: null,
@@ -2033,12 +2102,16 @@ export async function createPaperProposalService(params: {
     state,
     params.actor,
     'HUMAN_APPROVAL_GATE',
-    'PAPER_PROPOSAL_CREATED',
-    `Trade Proposal ${proposal.proposalId} (${proposal.side} ${proposal.quantityLots} lot ${proposal.ticker} @ Rp ${proposal.limitPrice.toLocaleString('id-ID')}) menunggu persetujuan manusia.`,
+    manual ? 'SIMULATOR_ORDER_PROPOSAL_CREATED' : 'PAPER_PROPOSAL_CREATED',
+    `Trade Proposal ${proposal.proposalId} (${proposal.orderType} ${proposal.side} ${proposal.quantityLots} lot ${proposal.ticker} @ Rp ${proposal.limitPrice.toLocaleString('id-ID')}) menunggu persetujuan manusia.`,
     { ticker: proposal.ticker, strategyId: proposal.strategyId, verdict: 'PENDING_APPROVAL' }
   );
   saveState(state);
   return proposal;
+}
+
+function formatIdrPlain(v: number): string {
+  return `Rp ${Math.round(v).toLocaleString('id-ID')}`;
 }
 
 export async function decidePaperProposalService(params: {
@@ -2091,7 +2164,11 @@ export async function decidePaperProposalService(params: {
   ) {
     throw new Error('Persetujuan diblokir: data pasar berubah menjadi INSUFFICIENT sebelum eksekusi paper.');
   }
-  if (prop.side === 'BUY' && approvalAnalysis.signal.risk.risk_gate === 'RISK_BLOCKED') {
+  if (
+    prop.side === 'BUY' &&
+    !prop.isManualTicket &&
+    approvalAnalysis.signal.risk.risk_gate === 'RISK_BLOCKED'
+  ) {
     throw new Error('Persetujuan diblokir ulang oleh Risk Engine (RISK BLOCKED).');
   }
 
@@ -2100,12 +2177,24 @@ export async function decidePaperProposalService(params: {
   const strategy = state.strategies.find((s) => s.strategyId === prop.strategyId);
   const assumedSlippageBps = strategy?.costAssumptions.slippageBps ?? 15;
   const slipRatio = assumedSlippageBps / 10_000;
+  const isLimitOrder = prop.orderType === 'LIMIT' && prop.limitPrice > 0;
+  const rawFill =
+    prop.side === 'BUY'
+      ? isLimitOrder
+        ? Math.min(marketPrice * (1 + slipRatio), prop.limitPrice)
+        : marketPrice * (1 + slipRatio)
+      : isLimitOrder
+        ? Math.max(marketPrice * (1 - slipRatio), prop.limitPrice)
+        : Math.max(1, marketPrice * (1 - slipRatio));
+
   const fillPrice =
     prop.side === 'BUY'
-      ? roundToIdxTick(marketPrice * (1 + slipRatio), 'ceil')
-      : roundToIdxTick(Math.max(1, marketPrice * (1 - slipRatio)), 'floor');
+      ? roundToIdxTick(rawFill, isLimitOrder ? 'nearest' : 'ceil')
+      : roundToIdxTick(Math.max(1, rawFill), isLimitOrder ? 'nearest' : 'floor');
+
+  const slippageRef = isLimitOrder ? prop.limitPrice : marketPrice;
   const actualSlippageBps =
-    marketPrice > 0 ? Number((Math.abs((fillPrice - marketPrice) / marketPrice) * 10_000).toFixed(1)) : 0;
+    slippageRef > 0 ? Number((Math.abs((fillPrice - slippageRef) / slippageRef) * 10_000).toFixed(1)) : 0;
 
   if (actualSlippageBps > state.mandate.maxSlippageBps * 2) {
     throw new Error(
@@ -2224,11 +2313,161 @@ export async function decidePaperProposalService(params: {
     params.actor,
     'PAPER_EXECUTION',
     'PAPER_ORDER_FILLED',
-    `SIMULASI PAPER FILL ${prop.proposalId}: ${prop.side} ${prop.quantityLots} lot ${prop.ticker} @ Rp ${fillPrice.toLocaleString('id-ID')} (Fee Rp ${feesIdr.toLocaleString('id-ID')}, Slippage ${actualSlippageBps} bps). Disetujui oleh ${params.actor}.`,
+    `SIMULASI PAPER FILL ${prop.proposalId}: ${prop.orderType ?? 'MARKET'} ${prop.side} ${prop.quantityLots} lot ${prop.ticker} @ Rp ${fillPrice.toLocaleString('id-ID')} (Fee Rp ${feesIdr.toLocaleString('id-ID')}, Slippage ${actualSlippageBps} bps). Disetujui oleh ${params.actor}.`,
     { ticker: prop.ticker, strategyId: prop.strategyId, verdict: 'APPROVED_EXECUTED' }
   );
   saveState(state);
   return prop;
+}
+
+export async function batchDecidePaperProposalsService(params: {
+  proposalIds?: string[];
+  decision: 'APPROVE' | 'REJECT';
+  note?: string;
+  actor: string;
+}) {
+  const state = loadState();
+  const targetIds =
+    params.proposalIds && params.proposalIds.length > 0
+      ? params.proposalIds
+      : state.proposals.filter((p) => p.status === 'PENDING_APPROVAL').map((p) => p.proposalId);
+
+  const processed: AlgoPaperProposal[] = [];
+  const errors: Array<{ proposalId: string; error: string }> = [];
+
+  for (const proposalId of targetIds) {
+    try {
+      const updated = await decidePaperProposalService({
+        proposalId,
+        decision: params.decision,
+        note: params.note,
+        actor: params.actor,
+      });
+      processed.push(updated);
+    } catch (err) {
+      errors.push({
+        proposalId,
+        error: err instanceof Error ? err.message : 'Gagal memproses proposal.',
+      });
+    }
+  }
+
+  return {
+    decision: params.decision,
+    processedCount: processed.length,
+    errorCount: errors.length,
+    processed,
+    errors,
+  };
+}
+
+export async function simulatePaperBracketsService(params: {
+  actor: string;
+  priceOverrides?: Record<string, number>;
+}) {
+  const state = loadState();
+  if (state.config.killSwitchActive) {
+    throw new Error('Kill Switch sedang AKTIF. Simulasi bracket exit dihentikan.');
+  }
+
+  const triggeredProposals: AlgoPaperProposal[] = [];
+  const checkedPositions: Array<{
+    ticker: string;
+    evaluatedPrice: number;
+    stopLoss: number | null;
+    targetPrice: number | null;
+    trigger: 'STOP_LOSS' | 'TAKE_PROFIT' | 'HOLDING';
+  }> = [];
+
+  for (const pos of state.positions) {
+    const override = params.priceOverrides?.[pos.ticker];
+    let evaluatedPrice = override && Number.isFinite(override) && override > 0 ? override : pos.currentPrice;
+    if (!override) {
+      const { stock } = await fetchStockBundle(pos.ticker);
+      if (stock?.close && stock.close > 0) {
+        evaluatedPrice = stock.close;
+      }
+    }
+    pos.currentPrice = evaluatedPrice;
+    pos.marketValueIdr = Math.round(pos.shares * evaluatedPrice);
+    pos.unrealizedPnlIdr = Math.round((evaluatedPrice - pos.avgEntryPrice) * pos.shares);
+    pos.unrealizedPnlPct = Number((((evaluatedPrice - pos.avgEntryPrice) / pos.avgEntryPrice) * 100).toFixed(2));
+
+    let trigger: 'STOP_LOSS' | 'TAKE_PROFIT' | 'HOLDING' = 'HOLDING';
+    if (pos.stopLoss !== null && evaluatedPrice <= pos.stopLoss) {
+      trigger = 'STOP_LOSS';
+    } else if (pos.targetPrice !== null && evaluatedPrice >= pos.targetPrice) {
+      trigger = 'TAKE_PROFIT';
+    }
+
+    checkedPositions.push({
+      ticker: pos.ticker,
+      evaluatedPrice,
+      stopLoss: pos.stopLoss,
+      targetPrice: pos.targetPrice,
+      trigger,
+    });
+
+    if (trigger !== 'HOLDING') {
+      const hasPendingSell = state.proposals.some(
+        (p) => p.status === 'PENDING_APPROVAL' && p.ticker === pos.ticker && p.side === 'SELL'
+      );
+      if (!hasPendingSell && state.proposals.filter((p) => p.status === 'PENDING_APPROVAL').length < state.mandate.maxOpenOrders) {
+        const limitPrice = roundToIdxTick(evaluatedPrice, 'nearest');
+        const notional = pos.shares * limitPrice;
+        const estimatedCostIdr = Math.round((notional * state.mandate.sellFeeTaxPct) / 100);
+        const proposal: AlgoPaperProposal = {
+          proposalId: `BRK-${pos.ticker}-${Date.now().toString(36).toUpperCase().slice(-5)}`,
+          signalId: `BRACKET-${trigger}-${pos.ticker}`,
+          idempotencyKey: `BRK-${pos.ticker}-${trigger}-${new Date().toISOString().slice(0, 16)}`,
+          createdAt: new Date().toISOString(),
+          ticker: pos.ticker,
+          exchange: pos.exchange,
+          side: 'SELL',
+          strategyId: pos.strategyId,
+          strategyVersion: '1.0',
+          quantityShares: pos.shares,
+          quantityLots: pos.lots,
+          orderType: 'MARKET',
+          isManualTicket: true,
+          limitPrice,
+          stopLoss: pos.stopLoss,
+          targetPrice: pos.targetPrice,
+          estimatedCostIdr,
+          riskAmountIdr: 0,
+          thesis:
+            trigger === 'STOP_LOSS'
+              ? `[Pemicu Stop-Loss Simulator] Harga ${pos.ticker} (${formatIdrPlain(evaluatedPrice)}) menyentuh Stop-Loss ${formatIdrPlain(pos.stopLoss ?? evaluatedPrice)}. Mengajukan exit pengaman modal.`
+              : `[Pemicu Take-Profit Simulator] Harga ${pos.ticker} (${formatIdrPlain(evaluatedPrice)}) mencapai Target Profit ${formatIdrPlain(pos.targetPrice ?? evaluatedPrice)}. Mengajukan realisasi profit.`,
+          status: 'PENDING_APPROVAL',
+          decidedBy: null,
+          decidedAt: null,
+          decisionNote: null,
+          fillPrice: null,
+          actualSlippageBps: null,
+          feesIdr: null,
+        };
+        state.proposals = [proposal, ...state.proposals].slice(0, 100);
+        triggeredProposals.push(proposal);
+        appendAudit(
+          state,
+          params.actor,
+          'RISK_ENGINE',
+          'BRACKET_TRIGGER_DETECTED',
+          `Bracket ${trigger} terpicu pada ${pos.ticker} @ ${formatIdrPlain(evaluatedPrice)}. Proposal SELL ${proposal.proposalId} dikirim ke Human Approval Gate.`,
+          { ticker: pos.ticker, strategyId: pos.strategyId, verdict: 'PENDING_APPROVAL' }
+        );
+      }
+    }
+  }
+
+  saveState(state);
+  return {
+    checkedCount: checkedPositions.length,
+    triggeredCount: triggeredProposals.length,
+    checkedPositions,
+    triggeredProposals,
+  };
 }
 
 export function resetPaperAccountService(actor: string) {

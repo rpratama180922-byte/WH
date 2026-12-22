@@ -19,6 +19,17 @@ import type {
   CloudScreenerCondition,
   RawCloudPortfolio,
 } from '../lib/firestoreStore.ts';
+import {
+  saveEncryptedOfflineVault,
+  readOfflineVaultMetadata,
+  exportEncryptedVaultEnvelope,
+  decryptOfflineVaultFile,
+  parseVaultEnvelopeInspection,
+  setSessionVaultPassphrase,
+  verifyStoredVaultPassphrase,
+  type OfflineVaultMetadata,
+  type VaultBackupInspection,
+} from '../lib/offlineStorage.ts';
 
 let fsStorePromise: Promise<typeof import('../lib/firestoreStore.ts')> | null = null;
 function getFirestoreStore() {
@@ -476,6 +487,23 @@ interface TerminalContextValue {
   notify: (type: 'info' | 'success' | 'error', text: string) => void;
   toasts: ToastMessage[];
   dismissToast: (id: string) => void;
+  offlineVault: OfflineVaultMetadata;
+  offlineSyncing: boolean;
+  syncOfflineVaultNow: (opts?: { silent?: boolean }) => Promise<void>;
+  downloadEncryptedOfflineBackup: () => void;
+  setOfflineVaultPassphrase: (passphrase: string | null) => Promise<void>;
+  unlockOfflineVaultPassphrase: (passphrase: string) => Promise<boolean>;
+  inspectOfflineVaultBackup: (rawJson: string) => VaultBackupInspection;
+  restoreOfflineVaultFromFile: (
+    rawJson: string,
+    passphrase?: string
+  ) => Promise<{
+    portfoliosRestored: number;
+    transactionsRestored: number;
+    watchlistsRestored: number;
+    thesesRestored: number;
+    notesRestored: number;
+  }>;
 }
 
 const DEFAULT_SETTINGS: UserSettingsData = {
@@ -570,6 +598,11 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
   );
   const [lastBacktestResult, setLastBacktestResult] = useState<Record<string, unknown> | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [offlineVault, setOfflineVault] = useState<OfflineVaultMetadata>(() =>
+    readOfflineVaultMetadata(initialWorkspace.activeId)
+  );
+  const [offlineSyncing, setOfflineSyncing] = useState(false);
+  const offlineSyncTimerRef = useRef<number | null>(null);
 
   const [dbPortfolioAlertRules, setDbPortfolioAlertRules] = useState<PortfolioAlertRule[]>([]);
   const [dbPortfolioNotifications, setDbPortfolioNotifications] = useState<PortfolioNotificationEvent[]>([]);
@@ -2735,6 +2768,416 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
     [portfolioNotifications]
   );
 
+  useEffect(() => {
+    setOfflineVault(readOfflineVaultMetadata(workspaceUser.id));
+  }, [workspaceUser.id]);
+
+  const syncOfflineVaultNow = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      setOfflineSyncing(true);
+      try {
+        const meta = await saveEncryptedOfflineVault(workspaceUser.id, {
+          activePortfolioId,
+          portfolios,
+          watchlists,
+          alerts,
+          theses,
+          notes,
+        });
+        setOfflineVault(meta);
+        if (!opts?.silent) {
+          notify(
+            'success',
+            `Brankas offline terenkripsi (${meta.algorithm}) tersinkronisasi: ${meta.portfolioCount} portofolio, ${meta.transactionCount} transaksi.`
+          );
+        }
+      } catch (err) {
+        if (!opts?.silent) {
+          notify(
+            'error',
+            err instanceof Error ? err.message : 'Gagal mengenkripsi brankas offline portofolio.'
+          );
+        }
+      } finally {
+        setOfflineSyncing(false);
+      }
+    },
+    [workspaceUser.id, activePortfolioId, portfolios, watchlists, alerts, theses, notes, notify]
+  );
+
+  const downloadEncryptedOfflineBackup = useCallback(() => {
+    const raw = exportEncryptedVaultEnvelope(workspaceUser.id);
+    if (!raw) {
+      notify('error', 'Brankas offline belum tersedia. Sinkronkan portofolio terlebih dahulu.');
+      return;
+    }
+    try {
+      const blob = new Blob([raw], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.download = `wealthrio-vault-${workspaceUser.id}-${dateStr}.wtvault.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      notify('success', 'Cadangan brankas terenkripsi (.wtvault.json) berhasil diunduh.');
+    } catch {
+      notify('error', 'Gagal mengunduh file cadangan brankas offline.');
+    }
+  }, [workspaceUser.id, notify]);
+
+  const setOfflineVaultPassphrase = useCallback(
+    async (passphrase: string | null) => {
+      const clean = passphrase?.trim() || null;
+      if (clean && clean.length < 6) {
+        const err = new Error('Kata sandi brankas minimal 6 karakter.');
+        notify('error', err.message);
+        throw err;
+      }
+      setSessionVaultPassphrase(workspaceUser.id, clean);
+      setOfflineSyncing(true);
+      try {
+        const meta = await saveEncryptedOfflineVault(workspaceUser.id, {
+          activePortfolioId,
+          portfolios,
+          watchlists,
+          alerts,
+          theses,
+          notes,
+        });
+        setOfflineVault(meta);
+        notify(
+          'success',
+          clean
+            ? 'Sandi brankas PBKDF2-SHA256 aktif. Seluruh cadangan offline sekarang terkunci kata sandi.'
+            : 'Kunci kata sandi dinonaktifkan; brankas kembali menggunakan kunci perangkat AES-GCM-256.'
+        );
+      } finally {
+        setOfflineSyncing(false);
+      }
+    },
+    [workspaceUser.id, activePortfolioId, portfolios, watchlists, alerts, theses, notes, notify]
+  );
+
+  const unlockOfflineVaultPassphrase = useCallback(
+    async (passphrase: string): Promise<boolean> => {
+      const clean = passphrase.trim();
+      if (!clean) {
+        notify('error', 'Masukkan kata sandi brankas offline.');
+        return false;
+      }
+      const ok = await verifyStoredVaultPassphrase(workspaceUser.id, clean);
+      if (!ok) {
+        notify('error', 'Kata sandi brankas salah.');
+        return false;
+      }
+      const meta = await saveEncryptedOfflineVault(workspaceUser.id, {
+        activePortfolioId,
+        portfolios,
+        watchlists,
+        alerts,
+        theses,
+        notes,
+      });
+      setOfflineVault(meta);
+      notify('success', 'Brankas offline berhasil dibuka dan disinkronkan.');
+      return true;
+    },
+    [workspaceUser.id, activePortfolioId, portfolios, watchlists, alerts, theses, notes, notify]
+  );
+
+  const inspectOfflineVaultBackup = useCallback(
+    (rawJson: string): VaultBackupInspection => parseVaultEnvelopeInspection(rawJson),
+    []
+  );
+
+  const restoreOfflineVaultFromFile = useCallback(
+    async (rawJson: string, passphrase?: string) => {
+      const snapshot = await decryptOfflineVaultFile(rawJson, passphrase);
+      if (passphrase?.trim()) {
+        setSessionVaultPassphrase(workspaceUser.id, passphrase.trim());
+      }
+
+      const uid = cloudUidRef.current;
+      const fsStore = uid ? await getFirestoreStore() : null;
+
+      let portfoliosRestored = 0;
+      let transactionsRestored = 0;
+      let watchlistsRestored = 0;
+      let thesesRestored = 0;
+      let notesRestored = 0;
+
+      // 1. Restore portfolios & transactions idempotently
+      const existingByName = new Map(portfolios.map((p) => [p.name.trim().toLowerCase(), p]));
+      const backupPortfolios = Array.isArray(snapshot.portfolios)
+        ? (snapshot.portfolios as Array<Partial<PortfolioRecord>>)
+        : [];
+
+      let lastRestoredPortfolioId: string | null = null;
+      for (const bp of backupPortfolios) {
+        const cleanName = String(bp?.name ?? '').trim();
+        if (!cleanName) continue;
+
+        const matched = existingByName.get(cleanName.toLowerCase());
+        let targetPid = matched?.id ?? '';
+
+        if (!targetPid) {
+          if (uid && fsStore) {
+            targetPid = await fsStore.createCloudPortfolio(uid, {
+              name: cleanName,
+              description: bp.description ?? undefined,
+              strategyType: bp.strategyType || 'CORE_VALUE',
+              costBasisMethod: bp.costBasisMethod === 'FIFO' ? 'FIFO' : 'AVG_COST',
+            });
+          } else {
+            const created = await apiFetch<{ id: string }>('/api/portfolios', {
+              method: 'POST',
+              body: JSON.stringify({
+                name: cleanName,
+                description: bp.description ?? undefined,
+                strategyType: bp.strategyType || 'CORE_VALUE',
+                costBasisMethod: bp.costBasisMethod === 'FIFO' ? 'FIFO' : 'AVG_COST',
+              }),
+            });
+            targetPid = created.id;
+          }
+          portfoliosRestored++;
+        }
+
+        lastRestoredPortfolioId = targetPid;
+
+        const existingTxKeys = new Set(
+          (matched?.transactions ?? []).map(
+            (t) =>
+              `${t.txType}|${(t.symbol ?? '').toUpperCase()}|${String(t.txDate).slice(0, 10)}|${Number(t.units)}|${Number(t.price)}`
+          )
+        );
+
+        const sortedTxs = [...(Array.isArray(bp.transactions) ? bp.transactions : [])].sort((a, b) =>
+          String(a.txDate).localeCompare(String(b.txDate))
+        );
+
+        for (const tx of sortedTxs) {
+          const txKey = `${tx.txType}|${(tx.symbol ?? '').toUpperCase()}|${String(tx.txDate).slice(0, 10)}|${Number(tx.units)}|${Number(tx.price)}`;
+          if (existingTxKeys.has(txKey)) continue;
+          existingTxKeys.add(txKey);
+
+          const sym = tx.symbol ? String(tx.symbol).toUpperCase() : null;
+          if (uid && fsStore) {
+            const matchedStock = sym ? stocks.find((s) => s.symbol === sym) : null;
+            await fsStore.addCloudTransaction(uid, {
+              portfolioId: targetPid,
+              symbol: sym,
+              txType: tx.txType,
+              txDate: String(tx.txDate).slice(0, 10),
+              units: Number(tx.units),
+              price: Number(tx.price),
+              feeAmount: Number(tx.feeAmount ?? 0),
+              taxAmount: Number(tx.taxAmount ?? 0),
+              splitRatio: tx.splitRatio ?? null,
+              notes: tx.notes ?? null,
+              assetName: tx.assetName ?? matchedStock?.name ?? null,
+              sectorName: tx.sectorName ?? matchedStock?.sectorName ?? null,
+            });
+          } else {
+            await apiFetch('/api/transactions', {
+              method: 'POST',
+              body: JSON.stringify({
+                portfolioId: targetPid,
+                symbol: sym,
+                txType: tx.txType,
+                txDate: String(tx.txDate).slice(0, 10),
+                units: Number(tx.units),
+                price: Number(tx.price),
+                feeAmount: Number(tx.feeAmount ?? 0),
+                taxAmount: Number(tx.taxAmount ?? 0),
+                splitRatio: tx.splitRatio ?? null,
+                notes: tx.notes ?? null,
+              }),
+            });
+          }
+          transactionsRestored++;
+        }
+
+        if (Array.isArray(bp.targets) && bp.targets.length > 0 && targetPid) {
+          if (uid && fsStore) {
+            await fsStore.saveCloudPortfolioTargets(uid, targetPid, bp.targets);
+          } else {
+            await apiFetch(`/api/portfolios/${targetPid}/targets`, {
+              method: 'PUT',
+              body: JSON.stringify({ targets: bp.targets }),
+            });
+          }
+        }
+      }
+
+      // 2. Restore watchlist symbols
+      const backupWatchlists = Array.isArray(snapshot.watchlists)
+        ? (snapshot.watchlists as Array<{ name?: string; items?: Array<{ symbol?: string; targetBuyPrice?: number | null; note?: string | null }> }>)
+        : [];
+      const primaryWatchlist = watchlists[0];
+      const existingWlSymbols = new Set(
+        watchlists.flatMap((w) => w.items.map((it) => it.symbol.toUpperCase()))
+      );
+      let targetWatchlistId = primaryWatchlist?.id ?? '';
+
+      for (const bw of backupWatchlists) {
+        const items = Array.isArray(bw.items) ? bw.items : [];
+        for (const item of items) {
+          const sym = String(item.symbol ?? '').trim().toUpperCase();
+          if (!sym || existingWlSymbols.has(sym)) continue;
+          existingWlSymbols.add(sym);
+
+          if (uid && fsStore) {
+            if (!targetWatchlistId) {
+              targetWatchlistId = await fsStore.createCloudWatchlist(uid, {
+                name: bw.name || 'Daftar Pantauan Utama',
+              });
+            }
+            const st = stocks.find((s) => s.symbol === sym);
+            await fsStore.addCloudWatchlistItem(uid, targetWatchlistId, {
+              symbol: sym,
+              name: st?.name ?? sym,
+              targetBuyPrice: item.targetBuyPrice ?? undefined,
+              note: item.note ?? undefined,
+            });
+            watchlistsRestored++;
+          } else if (targetWatchlistId) {
+            await apiFetch(`/api/watchlists/${targetWatchlistId}/items`, {
+              method: 'POST',
+              body: JSON.stringify({
+                symbol: sym,
+                targetBuyPrice: item.targetBuyPrice ?? undefined,
+                note: item.note ?? undefined,
+              }),
+            });
+            watchlistsRestored++;
+          }
+        }
+      }
+
+      // 3. Restore investment theses
+      const existingThesisKeys = new Set(
+        theses.map((t) => `${(t.symbol ?? '').toUpperCase()}|${t.title.trim().toLowerCase()}`)
+      );
+      const backupTheses = Array.isArray(snapshot.theses)
+        ? (snapshot.theses as Array<Omit<ThesisRecord, 'id' | 'status' | 'createdAt'>>)
+        : [];
+      for (const th of backupTheses) {
+        if (!th?.title) continue;
+        const tKey = `${(th.symbol ?? '').toUpperCase()}|${th.title.trim().toLowerCase()}`;
+        if (existingThesisKeys.has(tKey)) continue;
+        existingThesisKeys.add(tKey);
+        if (uid && fsStore) {
+          await fsStore.createCloudThesis(uid, th);
+        } else {
+          await apiFetch('/api/journal/theses', { method: 'POST', body: JSON.stringify(th) });
+        }
+        thesesRestored++;
+      }
+
+      // 4. Restore research notes
+      const existingNoteKeys = new Set(
+        notes.map((n) => `${(n.symbol ?? '').toUpperCase()}|${n.title.trim().toLowerCase()}`)
+      );
+      const backupNotes = Array.isArray(snapshot.notes)
+        ? (snapshot.notes as Array<{ symbol?: string | null; title?: string; category?: string; content?: string; tags?: string[] }>)
+        : [];
+      for (const nt of backupNotes) {
+        if (!nt?.title || !nt?.content) continue;
+        const nKey = `${(nt.symbol ?? '').toUpperCase()}|${nt.title.trim().toLowerCase()}`;
+        if (existingNoteKeys.has(nKey)) continue;
+        existingNoteKeys.add(nKey);
+        const payload = {
+          symbol: nt.symbol ?? null,
+          title: nt.title,
+          category: nt.category || 'RISET',
+          content: nt.content,
+          tags: Array.isArray(nt.tags) ? nt.tags : [],
+        };
+        if (uid && fsStore) {
+          await fsStore.createCloudNote(uid, payload);
+        } else {
+          await apiFetch('/api/journal/notes', { method: 'POST', body: JSON.stringify(payload) });
+        }
+        notesRestored++;
+      }
+
+      await Promise.all([refreshPortfolios(), refreshWatchlists(), refreshJournal()]);
+      if (lastRestoredPortfolioId) {
+        setActivePortfolioId(lastRestoredPortfolioId);
+      }
+
+      notify(
+        'success',
+        `Pemulihan vault selesai: ${portfoliosRestored} portofolio baru, ${transactionsRestored} transaksi, ${watchlistsRestored} watchlist, ${thesesRestored + notesRestored} riset.`
+      );
+
+      return {
+        portfoliosRestored,
+        transactionsRestored,
+        watchlistsRestored,
+        thesesRestored,
+        notesRestored,
+      };
+    },
+    [
+      workspaceUser.id,
+      portfolios,
+      watchlists,
+      theses,
+      notes,
+      stocks,
+      apiFetch,
+      refreshPortfolios,
+      refreshWatchlists,
+      refreshJournal,
+      notify,
+    ]
+  );
+
+  // Automatic debounced AES-GCM-256 encrypted offline sync whenever portfolio/workspace state updates
+  useEffect(() => {
+    if (!canLoadWorkspaceData || !cloudAuthReady || authLoading) return;
+    const hasWorkspaceContent =
+      portfolios.length > 0 ||
+      watchlists.length > 0 ||
+      theses.length > 0 ||
+      notes.length > 0;
+    const existingMeta = readOfflineVaultMetadata(workspaceUser.id);
+    if (!hasWorkspaceContent && existingMeta.portfolioCount > 0) {
+      return;
+    }
+    if (offlineSyncTimerRef.current !== null) {
+      window.clearTimeout(offlineSyncTimerRef.current);
+    }
+    offlineSyncTimerRef.current = window.setTimeout(() => {
+      offlineSyncTimerRef.current = null;
+      void syncOfflineVaultNow({ silent: true });
+    }, 650);
+
+    return () => {
+      if (offlineSyncTimerRef.current !== null) {
+        window.clearTimeout(offlineSyncTimerRef.current);
+        offlineSyncTimerRef.current = null;
+      }
+    };
+  }, [
+    canLoadWorkspaceData,
+    cloudAuthReady,
+    authLoading,
+    workspaceUser.id,
+    activePortfolioId,
+    portfolios,
+    watchlists,
+    alerts,
+    theses,
+    notes,
+    syncOfflineVaultNow,
+  ]);
+
   return (
     <TerminalContext.Provider
       value={{
@@ -2826,6 +3269,14 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
         notify,
         toasts,
         dismissToast,
+        offlineVault,
+        offlineSyncing,
+        syncOfflineVaultNow,
+        downloadEncryptedOfflineBackup,
+        setOfflineVaultPassphrase,
+        unlockOfflineVaultPassphrase,
+        inspectOfflineVaultBackup,
+        restoreOfflineVaultFromFile,
       }}
     >
       {children}

@@ -66,7 +66,7 @@ export function QuantResearchReportModal({
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={() => exportQuantReportPDF(backtest, strategy)}
+              onClick={() => void exportQuantReportPDF(backtest, strategy)}
               className="wt-btn-primary !h-7 !px-2.5 text-[10.5px]"
             >
               <FileText className="w-3.5 h-3.5" />

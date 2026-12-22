@@ -29,6 +29,12 @@ import {
 } from '../data/systemWorkflowTextbook.ts';
 import { SystemTextbookReader } from '../components/learning/SystemTextbookReader.tsx';
 import { SemanticLegendBar } from '../components/ui/SemanticLegend.tsx';
+import { TheoryInteractiveChart } from '../components/learning/TheoryInteractiveChart.tsx';
+import {
+  getLearningModuleDiagram,
+  getTheoryTopicDiagram,
+} from '../lib/theoryDiagramPresets.ts';
+import { DcfInteractiveWidget } from '../components/learning/DcfInteractiveWidget.tsx';
 
 type LearningTab = 'textbook' | 'modules' | 'theory' | 'exercises' | 'capstone';
 
@@ -79,6 +85,7 @@ export function LearningHubPage() {
 
   // Theory & Glossary filters
   const [theoryQuery, setTheoryQuery] = useState('');
+  const [activeTheoryTopicNum, setActiveTheoryTopicNum] = useState<number>(THEORY_CURRICULUM_TOPICS[0]?.number ?? 1);
   const [glossaryCategory, setGlossaryCategory] = useState<'ALL' | 'IDX_MARKET' | 'VALUATION' | 'QUANT_RISK' | 'SYSTEM'>('ALL');
   const [glossaryQuery, setGlossaryQuery] = useState('');
 
@@ -301,6 +308,18 @@ export function LearningHubPage() {
 
   const isModuleCompleted = progress.completedModuleIds.includes(activeModule.id);
   const trackLabel = LEARNING_TRACKS.find((t) => t.id === activeModule.track)?.label ?? activeModule.track;
+  const activeModuleDiagram = useMemo(
+    () => getLearningModuleDiagram(activeModule.id),
+    [activeModule.id]
+  );
+  const activeTheoryTopic = useMemo(
+    () => THEORY_CURRICULUM_TOPICS.find((t) => t.number === activeTheoryTopicNum) ?? THEORY_CURRICULUM_TOPICS[0],
+    [activeTheoryTopicNum]
+  );
+  const activeTheoryDiagram = useMemo(
+    () => getTheoryTopicDiagram(activeTheoryTopic.number, activeTheoryTopic.topic),
+    [activeTheoryTopic.number, activeTheoryTopic.topic]
+  );
 
   return (
     <div className="space-y-4" data-testid="learning-hub-page">
@@ -610,6 +629,22 @@ export function LearningHubPage() {
                     </div>
                   </div>
 
+                  {/* Interactive Real-Time Diagram Widget */}
+                  <div className="space-y-3" data-testid="module-interactive-diagram">
+                    <TheoryInteractiveChart
+                      chartKind={activeModuleDiagram.chartKind}
+                      title={activeModuleDiagram.title}
+                      subtitle={activeModuleDiagram.subtitle}
+                      sliders={activeModuleDiagram.sliders}
+                      accentHex={activeModuleDiagram.accentHex}
+                      resetKey={`module-${activeModule.id}`}
+                      height={260}
+                    />
+                    {activeModule.id === 'valuation-dcf-ddm' && (
+                      <DcfInteractiveWidget />
+                    )}
+                  </div>
+
                   {/* C. Mathematical Methodology */}
                   <div className="p-3.5 rounded-xl border border-[#E2E7F0]/80 dark:border-[#232A3B] bg-[#F5F7FA]/75 dark:bg-[#0B0D13]/65 space-y-2">
                     <div className="flex items-center gap-1.5 font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
@@ -782,36 +817,78 @@ export function LearningHubPage() {
             </div>
           </Panel>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
-            {filteredTheory.map((t) => (
-              <Panel key={t.number} variant="bento" className="p-3.5 flex flex-col justify-between gap-2.5">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono text-[#475569] dark:text-[#8C95AA]">
-                    <span>Topik {String(t.number).padStart(2, '0')}</span>
-                    <span className={PROVENANCE_TONE[t.provenance]}>{t.provenance}</span>
-                  </div>
-                  <h3 className="font-heading text-xs sm:text-[13px] font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
-                    {t.topic}
-                  </h3>
-                  <p className="text-[11px] text-[#475569] dark:text-[#8C95AA] leading-relaxed">
-                    {t.theorySummary}
-                  </p>
-                </div>
+          {/* Real-Time Interactive Diagram for Selected Theory Topic */}
+          <div id="theory-topic-live-diagram" className="space-y-3" data-testid="theory-topic-live-diagram">
+            <TheoryInteractiveChart
+              chartKind={activeTheoryDiagram.chartKind}
+              title={activeTheoryDiagram.title}
+              subtitle={activeTheoryDiagram.subtitle}
+              sliders={activeTheoryDiagram.sliders}
+              accentHex={activeTheoryDiagram.accentHex}
+              resetKey={`topic-${activeTheoryTopic.number}`}
+              height={265}
+            />
+            {activeTheoryTopic.number === 6 && <DcfInteractiveWidget />}
+          </div>
 
-                <div className="pt-2 border-t border-[#E2E7F0]/75 dark:border-[#232A3B]/80 space-y-1.5">
-                  <div className="text-[10.5px] text-[#475569] dark:text-[#8C95AA] leading-snug">
-                    {t.note}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+            {filteredTheory.map((t) => {
+              const isSelected = t.number === activeTheoryTopic.number;
+              return (
+                <Panel
+                  key={t.number}
+                  variant="bento"
+                  className={`p-3.5 flex flex-col justify-between gap-2.5 transition-colors ${
+                    isSelected ? 'border-[var(--wt-blue)]' : ''
+                  }`}
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono text-[#475569] dark:text-[#8C95AA]">
+                      <span>Topik {String(t.number).padStart(2, '0')}</span>
+                      <span className={PROVENANCE_TONE[t.provenance]}>{t.provenance}</span>
+                    </div>
+                    <h3 className="font-heading text-xs sm:text-[13px] font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
+                      {t.topic}
+                    </h3>
+                    <p className="text-[11px] text-[#475569] dark:text-[#8C95AA] leading-relaxed">
+                      {t.theorySummary}
+                    </p>
                   </div>
-                  <Link
-                    to={t.route}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--wt-blue)] hover:underline"
-                  >
-                    <span>{t.verifiedModule}</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </Link>
-                </div>
-              </Panel>
-            ))}
+
+                  <div className="pt-2 border-t border-[#E2E7F0]/75 dark:border-[#232A3B]/80 space-y-1.5">
+                    <div className="text-[10.5px] text-[#475569] dark:text-[#8C95AA] leading-snug">
+                      {t.note}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        data-testid={`open-topic-diagram-${t.number}`}
+                        onClick={() => {
+                          setActiveTheoryTopicNum(t.number);
+                          document
+                            .getElementById('theory-topic-live-diagram')
+                            ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                        }}
+                        className={`text-[11px] font-medium px-2 py-1 rounded-md border transition-colors ${
+                          isSelected
+                            ? 'bg-[var(--wt-blue-fill)] text-white border-transparent'
+                            : 'border-[var(--wt-border)] text-[var(--wt-text)] hover:bg-[var(--wt-elevated)]'
+                        }`}
+                      >
+                        {isSelected ? 'Diagram Aktif' : 'Simulasikan Chart'}
+                      </button>
+                      <Link
+                        to={t.route}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--wt-blue)] hover:underline"
+                      >
+                        <span>{t.verifiedModule}</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </Link>
+                    </div>
+                  </div>
+                </Panel>
+              );
+            })}
           </div>
         </div>
       )}

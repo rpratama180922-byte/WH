@@ -1128,13 +1128,13 @@ export function ReportsPage() {
     notify('success', 'CSV Audit Arus Kas & Biaya Bulanan berhasil diunduh.');
   };
 
-  const handlePdf = () => {
+  const handlePdf = async () => {
     const bRets: number[] = [];
     for (let i = 1; i < ihsgBars.length; i++) {
       bRets.push(ihsgBars[i - 1].close > 0 ? ihsgBars[i].close / ihsgBars[i - 1].close - 1 : 0);
     }
     const r = calculateRiskMetrics(bRets, bRets, 0.06);
-    exportPortfolioPDF(
+    await exportPortfolioPDF(
       activePortfolio,
       {
         volatilityPct: r.annualizedVolatilityPct,
@@ -1295,7 +1295,7 @@ function InstitutionalReportBuilderPanel() {
   const downloadFormat = (fmt: 'PDF' | 'XLSX' | 'CSV' | 'JSON' | 'HTML') => {
     if (!generated) return;
     if (fmt === 'PDF') {
-      exportInstitutionalReportPDF(generated);
+      void exportInstitutionalReportPDF(generated);
     } else if (fmt === 'JSON') {
       exportJsonFile(generated, `WealthRio_${generated.reportType}_${generated.symbol ?? 'PORT'}.json`);
     } else if (fmt === 'HTML') {

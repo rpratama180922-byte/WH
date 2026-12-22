@@ -6,6 +6,7 @@ import {
   Globe,
   ShieldAlert,
   BookOpenCheck,
+  GraduationCap,
   Database,
   Settings,
   Search,
@@ -68,6 +69,7 @@ import {
   TerminalScrollProgress,
 } from '../ui/MotionPrimitives.tsx';
 import { TransactionModal } from '../portfolio/TransactionModal.tsx';
+import { GoogleSheetsAutoSyncRunner } from '../portfolio/GoogleSheetsAutoSyncRunner.tsx';
 import { QUICK_TRADE_EVENT, type QuickTradePayload } from '../../lib/quickTrade.ts';
 import {
   resolveUnifiedModuleFromPath,
@@ -112,6 +114,12 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Akses Cepat & Pengetahuan',
     items: [
+      {
+        to: '/theory-hub',
+        label: 'Hub 2.000 Teori',
+        icon: GraduationCap,
+        matchPrefixes: ['/theory-hub'],
+      },
       {
         to: '/governance-center/knowledge',
         label: 'Pusat Pengetahuan & Rumus',
@@ -601,6 +609,7 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
                         location.pathname.startsWith('/learning') ||
                         location.pathname.startsWith('/academy') ||
                         location.pathname.startsWith('/visual-legend') ||
+                        location.pathname.startsWith('/theory-hub') ||
                         location.pathname.startsWith('/system-audit') ||
                         location.pathname.startsWith('/system-atlas') ||
                         location.pathname.startsWith('/settings');
@@ -1517,6 +1526,7 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
         sourceLabel={quickTrade?.sourceLabel ?? ''}
       />
       <DesktopBridge />
+      <GoogleSheetsAutoSyncRunner />
     </div>
   );
 }

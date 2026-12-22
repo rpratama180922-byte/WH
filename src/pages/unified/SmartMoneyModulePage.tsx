@@ -5,6 +5,7 @@ import { UNIFIED_MODULES } from '../../lib/core/platformArchitecture.ts';
 import { useQuantLab } from '../../context/QuantLabContext.tsx';
 import { ModuleWorkspaceShell } from '../../components/unified/ModuleWorkspaceShell.tsx';
 import { StockOpportunityPanel } from '../../components/unified/StockOpportunityPanel.tsx';
+import { ActivePortfolioSignalBridge } from '../../components/unified/ActivePortfolioSignalBridge.tsx';
 import { SmartMoneyLabPage } from '../SmartMoneyLabPage.tsx';
 
 const MODULE_04 = UNIFIED_MODULES[3];
@@ -50,6 +51,8 @@ export function SmartMoneyModulePage() {
             </div>
           </div>
         </div>
+
+        <ActivePortfolioSignalBridge mode="SMART_MONEY" />
 
         <SmartMoneyLabPage />
 

@@ -1,27 +1,60 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Building2, Calculator, Dna, FileSpreadsheet, Loader2, Microscope, Network, ShoppingCart, Sparkles } from 'lucide-react';
 import { UNIFIED_MODULES } from '../../lib/core/platformArchitecture.ts';
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import { useQuantLab } from '../../context/QuantLabContext.tsx';
+import { openQuickTrade } from '../../lib/quickTrade.ts';
+import { lazyWithRetry } from '../../lib/lazyWithRetry.ts';
 import { ModuleWorkspaceShell } from '../../components/unified/ModuleWorkspaceShell.tsx';
+import { TableSkeleton } from '../../components/ui/TerminalPrimitives.tsx';
 import { StockOpportunityPanel } from '../../components/unified/StockOpportunityPanel.tsx';
 import { EmitenThesisPanel } from '../../components/research/EmitenThesisPanel.tsx';
 import { PeerComparisonPanel } from '../../components/unified/PeerComparisonPanel.tsx';
 import { EsgCarbonMatrix } from '../../components/research/EsgCarbonMatrix.tsx';
 import { EarningsSentimentAnalyzer } from '../../components/research/EarningsSentimentAnalyzer.tsx';
 import { AltmanZScorePredictor } from '../../components/research/AltmanZScorePredictor.tsx';
-import { openQuickTrade } from '../../lib/quickTrade.ts';
 import { StockDetailPage } from '../MarketPages.tsx';
-import { ValuationPage, ResearchPage } from '../ResearchAndValuationPages.tsx';
-import { ResearchWorkbenchPage } from '../ResearchWorkbenchPage.tsx';
-import { CompanyIntelligenceProfilePage } from '../CompanyIntelligenceProfilePage.tsx';
-import { AdvancedFinancialCorporateIntelligencePage } from '../AdvancedFinancialCorporateIntelligencePage.tsx';
-import { FinancialDnaEconomicRealityIntelligencePage } from '../FinancialDnaEconomicRealityIntelligencePage.tsx';
-import { CorporateIntelligenceThesisMonitoringPage } from '../CorporateIntelligenceThesisMonitoringPage.tsx';
 import { buildEquityResearchDeckContext } from '../../lib/deckIntelligence/moduleContexts.ts';
+import {
+  CustomizableWidgets,
+  DEFAULT_RESEARCH_WIDGETS,
+  loadSavedWidgetOrder,
+  saveWidgetOrder,
+  type ResearchWidgetConfig,
+  type ResearchWidgetId,
+} from '../../components/dashboard/CustomizableWidgets.tsx';
+
+const ValuationPage = lazyWithRetry(() =>
+  import('../ResearchAndValuationPages.tsx').then((m) => ({ default: m.ValuationPage }))
+);
+const ResearchPage = lazyWithRetry(() =>
+  import('../ResearchAndValuationPages.tsx').then((m) => ({ default: m.ResearchPage }))
+);
+const ResearchWorkbenchPage = lazyWithRetry(() =>
+  import('../ResearchWorkbenchPage.tsx').then((m) => ({ default: m.ResearchWorkbenchPage }))
+);
+const CompanyIntelligenceProfilePage = lazyWithRetry(() =>
+  import('../CompanyIntelligenceProfilePage.tsx').then((m) => ({ default: m.CompanyIntelligenceProfilePage }))
+);
+const AdvancedFinancialCorporateIntelligencePage = lazyWithRetry(() =>
+  import('../AdvancedFinancialCorporateIntelligencePage.tsx').then((m) => ({
+    default: m.AdvancedFinancialCorporateIntelligencePage,
+  }))
+);
+const FinancialDnaEconomicRealityIntelligencePage = lazyWithRetry(() =>
+  import('../FinancialDnaEconomicRealityIntelligencePage.tsx').then((m) => ({
+    default: m.FinancialDnaEconomicRealityIntelligencePage,
+  }))
+);
+const CorporateIntelligenceThesisMonitoringPage = lazyWithRetry(() =>
+  import('../CorporateIntelligenceThesisMonitoringPage.tsx').then((m) => ({
+    default: m.CorporateIntelligenceThesisMonitoringPage,
+  }))
+);
 
 const MODULE_02 = UNIFIED_MODULES[1];
+const RESEARCH_WIDGETS_STORAGE_KEY = 'wt_research_overview_widgets_v1';
 
 export function EquityResearchModulePage({
   initialTab,
@@ -40,6 +73,13 @@ export function EquityResearchModulePage({
   const [activeTab, setActiveTab] = useState<string>(resolvedTab);
   const [enriching, setEnriching] = useState(false);
   const [enrichTick, setEnrichTick] = useState(0);
+  const [widgets, setWidgets] = useState<ResearchWidgetConfig[]>(() =>
+    loadSavedWidgetOrder(RESEARCH_WIDGETS_STORAGE_KEY, DEFAULT_RESEARCH_WIDGETS)
+  );
+
+  useEffect(() => {
+    saveWidgetOrder(RESEARCH_WIDGETS_STORAGE_KEY, widgets);
+  }, [widgets]);
 
   const urlSymbol = (symbolOverride || paramSymbol || searchParams.get('symbol') || activeSymbol || 'BBCA')
     .toUpperCase()
@@ -100,6 +140,9 @@ export function EquityResearchModulePage({
     }
   };
 
+  const selected = stocks.find((s) => s.symbol.toUpperCase() === urlSymbol);
+  const activeTabLabel = MODULE_02.subTabs.find((t) => t.id === activeTab)?.label ?? activeTab;
+
   const tickerToolbar = (
     <div className="flex items-center gap-1.5 flex-wrap">
       <label htmlFor="er-active-symbol" className="text-[11px] font-mono text-[var(--wt-muted)]">
@@ -118,6 +161,15 @@ export function EquityResearchModulePage({
         ))}
         {!stocks.some((s) => s.symbol === urlSymbol) && <option value={urlSymbol}>{urlSymbol}</option>}
       </select>
+      {activeTab === 'workspace' && (
+        <CustomizableWidgets
+          widgets={widgets}
+          onChange={setWidgets}
+          onReset={() => setWidgets(DEFAULT_RESEARCH_WIDGETS)}
+          title="Susunan & Visibilitas Widget Riset"
+          buttonTitle="Atur susunan dan visibilitas panel riset emiten"
+        />
+      )}
       <button
         type="button"
         onClick={handleEnrichModule2}
@@ -148,8 +200,6 @@ export function EquityResearchModulePage({
     </div>
   );
 
-  const selected = stocks.find((s) => s.symbol.toUpperCase() === urlSymbol);
-  const activeTabLabel = MODULE_02.subTabs.find((t) => t.id === activeTab)?.label ?? activeTab;
   const deckContext = buildEquityResearchDeckContext({
     activeTab,
     activeTabLabel,
@@ -157,17 +207,11 @@ export function EquityResearchModulePage({
     stock: selected as any,
   });
 
-  return (
-    <ModuleWorkspaceShell
-      module={MODULE_02}
-      activeTab={activeTab}
-      onSelectTab={handleTabChange}
-      rightToolbar={tickerToolbar}
-      deckContext={deckContext}
-    >
-      {activeTab === 'workspace' && (
-        <div className="space-y-3">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+  const renderWorkspaceWidget = (widgetId: ResearchWidgetId) => {
+    switch (widgetId) {
+      case 'module_cards':
+        return (
+          <div key={widgetId} className="grid grid-cols-2 lg:grid-cols-4 gap-2">
             {[
               { id: 'workspace', label: `Ringkasan Emiten 360 (${urlSymbol})`, sub: 'Profil, rasio, laporan & tesis', icon: Building2 },
               { id: 'intelligence', label: 'Intelijen Perusahaan', sub: 'DNA bisnis, kualitas laba, valuasi & tesis terpadu', icon: Microscope },
@@ -202,44 +246,95 @@ export function EquityResearchModulePage({
               );
             })}
           </div>
-
-          <StockDetailPage symbol={urlSymbol} />
-
+        );
+      case 'stock_detail':
+        return <StockDetailPage key={widgetId} symbol={urlSymbol} />;
+      case 'emiten_thesis':
+        return (
           <EmitenThesisPanel
+            key={widgetId}
             symbol={urlSymbol}
             companyName={selected?.name}
             sectorName={selected?.sectorName}
             currentPrice={selected?.close}
             compact
           />
-
-          <PeerComparisonPanel
-            primarySymbol={urlSymbol}
-            title={`Perbandingan ${urlSymbol} vs Rekan Sektor`}
-          />
-
-          <EsgCarbonMatrix />
-
-          <EarningsSentimentAnalyzer />
-
-          <AltmanZScorePredictor />
-
+        );
+      case 'peer_comparison':
+        return (
+          <div key={widgetId} id="peer-comparison">
+            <PeerComparisonPanel
+              primarySymbol={urlSymbol}
+              title={`Perbandingan ${urlSymbol} vs Rekan Sektor`}
+            />
+          </div>
+        );
+      case 'esg_carbon':
+        return <EsgCarbonMatrix key={widgetId} />;
+      case 'earnings_sentiment':
+        return <EarningsSentimentAnalyzer key={widgetId} />;
+      case 'altman_zscore':
+        return <AltmanZScorePredictor key={widgetId} />;
+      case 'research_opportunities':
+        return (
           <StockOpportunityPanel
+            key={widgetId}
             perspective="EQUITY_RESEARCH"
             limit={6}
             compact
             onSelectSymbol={(sym) => handleSymbolChange(sym)}
           />
+        );
+      default:
+        return null;
+    }
+  };
+
+  const enabledWidgets = widgets.filter((w) => w.enabled);
+
+  return (
+    <ModuleWorkspaceShell
+      module={MODULE_02}
+      activeTab={activeTab}
+      onSelectTab={handleTabChange}
+      rightToolbar={tickerToolbar}
+      deckContext={deckContext}
+    >
+      {activeTab === 'workspace' && (
+        <div className="space-y-3">
+          {enabledWidgets.length > 0 ? (
+            enabledWidgets.map((w) => renderWorkspaceWidget(w.id))
+          ) : (
+            <div className="wt-glass rounded-xl border border-[var(--wt-border)] p-6 text-center space-y-2">
+              <div className="text-sm font-semibold text-[var(--wt-text)]">
+                Semua widget riset sedang disembunyikan
+              </div>
+              <p className="text-xs text-[var(--wt-muted)]">
+                Gunakan tombol <strong>Atur Widget</strong> di bilah atas atau klik tombol di bawah untuk mengembalikan susunan standar.
+              </p>
+              <button
+                type="button"
+                onClick={() => setWidgets(DEFAULT_RESEARCH_WIDGETS)}
+                className="wt-btn-primary !h-8 !px-3 !text-xs mx-auto"
+              >
+                Kembalikan Susunan Default
+              </button>
+            </div>
+          )}
         </div>
       )}
 
-      {activeTab === 'intelligence' && <CompanyIntelligenceProfilePage key={`intel-${urlSymbol}-${enrichTick}`} symbol={urlSymbol} />}
-      {activeTab === 'corporate-intelligence' && <AdvancedFinancialCorporateIntelligencePage key={`corp-${urlSymbol}-${enrichTick}`} symbol={urlSymbol} />}
-      {activeTab === 'financial-dna' && <FinancialDnaEconomicRealityIntelligencePage key={`dna-${urlSymbol}-${enrichTick}`} symbol={urlSymbol} />}
-      {activeTab === 'corporate-thesis' && <CorporateIntelligenceThesisMonitoringPage key={`citm-${urlSymbol}-${enrichTick}`} symbol={urlSymbol} />}
-      {activeTab === 'valuation' && <ValuationPage key={`val-${urlSymbol}-${enrichTick}`} symbolOverride={urlSymbol} />}
-      {activeTab === 'statements' && <ResearchPage key={`res-${urlSymbol}-${enrichTick}`} />}
-      {activeTab === 'workbench' && <ResearchWorkbenchPage key={`wb-${urlSymbol}-${enrichTick}`} />}
+      {activeTab !== 'workspace' && (
+        <Suspense fallback={<TableSkeleton rows={6} cols={4} />}>
+          {activeTab === 'intelligence' && <CompanyIntelligenceProfilePage key={`intel-${urlSymbol}-${enrichTick}`} symbol={urlSymbol} />}
+          {activeTab === 'corporate-intelligence' && <AdvancedFinancialCorporateIntelligencePage key={`corp-${urlSymbol}-${enrichTick}`} symbol={urlSymbol} />}
+          {activeTab === 'financial-dna' && <FinancialDnaEconomicRealityIntelligencePage key={`dna-${urlSymbol}-${enrichTick}`} symbol={urlSymbol} />}
+          {activeTab === 'corporate-thesis' && <CorporateIntelligenceThesisMonitoringPage key={`citm-${urlSymbol}-${enrichTick}`} symbol={urlSymbol} />}
+          {activeTab === 'valuation' && <ValuationPage key={`val-${urlSymbol}-${enrichTick}`} symbolOverride={urlSymbol} />}
+          {activeTab === 'statements' && <ResearchPage key={`res-${urlSymbol}-${enrichTick}`} />}
+          {activeTab === 'workbench' && <ResearchWorkbenchPage key={`wb-${urlSymbol}-${enrichTick}`} />}
+        </Suspense>
+      )}
     </ModuleWorkspaceShell>
   );
 }

@@ -1,6 +1,4 @@
 import { downloadXlsxWorkbook } from './xlsxWriter.ts';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import type { PortfolioRecord } from '../context/TerminalContext.tsx';
 import { formatIDR, formatPct } from './finance.ts';
 
@@ -99,7 +97,7 @@ export function exportWorkbookSheets(
   downloadXlsxWorkbook(sheets, filename.endsWith('.xlsx') ? filename : `${filename}.xlsx`);
 }
 
-export function exportPortfolioPDF(
+export async function exportPortfolioPDF(
   portfolio: PortfolioRecord,
   riskStats: {
     volatilityPct: number;
@@ -108,7 +106,11 @@ export function exportPortfolioPDF(
     beta: number | null;
   },
   latestPriceDate: string | null
-) {
+): Promise<void> {
+  const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+    import('jspdf'),
+    import('jspdf-autotable'),
+  ]);
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const cf = analyzePortfolioCashFlowAndLiquidity(portfolio.transactions, portfolio.summary);
 
@@ -200,14 +202,18 @@ export function exportHtmlFile(html: string, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-export function exportInstitutionalReportPDF(payload: {
+export async function exportInstitutionalReportPDF(payload: {
   title: string;
   reportType: string;
   generatedAt: string;
   symbol?: string | null;
   warnings: string[];
   sections: Array<{ heading: string; source: string; body: string; metrics?: Array<{ label: string; value: string }> }>;
-}) {
+}): Promise<void> {
+  const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+    import('jspdf'),
+    import('jspdf-autotable'),
+  ]);
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   doc.setFillColor(16, 34, 56);
   doc.rect(0, 0, 210, 26, 'F');

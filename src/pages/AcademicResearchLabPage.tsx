@@ -12,6 +12,9 @@ import {
   type AcademicFormulaEntry,
 } from '../lib/fixedIncomeAndDerivatives.ts';
 import { calculateTwoStageDDM } from '../lib/quantModels.ts';
+import { TheoryInteractiveChart } from '../components/learning/TheoryInteractiveChart.tsx';
+import { DcfInteractiveWidget } from '../components/learning/DcfInteractiveWidget.tsx';
+import type { TheoryChartKind } from '../lib/investmentTheoriesTypes.ts';
 
 const CATEGORY_LABELS: Record<'ALL' | AcademicCategory, string> = {
   ALL: 'Semua Kategori',
@@ -206,6 +209,78 @@ export function AcademicResearchLabPage() {
     trTargetInf,
     trGap,
     trBiRate,
+  ]);
+
+  const liveChartConfig = useMemo((): {
+    chartKind: TheoryChartKind;
+    title: string;
+    subtitle: string;
+    accentHex: string;
+    params: Record<string, number>;
+  } => {
+    switch (activeEntry.calculatorPreset) {
+      case 'CAPM':
+        return {
+          chartKind: 'capm_sml',
+          title: 'Security Market Line (CAPM) Real-Time',
+          subtitle: 'Kurva langsung menyesuaikan Risk-Free (Rf), Equity Risk Premium (Rm-Rf), dan Beta (β).',
+          accentHex: '#0284c7',
+          params: { rf: capmRf, erp: Math.max(1, capmRm - capmRf), beta: capmBeta },
+        };
+      case 'GORDON_DDM':
+        return {
+          chartKind: 'dcf_compounding',
+          title: 'Kurva Arus Kas & Nilai Wajar DDM Real-Time',
+          subtitle: 'Mengikuti pertumbuhan g1, biaya ekuitas Ke, dan diskon keamanan terhadap harga pasar.',
+          accentHex: '#059669',
+          params: { growth: ddmG1, discount: ddmKe, mos: Math.max(0, Math.min(50, ((ddmKe - ddmG2) / Math.max(1, ddmKe)) * 45)) },
+        };
+      case 'BOND':
+        return {
+          chartKind: 'bond_yield_duration',
+          title: 'Kurva Harga Obligasi, Durasi & Konveksitas Real-Time',
+          subtitle: 'Ubah Kupon, Tenor, atau YTM di atas untuk mengamati perubahan kelengkungan harga.',
+          accentHex: '#0284c7',
+          params: { yield: bondYtm, coupon: bondCpn, maturity: bondTenor },
+        };
+      case 'BLACK_SCHOLES':
+        return {
+          chartKind: 'option_payoff',
+          title: 'Diagram Payoff & Kurva Black-Scholes Real-Time',
+          subtitle: 'Harga opsi Call/Put disimulasikan mengikuti Spot, Strike, dan Volatilitas tersirat.',
+          accentHex: '#7c3aed',
+          params: { strike: Math.max(70, Math.min(130, (optK / Math.max(1, optS)) * 100)), iv: optVol, premium: Math.max(2, Math.min(20, (optVol / 100) * Math.sqrt(Math.max(0.05, optT)) * 40)) },
+        };
+      case 'TAYLOR_RULE':
+        return {
+          chartKind: 'macro_cycle',
+          title: 'Siklus Makro & Suku Bunga Taylor Rule Real-Time',
+          subtitle: 'Menyelaraskan BI Rate aktual, inflasi, dan pertumbuhan terhadap suku bunga kebijakan ideal.',
+          accentHex: '#d97706',
+          params: { rate: trBiRate, inflation: trInf, growth: Math.max(0.5, Math.min(8, 5.0 + trGap)) },
+        };
+      case 'KELLY_VAR':
+      default:
+        return {
+          chartKind: 'kelly_growth',
+          title: 'Kurva Pertumbuhan Kelly & Risiko Drawdown Real-Time',
+          subtitle: 'Mengubah μ, σ, atau Rf langsung menggeser alokasi optimal Full/Half Kelly.',
+          accentHex: '#dc2626',
+          params: {
+            winRate: Math.max(30, Math.min(80, 50 + (kellyMean - kellyRf) * 1.4)),
+            payoff: Math.max(0.8, Math.min(3.5, 1.2 + Math.max(0, kellyMean - kellyRf) / Math.max(5, kellyVol))),
+            drawdown: Math.max(5, Math.min(60, Math.round(kellyVol))),
+          },
+        };
+    }
+  }, [
+    activeEntry.calculatorPreset,
+    capmRf, capmRm, capmBeta,
+    ddmG1, ddmG2, ddmKe,
+    bondYtm, bondCpn, bondTenor,
+    optS, optK, optT, optVol,
+    trBiRate, trInf, trGap,
+    kellyMean, kellyVol, kellyRf,
   ]);
 
   const handleSaveToJournal = async () => {
@@ -550,6 +625,60 @@ export function AcademicResearchLabPage() {
                   {sandboxOutput.detail}
                 </div>
               </div>
+
+              <div data-testid="academic-live-diagram">
+                <TheoryInteractiveChart
+                  chartKind={liveChartConfig.chartKind}
+                  title={liveChartConfig.title}
+                  subtitle={liveChartConfig.subtitle}
+                  accentHex={liveChartConfig.accentHex}
+                  externalParams={liveChartConfig.params}
+                  onExternalParamChange={(key, value) => {
+                    switch (activeEntry.calculatorPreset) {
+                      case 'CAPM':
+                        if (key === 'beta') setCapmBeta(value);
+                        if (key === 'rf') setCapmRf(value);
+                        if (key === 'erp') setCapmRm(Number((capmRf + value).toFixed(2)));
+                        break;
+                      case 'GORDON_DDM':
+                        if (key === 'growth') setDdmG1(value);
+                        if (key === 'discount') setDdmKe(value);
+                        break;
+                      case 'BOND':
+                        if (key === 'yield') setBondYtm(value);
+                        if (key === 'coupon') setBondCpn(value);
+                        if (key === 'maturity') setBondTenor(value);
+                        break;
+                      case 'BLACK_SCHOLES':
+                        if (key === 'strike') setOptK(Math.round((value / 100) * optS));
+                        if (key === 'iv') setOptVol(value);
+                        break;
+                      case 'TAYLOR_RULE':
+                        if (key === 'rate') setTrBiRate(value);
+                        if (key === 'inflation') setTrInf(value);
+                        if (key === 'growth') setTrGap(Number((value - 5.0).toFixed(2)));
+                        break;
+                      default:
+                        if (key === 'drawdown') setKellyVol(value);
+                        break;
+                    }
+                  }}
+                  hideSliders
+                  height={300}
+                  resetKey={`acad-${activeEntry.id}`}
+                />
+              </div>
+
+              {activeEntry.calculatorPreset === 'GORDON_DDM' && (
+                <DcfInteractiveWidget
+                  initialInputs={{
+                    waccPct: Math.max(5.5, Math.min(18, ddmKe)),
+                    terminalGrowthPct: Math.max(0, Math.min(6.5, ddmG2)),
+                    fcfGrowthPct: Math.max(-5, Math.min(25, ddmG1)),
+                    marketPrice: Math.max(1, ddmPrice),
+                  }}
+                />
+              )}
             </div>
           </Panel>
         </div>

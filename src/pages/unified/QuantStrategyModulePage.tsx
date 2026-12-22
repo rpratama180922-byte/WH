@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ShieldCheck, AlertTriangle, CheckCircle2, XCircle, Cpu } from 'lucide-react';
 import { UNIFIED_MODULES } from '../../lib/core/platformArchitecture.ts';
@@ -11,30 +11,41 @@ import {
 } from '../../lib/core/quantExecutionCore.ts';
 import { useQuantLab } from '../../context/QuantLabContext.tsx';
 import { useTerminal } from '../../context/TerminalContext.tsx';
+import { lazyWithRetry } from '../../lib/lazyWithRetry.ts';
 import { ModuleWorkspaceShell } from '../../components/unified/ModuleWorkspaceShell.tsx';
+import { TableSkeleton } from '../../components/ui/TerminalPrimitives.tsx';
 import { StockOpportunityPanel } from '../../components/unified/StockOpportunityPanel.tsx';
+import { ActivePortfolioSignalBridge } from '../../components/unified/ActivePortfolioSignalBridge.tsx';
 import { AutonomousAgentPanel } from '../../components/quant/AutonomousAgentPanel.tsx';
 import { FactorAttributionMatrix } from '../../components/quant/FactorAttributionMatrix.tsx';
 import { InstitutionalOrderRoutingPanel } from '../../components/trading/InstitutionalOrderRoutingPanel.tsx';
-import { TechnicalPage } from '../TechnicalPage.tsx';
-import { QuantLabPage } from '../QuantLabPage.tsx';
-import { BacktestBuilderPage, BacktestDetailPage } from '../BacktestPages.tsx';
-import { BacktestingDashboardPage } from '../quant/BacktestingDashboardPage.tsx';
-import { StrategyBuilderPage } from '../quant/StrategyBuilderPage.tsx';
-import { StrategyLibraryPage } from '../quant/StrategyLibraryPage.tsx';
-import { OptimizationPage, WalkForwardPage } from '../quant/OptimizationAndWalkForwardPages.tsx';
-import { MonteCarloPage, PortfolioBacktestPage } from '../quant/MonteCarloAndPortfolioPages.tsx';
-import { TradeJournalPage, PerformanceAnalyticsPage, RiskAnalysisPage } from '../quant/TradeJournalPerformanceRiskPages.tsx';
-import { ExperimentsComparisonPage, MarketRegimeDashboardPage } from '../quant/ExperimentsAndRegimePages.tsx';
-import { MarketDataPage, IndicatorsExplorerPage } from '../quant/MarketDataAndIndicatorsPages.tsx';
-import { FactorAndSignalsPage } from '../quant/FactorAndSignalsPage.tsx';
-import { QlibBeiLabPage } from '../quant/QlibBeiLabPage.tsx';
-import { PhysicsSurgeEnginePage } from '../quant/PhysicsSurgeEnginePage.tsx';
-import { StockForecastPage } from '../quant/StockForecastPage.tsx';
-import EconophysicsPage from '../EconophysicsPage.tsx';
-import { FixedIncomeDerivativesPage } from '../FixedIncomeDerivativesPage.tsx';
-import { AdvancedQuantitativeIntelligenceLabPage } from '../AdvancedQuantitativeIntelligenceLabPage.tsx';
 import { buildQuantStrategyDeckContext } from '../../lib/deckIntelligence/moduleContexts.ts';
+
+const TechnicalPage = lazyWithRetry(() => import('../TechnicalPage.tsx').then((m) => ({ default: m.TechnicalPage })));
+const QuantLabPage = lazyWithRetry(() => import('../QuantLabPage.tsx').then((m) => ({ default: m.QuantLabPage })));
+const BacktestBuilderPage = lazyWithRetry(() => import('../BacktestPages.tsx').then((m) => ({ default: m.BacktestBuilderPage })));
+const BacktestDetailPage = lazyWithRetry(() => import('../BacktestPages.tsx').then((m) => ({ default: m.BacktestDetailPage })));
+const BacktestingDashboardPage = lazyWithRetry(() => import('../quant/BacktestingDashboardPage.tsx').then((m) => ({ default: m.BacktestingDashboardPage })));
+const StrategyBuilderPage = lazyWithRetry(() => import('../quant/StrategyBuilderPage.tsx').then((m) => ({ default: m.StrategyBuilderPage })));
+const StrategyLibraryPage = lazyWithRetry(() => import('../quant/StrategyLibraryPage.tsx').then((m) => ({ default: m.StrategyLibraryPage })));
+const OptimizationPage = lazyWithRetry(() => import('../quant/OptimizationAndWalkForwardPages.tsx').then((m) => ({ default: m.OptimizationPage })));
+const WalkForwardPage = lazyWithRetry(() => import('../quant/OptimizationAndWalkForwardPages.tsx').then((m) => ({ default: m.WalkForwardPage })));
+const MonteCarloPage = lazyWithRetry(() => import('../quant/MonteCarloAndPortfolioPages.tsx').then((m) => ({ default: m.MonteCarloPage })));
+const PortfolioBacktestPage = lazyWithRetry(() => import('../quant/MonteCarloAndPortfolioPages.tsx').then((m) => ({ default: m.PortfolioBacktestPage })));
+const TradeJournalPage = lazyWithRetry(() => import('../quant/TradeJournalPerformanceRiskPages.tsx').then((m) => ({ default: m.TradeJournalPage })));
+const PerformanceAnalyticsPage = lazyWithRetry(() => import('../quant/TradeJournalPerformanceRiskPages.tsx').then((m) => ({ default: m.PerformanceAnalyticsPage })));
+const RiskAnalysisPage = lazyWithRetry(() => import('../quant/TradeJournalPerformanceRiskPages.tsx').then((m) => ({ default: m.RiskAnalysisPage })));
+const ExperimentsComparisonPage = lazyWithRetry(() => import('../quant/ExperimentsAndRegimePages.tsx').then((m) => ({ default: m.ExperimentsComparisonPage })));
+const MarketRegimeDashboardPage = lazyWithRetry(() => import('../quant/ExperimentsAndRegimePages.tsx').then((m) => ({ default: m.MarketRegimeDashboardPage })));
+const MarketDataPage = lazyWithRetry(() => import('../quant/MarketDataAndIndicatorsPages.tsx').then((m) => ({ default: m.MarketDataPage })));
+const IndicatorsExplorerPage = lazyWithRetry(() => import('../quant/MarketDataAndIndicatorsPages.tsx').then((m) => ({ default: m.IndicatorsExplorerPage })));
+const FactorAndSignalsPage = lazyWithRetry(() => import('../quant/FactorAndSignalsPage.tsx').then((m) => ({ default: m.FactorAndSignalsPage })));
+const QlibBeiLabPage = lazyWithRetry(() => import('../quant/QlibBeiLabPage.tsx').then((m) => ({ default: m.QlibBeiLabPage })));
+const PhysicsSurgeEnginePage = lazyWithRetry(() => import('../quant/PhysicsSurgeEnginePage.tsx').then((m) => ({ default: m.PhysicsSurgeEnginePage })));
+const StockForecastPage = lazyWithRetry(() => import('../quant/StockForecastPage.tsx').then((m) => ({ default: m.StockForecastPage })));
+const EconophysicsPage = lazyWithRetry(() => import('../EconophysicsPage.tsx'));
+const FixedIncomeDerivativesPage = lazyWithRetry(() => import('../FixedIncomeDerivativesPage.tsx').then((m) => ({ default: m.FixedIncomeDerivativesPage })));
+const AdvancedQuantitativeIntelligenceLabPage = lazyWithRetry(() => import('../AdvancedQuantitativeIntelligenceLabPage.tsx').then((m) => ({ default: m.AdvancedQuantitativeIntelligenceLabPage })));
 
 const MODULE_03 = UNIFIED_MODULES[2];
 
@@ -288,6 +299,8 @@ export function QuantStrategyModulePage({
             )}
           </div>
 
+          <ActivePortfolioSignalBridge mode="QUANT_STRATEGY" />
+
           <AutonomousAgentPanel />
 
           <FactorAttributionMatrix />
@@ -298,100 +311,104 @@ export function QuantStrategyModulePage({
         </div>
       )}
 
-      {activeTab === 'technical' && <TechnicalPage />}
-      {activeTab === 'econometrics' && <QuantLabPage />}
+      {activeTab !== 'overview' && (
+        <Suspense fallback={<TableSkeleton rows={6} cols={4} />}>
+          {activeTab === 'technical' && <TechnicalPage />}
+          {activeTab === 'econometrics' && <QuantLabPage />}
 
-      {activeTab === 'backtesting' && (
-        <div className="space-y-3">
-          <div className="wt-glass rounded-xl border border-[var(--wt-border)] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1">
-              {[
-                { id: 'dsl-backtest' as const, label: 'Quant Engine V2 (Backtest DSL)' },
-                { id: 'python-backtest' as const, label: 'Backtester Multi-Aset Python' },
-                { id: 'strategy-builder' as const, label: 'Pembuat Strategi DSL' },
-                { id: 'strategy-library' as const, label: 'Pustaka Strategi' },
-              ].map((b) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  onClick={() => setBacktestSub(b.id)}
-                  className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium transition-colors ${
-                    backtestSub === b.id
-                      ? 'bg-[var(--wt-blue-fill)] text-white'
-                      : 'text-[var(--wt-muted)] hover:text-[var(--wt-text)] hover:bg-[var(--wt-elevated)]'
-                  }`}
-                >
-                  {b.label}
-                </button>
-              ))}
+          {activeTab === 'backtesting' && (
+            <div className="space-y-3">
+              <div className="wt-glass rounded-xl border border-[var(--wt-border)] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1">
+                  {[
+                    { id: 'dsl-backtest' as const, label: 'Quant Engine V2 (Backtest DSL)' },
+                    { id: 'python-backtest' as const, label: 'Backtester Multi-Aset Python' },
+                    { id: 'strategy-builder' as const, label: 'Pembuat Strategi DSL' },
+                    { id: 'strategy-library' as const, label: 'Pustaka Strategi' },
+                  ].map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => setBacktestSub(b.id)}
+                      className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium transition-colors ${
+                        backtestSub === b.id
+                          ? 'bg-[var(--wt-blue-fill)] text-white'
+                          : 'text-[var(--wt-muted)] hover:text-[var(--wt-text)] hover:bg-[var(--wt-elevated)]'
+                      }`}
+                    >
+                      {b.label}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[11px] font-mono text-[var(--wt-muted)]">
+                  Status Gerbang Risiko: {gateResult.gateStatus} ({gateResult.score}%)
+                </span>
+              </div>
+
+              {backtestSub === 'dsl-backtest' && <BacktestingDashboardPage />}
+              {backtestSub === 'python-backtest' && <BacktestBuilderPage />}
+              {backtestSub === 'strategy-builder' && <StrategyBuilderPage />}
+              {backtestSub === 'strategy-library' && <StrategyLibraryPage />}
+              {backtestSub === 'backtest-detail' && <BacktestDetailPage />}
             </div>
-            <span className="text-[11px] font-mono text-[var(--wt-muted)]">
-              Status Gerbang Risiko: {gateResult.gateStatus} ({gateResult.score}%)
-            </span>
-          </div>
+          )}
 
-          {backtestSub === 'dsl-backtest' && <BacktestingDashboardPage />}
-          {backtestSub === 'python-backtest' && <BacktestBuilderPage />}
-          {backtestSub === 'strategy-builder' && <StrategyBuilderPage />}
-          {backtestSub === 'strategy-library' && <StrategyLibraryPage />}
-          {backtestSub === 'backtest-detail' && <BacktestDetailPage />}
-        </div>
+          {activeTab === 'validation' && (
+            <div className="space-y-3">
+              <div className="wt-glass rounded-xl border border-[var(--wt-border)] px-3 py-2 flex items-center gap-1 overflow-x-auto no-scrollbar">
+                {[
+                  { id: 'forecasting' as const, label: 'Peramalan Saham' },
+                  { id: 'optimization' as const, label: 'Optimasi' },
+                  { id: 'walk-forward' as const, label: 'Walk-Forward' },
+                  { id: 'monte-carlo' as const, label: 'Monte Carlo' },
+                  { id: 'portfolio-backtest' as const, label: 'Backtest Portofolio' },
+                  { id: 'performance' as const, label: 'Analitik Performa' },
+                  { id: 'risk-analysis' as const, label: 'Analisis Risiko' },
+                  { id: 'trade-journal' as const, label: 'Jurnal Transaksi' },
+                  { id: 'experiments' as const, label: 'Perbandingan Eksperimen' },
+                  { id: 'market-regime' as const, label: 'Rezim Pasar' },
+                  { id: 'factors' as const, label: 'Faktor & Sinyal' },
+                  { id: 'market-data' as const, label: 'Data Pasar' },
+                  { id: 'indicators' as const, label: 'Indikator Teknikal' },
+                ].map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => setValidationSub(v.id)}
+                    className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+                      validationSub === v.id
+                        ? 'bg-[var(--wt-blue-fill)] text-white'
+                        : 'text-[var(--wt-muted)] hover:text-[var(--wt-text)] hover:bg-[var(--wt-elevated)]'
+                    }`}
+                  >
+                    {v.label}
+                  </button>
+                ))}
+              </div>
+
+              {validationSub === 'optimization' && <OptimizationPage />}
+              {validationSub === 'walk-forward' && <WalkForwardPage />}
+              {validationSub === 'monte-carlo' && <MonteCarloPage />}
+              {validationSub === 'portfolio-backtest' && <PortfolioBacktestPage />}
+              {validationSub === 'performance' && <PerformanceAnalyticsPage />}
+              {validationSub === 'risk-analysis' && <RiskAnalysisPage />}
+              {validationSub === 'trade-journal' && <TradeJournalPage />}
+              {validationSub === 'experiments' && <ExperimentsComparisonPage />}
+              {validationSub === 'market-regime' && <MarketRegimeDashboardPage />}
+              {validationSub === 'factors' && <FactorAndSignalsPage />}
+              {validationSub === 'market-data' && <MarketDataPage />}
+              {validationSub === 'indicators' && <IndicatorsExplorerPage />}
+              {validationSub === 'forecasting' && <StockForecastPage />}
+            </div>
+          )}
+
+          {activeTab === 'qlib' && <QlibBeiLabPage />}
+          {activeTab === 'physics' && <PhysicsSurgeEnginePage />}
+          {activeTab === 'advanced-quant-lab' && <AdvancedQuantitativeIntelligenceLabPage />}
+          {activeTab === 'econophysics' && <EconophysicsPage />}
+          {activeTab === 'fixed-income' && <FixedIncomeDerivativesPage />}
+        </Suspense>
       )}
-
-      {activeTab === 'validation' && (
-        <div className="space-y-3">
-          <div className="wt-glass rounded-xl border border-[var(--wt-border)] px-3 py-2 flex items-center gap-1 overflow-x-auto no-scrollbar">
-            {[
-              { id: 'forecasting' as const, label: 'Peramalan Saham' },
-              { id: 'optimization' as const, label: 'Optimasi' },
-              { id: 'walk-forward' as const, label: 'Walk-Forward' },
-              { id: 'monte-carlo' as const, label: 'Monte Carlo' },
-              { id: 'portfolio-backtest' as const, label: 'Backtest Portofolio' },
-              { id: 'performance' as const, label: 'Analitik Performa' },
-              { id: 'risk-analysis' as const, label: 'Analisis Risiko' },
-              { id: 'trade-journal' as const, label: 'Jurnal Transaksi' },
-              { id: 'experiments' as const, label: 'Perbandingan Eksperimen' },
-              { id: 'market-regime' as const, label: 'Rezim Pasar' },
-              { id: 'factors' as const, label: 'Faktor & Sinyal' },
-              { id: 'market-data' as const, label: 'Data Pasar' },
-              { id: 'indicators' as const, label: 'Indikator Teknikal' },
-            ].map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                onClick={() => setValidationSub(v.id)}
-                className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium whitespace-nowrap shrink-0 transition-colors ${
-                  validationSub === v.id
-                    ? 'bg-[var(--wt-blue-fill)] text-white'
-                    : 'text-[var(--wt-muted)] hover:text-[var(--wt-text)] hover:bg-[var(--wt-elevated)]'
-                }`}
-              >
-                {v.label}
-              </button>
-            ))}
-          </div>
-
-          {validationSub === 'optimization' && <OptimizationPage />}
-          {validationSub === 'walk-forward' && <WalkForwardPage />}
-          {validationSub === 'monte-carlo' && <MonteCarloPage />}
-          {validationSub === 'portfolio-backtest' && <PortfolioBacktestPage />}
-          {validationSub === 'performance' && <PerformanceAnalyticsPage />}
-          {validationSub === 'risk-analysis' && <RiskAnalysisPage />}
-          {validationSub === 'trade-journal' && <TradeJournalPage />}
-          {validationSub === 'experiments' && <ExperimentsComparisonPage />}
-          {validationSub === 'market-regime' && <MarketRegimeDashboardPage />}
-          {validationSub === 'factors' && <FactorAndSignalsPage />}
-          {validationSub === 'market-data' && <MarketDataPage />}
-          {validationSub === 'indicators' && <IndicatorsExplorerPage />}
-          {validationSub === 'forecasting' && <StockForecastPage />}
-        </div>
-      )}
-
-      {activeTab === 'qlib' && <QlibBeiLabPage />}
-      {activeTab === 'physics' && <PhysicsSurgeEnginePage />}
-      {activeTab === 'advanced-quant-lab' && <AdvancedQuantitativeIntelligenceLabPage />}
-      {activeTab === 'econophysics' && <EconophysicsPage />}
-      {activeTab === 'fixed-income' && <FixedIncomeDerivativesPage />}
     </ModuleWorkspaceShell>
   );
 }

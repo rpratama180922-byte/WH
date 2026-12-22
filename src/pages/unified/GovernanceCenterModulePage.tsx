@@ -12,10 +12,11 @@ import { ArchitectureAndWorkflowsPage } from '../ArchitectureAndWorkflowsPage.ts
 import { LearningHubPage } from '../LearningHubPage.tsx';
 import { AcademicResearchLabPage } from '../AcademicResearchLabPage.tsx';
 import { VisualLegendCenterPage } from '../VisualLegendCenterPage.tsx';
+import { TheoryLearningHubPage } from '../TheoryLearningHubPage.tsx';
 
 const MODULE_07 = UNIFIED_MODULES[6];
 
-type KnowledgeSubTab = 'learning' | 'academy' | 'visual-legend';
+type KnowledgeSubTab = 'learning' | 'academy' | 'visual-legend' | 'theories';
 
 export function GovernanceCenterModulePage({
   initialTab,
@@ -43,7 +44,7 @@ export function GovernanceCenterModulePage({
   useEffect(() => {
     if (initialKnowledgeSub) {
       setKnowledgeSub(initialKnowledgeSub);
-    } else if (urlSub && ['learning', 'academy', 'visual-legend'].includes(urlSub)) {
+    } else if (urlSub && ['learning', 'academy', 'visual-legend', 'theories'].includes(urlSub)) {
       setKnowledgeSub(urlSub);
     }
   }, [initialKnowledgeSub, urlSub]);
@@ -78,6 +79,7 @@ export function GovernanceCenterModulePage({
         <div className="space-y-3">
           <div className="wt-glass rounded-xl border border-[var(--wt-border)] px-3 py-2 flex flex-wrap items-center gap-1.5">
             {[
+              { id: 'theories' as const, label: 'Ensiklopedia 2.000 Teori' },
               { id: 'learning' as const, label: 'Buku Ajar Sistem WealthRio' },
               { id: 'academy' as const, label: 'Lab Akademik & Rumus Interaktif' },
               { id: 'visual-legend' as const, label: 'Legenda Visual & Provenance' },
@@ -97,6 +99,7 @@ export function GovernanceCenterModulePage({
             ))}
           </div>
 
+          {knowledgeSub === 'theories' && <TheoryLearningHubPage embedded />}
           {knowledgeSub === 'learning' && <LearningHubPage />}
           {knowledgeSub === 'academy' && <AcademicResearchLabPage />}
           {knowledgeSub === 'visual-legend' && <VisualLegendCenterPage />}

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import { Bell, PlusCircle, CalendarClock } from 'lucide-react';
 import { useTerminal } from '../context/TerminalContext.tsx';
 import { SectorRotationIntelligencePanels } from '../components/market/SectorRotationIntelligencePanels.tsx';
 import { fetchJson } from '../lib/apiClient.ts';
@@ -12,6 +13,8 @@ import {
   TableSkeleton,
 } from '../components/ui/TerminalPrimitives.tsx';
 import { formatIDR, formatCompactIDR, formatPct } from '../lib/finance.ts';
+import { evaluateUpcomingDividendAlerts } from '../lib/dividendAndMacroAlerts.ts';
+import { openQuickTrade } from '../lib/quickTrade.ts';
 import type { UnifiedEventItem } from '../lib/phase1Intelligence.ts';
 import {
   AnalyticalViewsBar,
@@ -46,7 +49,7 @@ interface CorporateActionRow {
 
 // 1. /dividends — Dividend Calendar, Net Yield (10% PPh Final), YoC & Corporate Actions
 export function DividendsPage() {
-  const { activePortfolio, settings } = useTerminal();
+  const { activePortfolio, settings, overview, pushSystemNotification, notify } = useTerminal();
   const [divList, setDivList] = useState<DividendEventRow[]>([]);
   const [actionsList, setActionsList] = useState<CorporateActionRow[]>([]);
   const [unifiedEvents, setUnifiedEvents] = useState<UnifiedEventItem[]>([]);
@@ -110,6 +113,44 @@ export function DividendsPage() {
   const estTax = estAnnualGrossDiv * settings.dividendTaxPct;
   const estNet = estAnnualGrossDiv - estTax;
 
+  const dividendAlerts = useMemo(
+    () =>
+      evaluateUpcomingDividendAlerts(
+        filteredDivs,
+        activePortfolio,
+        settings.dividendTaxPct,
+        overview?.freshness?.latestDate ?? undefined
+      ),
+    [filteredDivs, activePortfolio, settings.dividendTaxPct, overview?.freshness?.latestDate]
+  );
+
+  const actionableDividendAlerts = useMemo(() => {
+    const prioritized = dividendAlerts.filter((d) => d.urgency !== 'HISTORICAL' || d.inPortfolio);
+    return (prioritized.length > 0 ? prioritized : dividendAlerts).slice(0, 6);
+  }, [dividendAlerts]);
+
+  const handlePushDividendReminders = () => {
+    const targets = actionableDividendAlerts.slice(0, 3);
+    if (targets.length === 0) {
+      notify('info', 'Belum ada jadwal dividen yang perlu diingatkan.');
+      return;
+    }
+    for (const item of targets) {
+      pushSystemNotification({
+        category: 'DIVIDEND',
+        priority: item.urgency === 'CUM_URGENT' || item.inPortfolio ? 'HIGH' : 'MEDIUM',
+        severity: 'positive',
+        symbol: item.symbol,
+        title: `Peringatan Dividen ${item.symbol} (${item.urgencyLabel})`,
+        message: `DPS ${formatIDR(item.dps)} · Cum-Date ${item.cumDate ?? '—'} · Ex-Date ${item.exDate}${
+          item.inPortfolio ? ` · Est. Neto Portofolio ${formatIDR(item.netAmountIdr)}` : ''
+        }`,
+        actionRoute: '/dividends',
+      });
+    }
+    notify('success', `${targets.length} pengingat dividen dikirim ke Pusat Notifikasi.`);
+  };
+
   return (
     <div className="space-y-4">
       <PageHeader
@@ -139,6 +180,116 @@ export function DividendsPage() {
         ]}
       />
 
+      <Panel testId="dividend-alerts-panel">
+        <SectionHeader
+          title="Peringatan Otomatis Cum-Date, Ex-Date & Pencairan Dividen"
+          subtitle="Memprioritaskan jadwal Cum-Date terdekat dan emiten yang berada di portofolio aktif Anda."
+          meta={[`${actionableDividendAlerts.length} sorotan prioritas`]}
+          actions={
+            <button
+              type="button"
+              data-testid="dividend-push-alerts-btn"
+              onClick={handlePushDividendReminders}
+              className="wt-btn-secondary !h-7 !px-2.5 !text-[11px] whitespace-nowrap shrink-0"
+            >
+              <Bell className="w-3.5 h-3.5 text-[var(--wt-blue)]" />
+              <span>Aktifkan Pengingat Dividen</span>
+            </button>
+          }
+        />
+        {actionableDividendAlerts.length === 0 ? (
+          <div className="p-4 text-xs text-[var(--wt-muted)]">
+            Belum ada data dividen untuk ditampilkan.
+          </div>
+        ) : (
+          <div className="p-3.5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 text-xs">
+            {actionableDividendAlerts.map((item) => (
+              <div
+                key={item.id}
+                className="wt-bento-tile p-3 flex flex-col justify-between gap-2.5 border border-[var(--wt-border)]"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <Link
+                        to={`/stocks/${item.symbol}`}
+                        className="font-mono font-bold text-sm text-[var(--wt-blue)] hover:underline"
+                      >
+                        {item.symbol}
+                      </Link>
+                      {item.inPortfolio && (
+                        <span className="text-[10.5px] font-semibold text-[var(--wt-positive)]">
+                          · Portofolio
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-[var(--wt-muted)] truncate max-w-[180px]">
+                      {item.companyName}
+                    </div>
+                  </div>
+                  <span
+                    className={`font-mono text-[10.5px] font-semibold whitespace-nowrap ${
+                      item.urgency === 'CUM_URGENT'
+                        ? 'text-[var(--wt-negative)]'
+                        : item.urgency === 'EX_SOON' || item.urgency === 'PAYMENT_SOON'
+                          ? 'text-[var(--wt-warning)]'
+                          : 'text-[var(--wt-blue)]'
+                    }`}
+                  >
+                    <CalendarClock className="w-3 h-3 inline mr-1" />
+                    {item.urgencyLabel}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 font-mono tabular-nums text-[11px] pt-1 border-t border-[var(--wt-border)]/70">
+                  <div>
+                    <div className="text-[10px] text-[var(--wt-muted)] font-sans">Cum-Date</div>
+                    <div>{item.cumDate ?? '—'}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] text-[var(--wt-muted)] font-sans">DPS Bruto</div>
+                    <div className="font-semibold">{formatIDR(item.dps)}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] text-[var(--wt-muted)] font-sans">
+                      {item.inPortfolio ? 'Est. Neto' : 'Yield'}
+                    </div>
+                    <div className="font-semibold text-[var(--wt-positive)]">
+                      {item.inPortfolio
+                        ? formatCompactIDR(item.netAmountIdr)
+                        : item.yieldPct
+                          ? `${item.yieldPct.toFixed(2)}%`
+                          : '—'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="text-[10.5px] text-[var(--wt-muted)] font-mono">
+                    Ex: {item.exDate} {item.paymentDate ? `· Pay: ${item.paymentDate}` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openQuickTrade({
+                        symbol: item.symbol,
+                        type: 'DIVIDEND',
+                        notes: `Dividen ${item.symbol} FY${item.fiscalYear} (DPS ${formatIDR(item.dps)})`,
+                        sourceLabel: 'Kalender Dividen BEI',
+                      })
+                    }
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--wt-blue)] hover:underline whitespace-nowrap shrink-0"
+                  >
+                    <PlusCircle className="w-3 h-3" />
+                    <span>Catat Dividen</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+
       <Panel>
         <SectionHeader title="Jadwal & Riwayat Dividen Tunai BEI" meta={[`${filteredDivs.length} Peristiwa Dividen`]} />
         {loading ? (
@@ -156,6 +307,7 @@ export function DividendsPage() {
                   <th className="text-right px-3 py-2.5 font-medium">DPS (Bruto)</th>
                   <th className="text-right px-3 py-2.5 font-medium">Yield / YoC</th>
                   <th className="text-right px-4 py-2.5 font-medium">Est. Neto Portofolio</th>
+                  <th className="text-right px-4 py-2.5 font-medium">Aksi</th>
                 </tr>
               </thead>
               <tbody>
@@ -189,6 +341,22 @@ export function DividendsPage() {
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono tabular-nums">
                         {netRecv !== null ? formatIDR(netRecv) : '—'}
+                      </td>
+                      <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openQuickTrade({
+                              symbol: d.symbol,
+                              type: 'DIVIDEND',
+                              notes: `Dividen ${d.symbol} FY${d.fiscalYear} (DPS ${formatIDR(d.dps)})`,
+                              sourceLabel: 'Tabel Dividen BEI',
+                            })
+                          }
+                          className="text-[11px] font-medium text-[var(--wt-blue)] hover:underline"
+                        >
+                          + Buku Besar
+                        </button>
                       </td>
                     </tr>
                   );

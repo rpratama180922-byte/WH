@@ -11,7 +11,10 @@ import {
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-export const GOOGLE_DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'] as const;
+export const GOOGLE_DRIVE_SCOPES = [
+  'https://www.googleapis.com/auth/drive.file',
+  'https://www.googleapis.com/auth/spreadsheets',
+] as const;
 export const GOOGLE_IDENTITY_SCOPES = [] as const;
 
 export const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
@@ -26,6 +29,7 @@ for (const scope of GOOGLE_DRIVE_SCOPES) {
 googleDriveAuthProvider.setCustomParameters({ prompt: 'select_account' });
 
 let isSigningIn = false;
+// Strictly in-memory cache (never persisted in localStorage/sessionStorage)
 let cachedDriveAccessToken: string | null = null;
 
 export async function googleIdentitySignIn(): Promise<void> {
@@ -73,7 +77,12 @@ export async function getGoogleIdentityIdToken(forceRefresh = false): Promise<st
 export function subscribeToGoogleIdentity(
   onChange: (user: User | null) => void
 ): () => void {
-  return onAuthStateChanged(auth, onChange);
+  return onAuthStateChanged(auth, (user) => {
+    if (!user) {
+      cachedDriveAccessToken = null;
+    }
+    onChange(user);
+  });
 }
 
 export async function googleIdentitySignOut(): Promise<void> {
@@ -106,7 +115,7 @@ export async function googleDriveSignIn(): Promise<{ user: User; accessToken: st
     const result = await signInWithPopup(auth, googleDriveAuthProvider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
-      throw new Error('Gagal memperoleh token akses Google Drive. Pastikan popup izin disetujui.');
+      throw new Error('Gagal memperoleh token akses Google Drive & Sheets. Pastikan popup izin disetujui.');
     }
     cachedDriveAccessToken = credential.accessToken;
     return { user: result.user, accessToken: cachedDriveAccessToken };

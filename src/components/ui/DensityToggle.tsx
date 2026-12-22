@@ -8,26 +8,32 @@ interface DensityToggleProps {
 
 export const DensityToggle: React.FC<DensityToggleProps> = ({ density, onChange }) => {
   return (
-    <div className="flex items-center space-x-1 bg-[#171e29] p-1 rounded-lg border border-[#232d3f]">
+    <div className="flex items-center gap-1 bg-[var(--wt-elevated)] p-0.5 rounded-lg border border-[var(--wt-border)]">
       <button
+        type="button"
         onClick={() => onChange('comfortable')}
-        className={`px-2.5 py-1 rounded text-xs font-medium transition-all flex items-center space-x-1.5 ${
-          density === 'comfortable' ? 'bg-cyan-600 text-white shadow' : 'text-slate-400 hover:text-white'
+        className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors flex items-center gap-1.5 ${
+          density === 'comfortable'
+            ? 'bg-[var(--wt-surface)] text-[var(--wt-text)] border border-[var(--wt-border-strong)] font-semibold'
+            : 'text-[var(--wt-muted)] hover:text-[var(--wt-text)]'
         }`}
-        title="Comfortable row height view"
+        title="Tampilan baris nyaman"
       >
         <AlignJustify className="w-3.5 h-3.5" />
-        <span>Comfort</span>
+        <span>Lega</span>
       </button>
       <button
+        type="button"
         onClick={() => onChange('compact')}
-        className={`px-2.5 py-1 rounded text-xs font-medium transition-all flex items-center space-x-1.5 ${
-          density === 'compact' ? 'bg-cyan-600 text-white shadow' : 'text-slate-400 hover:text-white'
+        className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors flex items-center gap-1.5 ${
+          density === 'compact'
+            ? 'bg-[var(--wt-surface)] text-[var(--wt-text)] border border-[var(--wt-border-strong)] font-semibold'
+            : 'text-[var(--wt-muted)] hover:text-[var(--wt-text)]'
         }`}
-        title="High density compact table view for professional traders"
+        title="Tampilan tabel padat untuk analisis cepat"
       >
         <ListFilter className="w-3.5 h-3.5" />
-        <span>Compact</span>
+        <span>Padat</span>
       </button>
     </div>
   );

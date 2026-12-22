@@ -1,128 +1,220 @@
-import React, { useState } from 'react';
-import { motion } from 'motion/react';
-import { Network, Send, ShieldCheck, Activity, CheckCircle2, RefreshCw } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Network, Send, ShoppingCart } from 'lucide-react';
+import { useTerminal } from '../../context/TerminalContext.tsx';
+import { formatIDR } from '../../lib/finance.ts';
+import { openQuickTrade } from '../../lib/quickTrade.ts';
 
 interface OrderRoute {
   id: string;
   algorithm: 'VWAP' | 'TWAP' | 'Iceberg' | 'Implementation Shortfall';
   symbol: string;
-  shares: number;
-  status: 'ROUTED' | 'EXECUTING' | 'COMPLETED';
+  lots: number;
+  estValueIdr: number;
+  status: 'DIRUTEKAN' | 'EKSEKUSI' | 'SELESAI';
   slippageEst: string;
   executionQuality: string;
 }
 
 export const InstitutionalOrderRoutingPanel: React.FC = () => {
+  const { stocks } = useTerminal();
   const [symbol, setSymbol] = useState('BBCA');
-  const [shares, setShares] = useState(25000);
-  const [algo, setAlgo] = useState<'VWAP' | 'TWAP' | 'Iceberg' | 'Implementation Shortfall'>('VWAP');
-  const [routing, setRouting] = useState(false);
+  const [lots, setLots] = useState(250);
+  const [algo, setAlgo] = useState<OrderRoute['algorithm']>('VWAP');
   const [orders, setOrders] = useState<OrderRoute[]>([
-    { id: 'ORD-9821', algorithm: 'VWAP', symbol: 'BBCA', shares: 50000, status: 'COMPLETED', slippageEst: '0.04%', executionQuality: '99.2% Benchmark' },
-    { id: 'ORD-9822', algorithm: 'Iceberg', symbol: 'BBRI', shares: 100000, status: 'EXECUTING', slippageEst: '0.02%', executionQuality: '99.8% Benchmark' },
+    {
+      id: 'ORD-9821',
+      algorithm: 'VWAP',
+      symbol: 'BBCA',
+      lots: 500,
+      estValueIdr: 500 * 100 * 10000,
+      status: 'SELESAI',
+      slippageEst: '0,04%',
+      executionQuality: '99,2% Benchmark',
+    },
+    {
+      id: 'ORD-9822',
+      algorithm: 'Iceberg',
+      symbol: 'BBRI',
+      lots: 1000,
+      estValueIdr: 1000 * 100 * 4800,
+      status: 'EKSEKUSI',
+      slippageEst: '0,02%',
+      executionQuality: '99,8% Benchmark',
+    },
   ]);
 
+  const selectedStock = useMemo(
+    () => stocks.find((s) => s.symbol === symbol.toUpperCase()) ?? stocks[0] ?? null,
+    [stocks, symbol]
+  );
+
+  const estimatedOrderValue = (selectedStock?.close ?? 5000) * Math.max(1, lots) * 100;
+  const advSharePct =
+    selectedStock && selectedStock.tradingValue > 0
+      ? (estimatedOrderValue / selectedStock.tradingValue) * 100
+      : 0.45;
+  const estimatedSlippage =
+    algo === 'Iceberg'
+      ? Math.max(0.01, advSharePct * 0.03).toFixed(2)
+      : algo === 'VWAP'
+        ? Math.max(0.02, advSharePct * 0.05).toFixed(2)
+        : Math.max(0.03, advSharePct * 0.07).toFixed(2);
+
   const handleRouteOrder = () => {
-    setRouting(true);
-    setTimeout(() => {
-      setRouting(false);
-      const newOrd: OrderRoute = {
-        id: `ORD-${Math.floor(1000 + Math.random() * 9000)}`,
-        algorithm: algo,
-        symbol: symbol.toUpperCase(),
-        shares,
-        status: 'ROUTED',
-        slippageEst: '0.03%',
-        executionQuality: '99.5% Benchmark',
-      };
-      setOrders([newOrd, ...orders]);
-    }, 1200);
+    const cleanLots = Math.max(1, Math.round(lots));
+    const newOrd: OrderRoute = {
+      id: `ORD-${Math.floor(1000 + Math.random() * 9000)}`,
+      algorithm: algo,
+      symbol: symbol.toUpperCase(),
+      lots: cleanLots,
+      estValueIdr: estimatedOrderValue,
+      status: 'DIRUTEKAN',
+      slippageEst: `${estimatedSlippage}%`,
+      executionQuality: `${Math.max(96, 100 - Number(estimatedSlippage) * 8).toFixed(1)}% Benchmark`,
+    };
+    setOrders((prev) => [newOrd, ...prev]);
   };
 
   return (
-    <div className="bg-[#12161f] border border-[#1e2637] rounded-xl p-6 text-[#f1f5f9]">
-      <div className="flex items-center justify-between mb-6 pb-4 border-b border-[#1e2637]">
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-lg bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
-            <Network className="w-5 h-5" />
+    <div className="wt-glass rounded-xl border border-[var(--wt-border)] p-4 sm:p-5 space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[var(--wt-border)]">
+        <div className="flex items-start gap-2.5">
+          <div className="w-9 h-9 rounded-lg bg-[var(--wt-blue-soft)] border border-[var(--wt-blue-text)]/25 flex items-center justify-center text-[var(--wt-blue-text)] shrink-0">
+            <Network className="w-4.5 h-4.5" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold tracking-tight text-white flex items-center gap-2">
-              Institutional Order Routing & Execution Simulator
-              <span className="text-xs px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-mono">TCA Engine v3</span>
+            <h3 className="font-heading text-sm font-semibold text-[var(--wt-text)] flex flex-wrap items-center gap-2">
+              <span>Simulator Rute Order Institusional &amp; TCA</span>
+              <span className="text-[10px] px-2 py-0.5 rounded bg-[var(--wt-blue-soft)] text-[var(--wt-blue-text)] font-mono border border-[var(--wt-blue-text)]/25">
+                Algoritma Eksekusi BEI
+              </span>
             </h3>
-            <p className="text-xs text-slate-400">Execute block orders via VWAP, TWAP, and Iceberg algorithms with transaction cost analysis (TCA)</p>
+            <p className="text-[11px] text-[var(--wt-muted)]">
+              Simulasi pemecahan order blok via VWAP, TWAP, dan Iceberg dengan estimasi dampak likuiditas pasar BEI (satuan lot).
+            </p>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
-        <div className="bg-[#171e29] border border-[#232d3f] rounded-xl p-5 space-y-4 md:col-span-1">
-          <h4 className="text-xs font-semibold text-slate-300 uppercase tracking-wider">Configure Smart Order Route</h4>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="wt-bento-tile p-3.5 space-y-3 lg:col-span-1">
+          <h4 className="text-[11px] font-semibold text-[var(--wt-muted)] uppercase tracking-wider">
+            Konfigurasi Rute Order
+          </h4>
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">Target Symbol</label>
-            <input
-              type="text"
+            <label className="block text-[11px] text-[var(--wt-muted)] mb-1">Emiten BEI</label>
+            <select
               value={symbol}
               onChange={(e) => setSymbol(e.target.value)}
-              className="w-full bg-[#12161f] border border-[#232d3f] rounded-lg px-3 py-2 text-xs text-white uppercase font-mono focus:outline-none focus:border-cyan-500"
-            />
+              className="wt-input !h-8 !py-0 !px-2.5 !text-xs font-mono"
+            >
+              {(stocks.length > 0 ? stocks.slice(0, 80) : [{ symbol: 'BBCA', name: 'Bank Central Asia Tbk.' }]).map(
+                (s) => (
+                  <option key={s.symbol} value={s.symbol}>
+                    {s.symbol} — {s.name}
+                  </option>
+                )
+              )}
+            </select>
           </div>
+
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">Order Volume (Shares)</label>
+            <label className="block text-[11px] text-[var(--wt-muted)] mb-1">
+              Volume Order (Lot · 1 lot = 100 lbr)
+            </label>
             <input
               type="number"
-              value={shares}
-              onChange={(e) => setShares(Number(e.target.value))}
-              className="w-full bg-[#12161f] border border-[#232d3f] rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-cyan-500"
+              min={1}
+              value={lots}
+              onChange={(e) => setLots(Math.max(1, Number(e.target.value) || 1))}
+              className="wt-input !h-8 !px-2.5 !text-xs font-mono tabular-nums"
             />
+            <div className="text-[10.5px] text-[var(--wt-muted)] mt-1 font-mono tabular-nums">
+              Nilai Estimasi: <strong className="text-[var(--wt-text)]">{formatIDR(estimatedOrderValue)}</strong> ·
+              Porsi ADV: {advSharePct.toFixed(2)}%
+            </div>
           </div>
+
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">Execution Algorithm</label>
+            <label className="block text-[11px] text-[var(--wt-muted)] mb-1">Algoritma Eksekusi</label>
             <select
               value={algo}
-              onChange={(e) => setAlgo(e.target.value as any)}
-              className="w-full bg-[#12161f] border border-[#232d3f] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
+              onChange={(e) => setAlgo(e.target.value as OrderRoute['algorithm'])}
+              className="wt-input !h-8 !py-0 !px-2.5 !text-xs"
             >
               <option value="VWAP">VWAP (Volume Weighted Average Price)</option>
               <option value="TWAP">TWAP (Time Weighted Average Price)</option>
-              <option value="Iceberg">Iceberg (Hidden Liquidity Shield)</option>
-              <option value="Implementation Shortfall">Implementation Shortfall (Min. Delay Risk)</option>
+              <option value="Iceberg">Iceberg (Perisai Likuiditas Tersembunyi)</option>
+              <option value="Implementation Shortfall">Implementation Shortfall</option>
             </select>
           </div>
-          <button
-            onClick={handleRouteOrder}
-            disabled={routing}
-            className="w-full py-2.5 rounded-lg bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-semibold shadow-lg shadow-cyan-600/20 transition-all flex items-center justify-center space-x-2 disabled:opacity-50"
-          >
-            <Send className={`w-3.5 h-3.5 ${routing ? 'animate-pulse' : ''}`} />
-            <span>{routing ? 'Routing Block Order...' : 'Route Smart Order'}</span>
-          </button>
+
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <button
+              type="button"
+              onClick={handleRouteOrder}
+              className="wt-btn-primary !h-8 !text-xs justify-center"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>Simulasi Rute</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                openQuickTrade({
+                  symbol: symbol.toUpperCase(),
+                  type: 'BUY',
+                  lots: Math.max(1, Math.round(lots)),
+                  notes: `Rute Institusional ${algo} · Est. slippage ${estimatedSlippage}%`,
+                  sourceLabel: `TCA Router · ${algo}`,
+                })
+              }
+              className="wt-btn-secondary !h-8 !text-xs justify-center"
+            >
+              <ShoppingCart className="w-3.5 h-3.5" />
+              <span>Catat Ledger</span>
+            </button>
+          </div>
         </div>
 
-        <div className="bg-[#171e29] border border-[#232d3f] rounded-xl p-5 md:col-span-2 space-y-4">
-          <h4 className="text-xs font-semibold text-slate-300 uppercase tracking-wider">Active Execution Queue & TCA</h4>
-          <div className="space-y-3">
+        <div className="wt-bento-tile p-3.5 lg:col-span-2 space-y-2.5">
+          <h4 className="text-[11px] font-semibold text-[var(--wt-muted)] uppercase tracking-wider">
+            Antrean Eksekusi &amp; Transaction Cost Analysis (TCA)
+          </h4>
+          <div className="space-y-2">
             {orders.map((ord) => (
-              <motion.div key={ord.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="p-3 bg-[#12161f] border border-[#232d3f] rounded-xl flex items-center justify-between text-xs">
-                <div className="flex items-center space-x-3">
-                  <div className="w-8 h-8 rounded bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 font-mono font-bold">
+              <div
+                key={ord.id}
+                className="p-3 rounded-xl border border-[var(--wt-border)] bg-[var(--wt-surface)] flex items-center justify-between gap-3 text-xs"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-9 rounded-lg bg-[var(--wt-blue-soft)] border border-[var(--wt-blue-text)]/25 flex items-center justify-center text-[var(--wt-blue-text)] font-mono font-bold shrink-0">
                     {ord.symbol}
                   </div>
-                  <div>
-                    <div className="font-semibold text-white">{ord.algorithm} · {ord.shares.toLocaleString()} shares</div>
-                    <div className="text-[10px] text-slate-400 font-mono">ID: {ord.id} · Est. Slippage: {ord.slippageEst}</div>
+                  <div className="min-w-0">
+                    <div className="font-semibold text-[var(--wt-text)] truncate">
+                      {ord.algorithm} · {ord.lots.toLocaleString('id-ID')} lot ({formatIDR(ord.estValueIdr)})
+                    </div>
+                    <div className="text-[10.5px] text-[var(--wt-muted)] font-mono">
+                      ID: {ord.id} · Est. Slippage: {ord.slippageEst}
+                    </div>
                   </div>
                 </div>
-                <div className="text-right">
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
-                    ord.status === 'COMPLETED' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-cyan-500/20 text-cyan-300'
-                  }`}>
+                <div className="text-right shrink-0">
+                  <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold border ${
+                      ord.status === 'SELESAI'
+                        ? 'bg-[var(--wt-positive)]/12 text-[var(--wt-positive)] border-[var(--wt-positive)]/35'
+                        : 'bg-[var(--wt-blue-soft)] text-[var(--wt-blue-text)] border-[var(--wt-blue-text)]/30'
+                    }`}
+                  >
                     {ord.status}
                   </span>
-                  <div className="text-[10px] text-slate-400 mt-1">{ord.executionQuality}</div>
+                  <div className="text-[10.5px] text-[var(--wt-muted)] mt-1 font-mono">
+                    {ord.executionQuality}
+                  </div>
                 </div>
-              </motion.div>
+              </div>
             ))}
           </div>
         </div>

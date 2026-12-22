@@ -617,7 +617,7 @@ export function ReportGeneratorView({
   const latestReport = payload.reports[0] ?? null;
 
   const handleExportPdf = () => {
-    exportInstitutionalReportPDF({
+    void exportInstitutionalReportPDF({
       title: `Equity Research Report — ${payload.companyHeader.symbol}`,
       reportType: 'INSTITUTIONAL_RESEARCH',
       generatedAt: new Date().toISOString(),

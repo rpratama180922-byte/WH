@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { optionalAuth, requireAuth, type AuthRequest } from '../../middleware/auth.ts';
 import {
   analyzeStockSignalService,
+  batchDecidePaperProposalsService,
   createPaperProposalService,
   decidePaperProposalService,
   getAlgoOverviewService,
@@ -14,6 +15,7 @@ import {
   runBacktestService,
   runPaperSignalCycleService,
   runScreeningService,
+  simulatePaperBracketsService,
   toggleKillSwitchService,
   updateModuleConfigService,
   updateRiskMandateService,
@@ -99,11 +101,21 @@ const killSwitchSchema = z.object({
   reason: z.string().trim().max(300).default('Penghentian manual oleh owner'),
 });
 
+const manualTicketSchema = z.object({
+  orderType: z.enum(['MARKET', 'LIMIT']),
+  lots: z.coerce.number().int().min(1).max(1_000_000),
+  limitPrice: z.coerce.number().min(50).max(5_000_000).optional(),
+  stopLoss: z.coerce.number().min(50).max(5_000_000).nullable().optional(),
+  targetPrice: z.coerce.number().min(50).max(5_000_000).nullable().optional(),
+  note: z.string().trim().max(300).optional(),
+});
+
 const createProposalSchema = z.object({
   ticker: z.string().trim().min(1).max(20),
   strategyId: z.string().trim().min(1).max(64),
   side: z.enum(['BUY', 'SELL']),
   idempotencyKey: z.string().trim().max(120).optional(),
+  manualTicket: manualTicketSchema.optional(),
 });
 
 const paperCycleSchema = z.object({
@@ -113,6 +125,16 @@ const paperCycleSchema = z.object({
 const decideProposalSchema = z.object({
   decision: z.enum(['APPROVE', 'REJECT']),
   note: z.string().trim().max(400).optional(),
+});
+
+const batchDecideSchema = z.object({
+  proposalIds: z.array(z.string().trim().min(1)).optional(),
+  decision: z.enum(['APPROVE', 'REJECT']),
+  note: z.string().trim().max(400).optional(),
+});
+
+const simulateBracketsSchema = z.object({
+  priceOverrides: z.record(z.string(), z.coerce.number().positive()).optional(),
 });
 
 const aiResearchSchema = z.object({
@@ -303,6 +325,46 @@ algoTradingRouter.post('/paper/proposals/:proposalId/decide', requireAuth, async
     return res.status(400).json({
       error: 'APPROVAL_ERROR',
       message: err instanceof Error ? err.message : 'Gagal memproses keputusan proposal.',
+    });
+  }
+});
+
+algoTradingRouter.post('/paper/proposals/batch-decide', requireAuth, async (req: AuthRequest, res) => {
+  const parsed = batchDecideSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Parameter persetujuan massal tidak valid.' });
+  }
+  try {
+    const result = await batchDecidePaperProposalsService({
+      proposalIds: parsed.data.proposalIds,
+      decision: parsed.data.decision,
+      note: parsed.data.note,
+      actor: getActorName(req),
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(400).json({
+      error: 'BATCH_APPROVAL_ERROR',
+      message: err instanceof Error ? err.message : 'Gagal memproses keputusan proposal massal.',
+    });
+  }
+});
+
+algoTradingRouter.post('/paper/simulate-brackets', requireAuth, async (req: AuthRequest, res) => {
+  const parsed = simulateBracketsSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Parameter simulasi bracket SL/TP tidak valid.' });
+  }
+  try {
+    const result = await simulatePaperBracketsService({
+      actor: getActorName(req),
+      priceOverrides: parsed.data.priceOverrides,
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(400).json({
+      error: 'BRACKET_SIMULATION_ERROR',
+      message: err instanceof Error ? err.message : 'Gagal menjalankan pengecekan bracket SL/TP.',
     });
   }
 });

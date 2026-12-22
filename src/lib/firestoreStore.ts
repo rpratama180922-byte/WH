@@ -28,7 +28,8 @@ import {
   type TerminalUiPreferences,
 } from './uiPreferences.ts';
 
-const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const firestoreDatabaseId = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
+const db = firestoreDatabaseId ? getFirestore(app, firestoreDatabaseId) : getFirestore(app);
 
 export enum OperationType {
   CREATE = 'create',

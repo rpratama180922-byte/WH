@@ -24,6 +24,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist dist-electron release server.js",
     "lint": "tsc --noEmit",
+    "test": "tsx --test --test-concurrency=1 src/lib/offlineVaultIntegration.test.ts src/lib/portfolioEnhancements.test.ts src/server/coreFlows.test.ts",
+    "test:e2e": "playwright test",
     "electron": "electron .",
     "electron:dev": "concurrently -k \"npm run dev\" \"wait-on http://127.0.0.1:3000/api/health && electron . --dev\"",
     "electron:build": "npm run prepare:deck-python && npm run build && npm run build:server && electron-builder",

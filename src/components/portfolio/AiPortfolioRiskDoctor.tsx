@@ -1,131 +1,355 @@
-import React, { useState } from 'react';
-import { motion } from 'motion/react';
-import { ShieldAlert, Activity, CheckCircle2, AlertTriangle, Cpu, ArrowUpRight, RefreshCw, Sparkles, TrendingUp } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ShieldAlert,
+  Activity,
+  CheckCircle2,
+  AlertTriangle,
+  Cpu,
+  TrendingUp,
+  RefreshCw,
+} from 'lucide-react';
+import { useTerminal } from '../../context/TerminalContext.tsx';
+import { formatIDR } from '../../lib/finance.ts';
+import {
+  AiNarrativeDiagnosisBox,
+  type NarrativeDiagnosisResponse,
+} from '../ui/AiNarrativeDiagnosisBox.tsx';
 
-interface PortfolioHolding {
-  symbol: string;
-  name: string;
-  shares: number;
-  avgPrice: number;
-  currentPrice: number;
-  sector: string;
+interface PrescriptionItem {
+  id: string;
+  title: string;
+  severity: 'warning' | 'success' | 'info';
+  detail: string;
+  impact: string;
 }
 
 export const AiPortfolioRiskDoctor: React.FC = () => {
-  const [analyzing, setAnalyzing] = useState(false);
-  const [score, setScore] = useState(82);
-  const [prescriptions, setPrescriptions] = useState([
-    { id: 1, title: 'Banking Sector Concentration High', severity: 'warning', detail: 'Over 48% of total portfolio value is concentrated in Banking (BBCA, BBRI). Consider rebalancing into Consumer or Infrastructure.', impact: 'Medium Risk' },
-    { id: 2, title: 'Energy Cyclical Exposure Optimal', severity: 'success', detail: 'Adaro Energy (ADRO) allocation provides strong cash flow dividend cushion during commodity bull cycles.', impact: 'Positive Yield' },
-    { id: 3, title: 'Cash Drag Efficiency Check', severity: 'info', detail: 'Current uninvested cash buffer stands at 14.2%, well positioned for upcoming dividend reinvestment sweeps.', impact: 'Liquidity Healthy' },
-  ]);
+  const { activePortfolio, stocks, settings, apiFetch } = useTerminal();
 
-  const runDiagnosis = () => {
-    setAnalyzing(true);
-    setTimeout(() => {
-      setAnalyzing(false);
-      setScore(Math.floor(80 + Math.random() * 12));
-    }, 1200);
-  };
+  const stockMap = useMemo(() => {
+    const map = new Map<string, (typeof stocks)[number]>();
+    for (const s of stocks) map.set(s.symbol.toUpperCase(), s);
+    return map;
+  }, [stocks]);
+
+  const diagnostics = useMemo(() => {
+    const summary = activePortfolio?.summary;
+    const holdings = summary?.holdings ?? [];
+    const totalValue = summary?.totalValue ?? 0;
+    const cashBalance = summary?.cashBalance ?? 0;
+    const cashPct = totalValue > 0 ? (cashBalance / totalValue) * 100 : 100;
+
+    // Sector aggregation
+    const sectorWeights = new Map<string, number>();
+    let topHolding = { symbol: '—', weightPct: 0 };
+    let weightedBeta = 0;
+    let totalEquityWeight = 0;
+    let projectedDividendIdr = 0;
+
+    for (const h of holdings) {
+      const sym = h.symbol.toUpperCase();
+      const stock = stockMap.get(sym);
+      const sec = h.sectorName || stock?.sectorName || 'Lainnya';
+      const w = h.weightPct ?? 0;
+      sectorWeights.set(sec, (sectorWeights.get(sec) ?? 0) + w);
+      if (w > topHolding.weightPct) {
+        topHolding = { symbol: sym, weightPct: w };
+      }
+      const beta = stock?.beta1y ?? 1.05;
+      weightedBeta += beta * w;
+      totalEquityWeight += w;
+
+      const divYield = stock?.ratios?.dividendYieldPct ?? 0;
+      projectedDividendIdr += ((h.marketValue ?? 0) * Math.max(0, divYield)) / 100;
+    }
+
+    let topSector = { name: 'Belum ada posisi', weightPct: 0 };
+    for (const [sec, w] of sectorWeights.entries()) {
+      if (w > topSector.weightPct) topSector = { name: sec, weightPct: w };
+    }
+
+    const effectiveBeta = totalEquityWeight > 0 ? weightedBeta / totalEquityWeight : 0;
+    const equityRatio = totalValue > 0 ? Math.max(0, totalValue - cashBalance) / totalValue : 0;
+    const dailyVolPct = Number((0.92 * Math.max(0.4, effectiveBeta) * Math.max(0.2, equityRatio)).toFixed(2));
+    const var95Idr = Math.round(totalValue * (dailyVolPct / 100) * 1.645);
+    const portfolioYieldPct = totalValue > 0 ? (projectedDividendIdr / totalValue) * 100 : 0;
+
+    // Health score calculation grounded in portfolio metrics & IPS
+    let healthScore = holdings.length === 0 ? 74 : 88;
+    if (topHolding.weightPct > settings.riskMaxSingleStockPct) healthScore -= 14;
+    else if (topHolding.weightPct > settings.riskMaxSingleStockPct * 0.85) healthScore -= 6;
+    if (topSector.weightPct > settings.riskMaxSectorPct) healthScore -= 12;
+    if (holdings.length > 0 && holdings.length < 3) healthScore -= 8;
+    if (cashPct < 3) healthScore -= 5;
+    if (portfolioYieldPct >= 3.5) healthScore += 4;
+    if (holdings.length >= 4 && topSector.weightPct <= settings.riskMaxSectorPct) healthScore += 4;
+    healthScore = Math.max(25, Math.min(99, Math.round(healthScore)));
+
+    const prescriptions: PrescriptionItem[] = [];
+    if (holdings.length === 0) {
+      prescriptions.push({
+        id: 'empty-holdings',
+        title: 'Portofolio Masih Berbasis Kas Penuh',
+        severity: 'info',
+        detail: `Saat ini kas RDN berada di ${formatIDR(cashBalance)} (100% portofolio). Anda dapat menambahkan posisi bertahap sesuai mandat batas tunggal ${settings.riskMaxSingleStockPct}%.`,
+        impact: 'Siap Alokasi',
+      });
+    } else {
+      if (topSector.weightPct > settings.riskMaxSectorPct) {
+        prescriptions.push({
+          id: 'sector-cap',
+          title: `Konsentrasi Sektor ${topSector.name} Melebihi Batas IPS`,
+          severity: 'warning',
+          detail: `Eksposur sektor ${topSector.name} mencapai ${topSector.weightPct.toFixed(1)}% (batas IPS ${settings.riskMaxSectorPct}%). Pertimbangkan diversifikasi ke sektor non-siklikal atau infrastruktur.`,
+          impact: 'Risiko Tinggi',
+        });
+      } else {
+        prescriptions.push({
+          id: 'sector-balanced',
+          title: `Sebaran Sektor Terjaga (${topSector.name} ${topSector.weightPct.toFixed(1)}%)`,
+          severity: 'success',
+          detail: `Tidak ada sektor yang melampaui ambang batas IPS ${settings.riskMaxSectorPct}%, menjaga ketahanan terhadap rotasi sektoral BEI.`,
+          impact: 'Mandat Patuh',
+        });
+      }
+
+      if (topHolding.weightPct > settings.riskMaxSingleStockPct) {
+        prescriptions.push({
+          id: 'single-stock-cap',
+          title: `Bobot Emiten ${topHolding.symbol} Melampaui Batas Tunggal`,
+          severity: 'warning',
+          detail: `Posisi ${topHolding.symbol} berbobot ${topHolding.weightPct.toFixed(1)}% dari nilai portofolio (batas maksimum ${settings.riskMaxSingleStockPct}%). Lakukan rebalancing parsial saat reli harga.`,
+          impact: 'Perlu Rebalance',
+        });
+      } else {
+        prescriptions.push({
+          id: 'single-stock-safe',
+          title: `Konsentrasi Saham Terbesar Terkendali (${topHolding.symbol})`,
+          severity: 'success',
+          detail: `Bobot terbesar pada ${topHolding.symbol} (${topHolding.weightPct.toFixed(1)}%) masih di bawah plafon risiko ${settings.riskMaxSingleStockPct}%.`,
+          impact: 'Aman',
+        });
+      }
+
+      prescriptions.push({
+        id: 'cash-buffer',
+        title: cashPct < 5 ? 'Penyangga Kas RDN Tipis' : 'Efisiensi Penyangga Kas RDN Optimal',
+        severity: cashPct < 5 ? 'warning' : 'info',
+        detail:
+          cashPct < 5
+            ? `Kas RDN tersisa ${cashPct.toFixed(1)}% (${formatIDR(cashBalance)}). Pertimbangkan menyisihkan minimal 5%–10% untuk fleksibilitas pembelian saat koreksi pasar.`
+            : `Kas RDN berada di ${cashPct.toFixed(1)}% (${formatIDR(cashBalance)}), memberikan ruang taktis untuk akumulasi atau reinvestasi dividen.`,
+        impact: cashPct < 5 ? 'Likuiditas Ketat' : 'Likuiditas Sehat',
+      });
+    }
+
+    const statusLabel =
+      healthScore >= 80 ? 'Kokoh & Terdiversifikasi' : healthScore >= 60 ? 'Moderat & Perlu Penyesuaian' : 'Konsentrasi Tinggi';
+
+    return {
+      portfolioName: activePortfolio?.name || 'Portofolio Aktif',
+      holdingsCount: holdings.length,
+      totalValue,
+      cashBalance,
+      cashPct,
+      topHolding,
+      topSector,
+      dailyVolPct,
+      var95Idr,
+      projectedDividendIdr,
+      portfolioYieldPct,
+      healthScore,
+      statusLabel,
+      prescriptions,
+    };
+  }, [activePortfolio, stockMap, settings]);
+
+  const [diagnosisRes, setDiagnosisRes] = useState<NarrativeDiagnosisResponse | null>(null);
+  const [loadingAi, setLoadingAi] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+
+  const fetchAiDiagnosis = useCallback(async () => {
+    setLoadingAi(true);
+    setAiError(null);
+    try {
+      const res = await apiFetch<NarrativeDiagnosisResponse>(
+        '/api/v1/intelligence/narrative-diagnosis',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            domain: 'RISK_DOCTOR',
+            subjectLabel: `${diagnostics.portfolioName} (${diagnostics.holdingsCount} emiten BEI)`,
+            metrics: {
+              skorKesehatan: `${diagnostics.healthScore}/100`,
+              nilaiPortofolio: formatIDR(diagnostics.totalValue),
+              kasRdnPct: `${diagnostics.cashPct.toFixed(1)}%`,
+              sahamTerbesar: `${diagnostics.topHolding.symbol} (${diagnostics.topHolding.weightPct.toFixed(1)}%)`,
+              sektorTerbesar: `${diagnostics.topSector.name} (${diagnostics.topSector.weightPct.toFixed(1)}%)`,
+              var95Harian: formatIDR(diagnostics.var95Idr),
+              volatilitasHarianPct: `${diagnostics.dailyVolPct}%`,
+              proyeksiDividenTahunan: formatIDR(diagnostics.projectedDividendIdr),
+              imbalHasilDividenPct: `${diagnostics.portfolioYieldPct.toFixed(2)}%`,
+            },
+            highlights: diagnostics.prescriptions.map((p) => `${p.title}: ${p.detail}`),
+          }),
+        }
+      );
+      setDiagnosisRes(res);
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Gagal memuat diagnosis Gemini AI.');
+    } finally {
+      setLoadingAi(false);
+    }
+  }, [apiFetch, diagnostics]);
+
+  useEffect(() => {
+    if (activePortfolio) {
+      void fetchAiDiagnosis();
+    }
+  }, [activePortfolio?.id]); // initial run per selected portfolio
 
   return (
-    <div className="bg-[#12161f] border border-[#1e2637] rounded-xl p-6 text-[#f1f5f9]">
-      <div className="flex items-center justify-between mb-6 pb-4 border-b border-[#1e2637]">
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-lg bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
-            <Cpu className="w-5 h-5 animate-pulse" />
+    <div className="wt-glass rounded-xl border border-[var(--wt-border)] p-4 sm:p-5 space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[var(--wt-border)]">
+        <div className="flex items-start gap-2.5">
+          <div className="w-9 h-9 rounded-lg bg-[var(--wt-blue-soft)] border border-[var(--wt-blue-text)]/25 flex items-center justify-center text-[var(--wt-blue-text)] shrink-0">
+            <Cpu className="w-4.5 h-4.5" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold tracking-tight text-white flex items-center gap-2">
-              AI Portfolio Risk Doctor & Health Diagnosis
-              <span className="text-xs px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-mono">v3.4 Active</span>
+            <h3 className="font-heading text-sm font-semibold text-[var(--wt-text)] flex flex-wrap items-center gap-2">
+              <span>AI Portfolio Risk Doctor &amp; Diagnosis Kesehatan</span>
+              <span className="text-[10px] px-2 py-0.5 rounded bg-[var(--wt-blue-soft)] text-[var(--wt-blue-text)] font-mono border border-[var(--wt-blue-text)]/25">
+                {diagnostics.holdingsCount} Posisi Aktif
+              </span>
             </h3>
-            <p className="text-xs text-slate-400">Real-time portfolio diagnostic engine scanning BEI concentration, volatility, and dividend health</p>
+            <p className="text-[11px] text-[var(--wt-muted)]">
+              Pemindaian metrik konsentrasi sektor BEI, Value at Risk (VaR 95%), penyangga kas RDN, dan proyeksi dividen berbasis data portofolio aktual.
+            </p>
           </div>
         </div>
+
         <button
-          onClick={runDiagnosis}
-          disabled={analyzing}
-          className="flex items-center space-x-2 px-4 py-2 rounded-lg bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-sm font-medium shadow-lg shadow-cyan-500/20 transition-all disabled:opacity-50"
+          type="button"
+          onClick={() => void fetchAiDiagnosis()}
+          disabled={loadingAi}
+          className="wt-btn-primary !h-8 !px-3 !text-xs flex items-center gap-1.5 shrink-0"
         >
-          <RefreshCw className={`w-4 h-4 ${analyzing ? 'animate-spin' : ''}`} />
-          <span>{analyzing ? 'Running Deep Scan...' : 'Re-run AI Diagnosis'}</span>
+          <RefreshCw className={`w-3.5 h-3.5 ${loadingAi ? 'animate-spin' : ''}`} />
+          <span>{loadingAi ? 'Menganalisis...' : 'Pindai Ulang AI'}</span>
         </button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
-        <div className="bg-[#171e29] border border-[#232d3f] rounded-xl p-5 flex flex-col justify-between">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="wt-bento-tile p-3.5 flex flex-col justify-between">
           <div>
-            <div className="text-xs font-medium text-slate-400 uppercase tracking-wider mb-1">Portfolio Health Score</div>
-            <div className="text-4xl font-bold font-mono text-emerald-400 flex items-baseline gap-2">
-              {score}<span className="text-lg text-slate-400">/100</span>
+            <div className="text-[10.5px] font-medium text-[var(--wt-muted)] uppercase tracking-wider mb-1">
+              Skor Kesehatan Portofolio
+            </div>
+            <div
+              className={`text-3xl font-bold font-mono tabular-nums flex items-baseline gap-1.5 ${
+                diagnostics.healthScore >= 80
+                  ? 'text-[var(--wt-positive)]'
+                  : diagnostics.healthScore >= 60
+                    ? 'text-[var(--wt-warning)]'
+                    : 'text-[var(--wt-negative)]'
+              }`}
+            >
+              {diagnostics.healthScore}
+              <span className="text-sm text-[var(--wt-muted)]">/100</span>
             </div>
           </div>
-          <div className="mt-4 pt-3 border-t border-[#232d3f] flex items-center justify-between text-xs text-slate-300">
-            <span>Status: <strong className="text-emerald-400">Robust & Resilient</strong></span>
-            <Sparkles className="w-4 h-4 text-cyan-400" />
+          <div className="mt-3 pt-2.5 border-t border-[var(--wt-border)] flex items-center justify-between text-[11px] text-[var(--wt-muted)]">
+            <span>
+              Status: <strong className="text-[var(--wt-text)]">{diagnostics.statusLabel}</strong>
+            </span>
+            <CheckCircle2 className="w-3.5 h-3.5 text-[var(--wt-positive)]" />
           </div>
         </div>
 
-        <div className="bg-[#171e29] border border-[#232d3f] rounded-xl p-5 flex flex-col justify-between">
+        <div className="wt-bento-tile p-3.5 flex flex-col justify-between">
           <div>
-            <div className="text-xs font-medium text-slate-400 uppercase tracking-wider mb-1">Value at Risk (VaR 95%)</div>
-            <div className="text-2xl font-bold font-mono text-amber-400">Rp 4.280.000</div>
+            <div className="text-[10.5px] font-medium text-[var(--wt-muted)] uppercase tracking-wider mb-1">
+              Value at Risk Harian (VaR 95%)
+            </div>
+            <div className="text-xl font-bold font-mono tabular-nums text-[var(--wt-warning)]">
+              {formatIDR(diagnostics.var95Idr)}
+            </div>
           </div>
-          <div className="mt-4 pt-3 border-t border-[#232d3f] flex items-center justify-between text-xs text-slate-300">
-            <span>Daily Volatility: <strong className="text-amber-400">1.14%</strong></span>
-            <Activity className="w-4 h-4 text-amber-400" />
+          <div className="mt-3 pt-2.5 border-t border-[var(--wt-border)] flex items-center justify-between text-[11px] text-[var(--wt-muted)]">
+            <span>
+              Volatilitas Harian: <strong className="font-mono text-[var(--wt-text)]">{diagnostics.dailyVolPct}%</strong>
+            </span>
+            <Activity className="w-3.5 h-3.5 text-[var(--wt-warning)]" />
           </div>
         </div>
 
-        <div className="bg-[#171e29] border border-[#232d3f] rounded-xl p-5 flex flex-col justify-between">
+        <div className="wt-bento-tile p-3.5 flex flex-col justify-between">
           <div>
-            <div className="text-xs font-medium text-slate-400 uppercase tracking-wider mb-1">Projected Annual Dividend</div>
-            <div className="text-2xl font-bold font-mono text-cyan-400">Rp 18.650.000</div>
+            <div className="text-[10.5px] font-medium text-[var(--wt-muted)] uppercase tracking-wider mb-1">
+              Proyeksi Dividen Tahunan
+            </div>
+            <div className="text-xl font-bold font-mono tabular-nums text-[var(--wt-blue-text)]">
+              {formatIDR(diagnostics.projectedDividendIdr)}
+            </div>
           </div>
-          <div className="mt-4 pt-3 border-t border-[#232d3f] flex items-center justify-between text-xs text-slate-300">
-            <span>Portfolio Yield: <strong className="text-cyan-400">5.42%</strong></span>
-            <TrendingUp className="w-4 h-4 text-cyan-400" />
+          <div className="mt-3 pt-2.5 border-t border-[var(--wt-border)] flex items-center justify-between text-[11px] text-[var(--wt-muted)]">
+            <span>
+              Yield Portofolio:{' '}
+              <strong className="font-mono text-[var(--wt-positive)]">
+                {diagnostics.portfolioYieldPct.toFixed(2)}%
+              </strong>
+            </span>
+            <TrendingUp className="w-3.5 h-3.5 text-[var(--wt-positive)]" />
           </div>
         </div>
       </div>
 
-      <div className="space-y-4">
-        <h4 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">AI Prescriptions & Risk Recommendations</h4>
-        {prescriptions.map((item) => (
-          <motion.div
-            key={item.id}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className={`p-4 rounded-xl border flex items-start space-x-4 ${
-              item.severity === 'warning'
-                ? 'bg-amber-500/5 border-amber-500/30 text-amber-200'
-                : item.severity === 'success'
-                ? 'bg-emerald-500/5 border-emerald-500/30 text-emerald-200'
-                : 'bg-blue-500/5 border-blue-500/30 text-blue-200'
-            }`}
-          >
-            <div className="mt-0.5">
-              {item.severity === 'warning' ? (
-                <AlertTriangle className="w-5 h-5 text-amber-400" />
-              ) : item.severity === 'success' ? (
-                <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-              ) : (
-                <ShieldAlert className="w-5 h-5 text-blue-400" />
-              )}
-            </div>
-            <div className="flex-1">
-              <div className="flex items-center justify-between">
-                <h5 className="font-semibold text-white">{item.title}</h5>
-                <span className="text-xs font-mono px-2 py-0.5 rounded bg-black/30 border border-white/10">
-                  {item.impact}
-                </span>
+      <div className="space-y-2">
+        <h4 className="text-[11px] font-semibold text-[var(--wt-muted)] uppercase tracking-wider">
+          Temuan Mandat &amp; Rekomendasi Portofolio
+        </h4>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+          {diagnostics.prescriptions.map((item) => (
+            <div
+              key={item.id}
+              className={`p-3 rounded-xl border flex items-start gap-2.5 ${
+                item.severity === 'warning'
+                  ? 'bg-[var(--wt-warning)]/8 border-[var(--wt-warning)]/35'
+                  : item.severity === 'success'
+                    ? 'bg-[var(--wt-positive)]/8 border-[var(--wt-positive)]/35'
+                    : 'bg-[var(--wt-blue-soft)]/50 border-[var(--wt-blue-text)]/25'
+              }`}
+            >
+              <div className="mt-0.5 shrink-0">
+                {item.severity === 'warning' ? (
+                  <AlertTriangle className="w-4 h-4 text-[var(--wt-warning)]" />
+                ) : item.severity === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 text-[var(--wt-positive)]" />
+                ) : (
+                  <ShieldAlert className="w-4 h-4 text-[var(--wt-blue-text)]" />
+                )}
               </div>
-              <p className="text-xs text-slate-300 mt-1 leading-relaxed">{item.detail}</p>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-start justify-between gap-2">
+                  <h5 className="text-xs font-semibold text-[var(--wt-text)] leading-snug">{item.title}</h5>
+                  <span className="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-[var(--wt-surface)] border border-[var(--wt-border)] text-[var(--wt-muted)] shrink-0">
+                    {item.impact}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[var(--wt-muted)] leading-relaxed">{item.detail}</p>
+              </div>
             </div>
-          </motion.div>
-        ))}
+          ))}
+        </div>
       </div>
+
+      <AiNarrativeDiagnosisBox
+        title="Diagnosis Naratif Gemini AI · Risk Doctor"
+        loading={loadingAi}
+        result={diagnosisRes}
+        error={aiError}
+        onRefresh={() => void fetchAiDiagnosis()}
+      />
     </div>
   );
 };

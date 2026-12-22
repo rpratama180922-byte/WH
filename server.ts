@@ -285,11 +285,7 @@ async function startServer() {
       aiActive: true,
     });
 
-    // Pre-warm the persistent quant worker so the first interactive request skips interpreter
-    // start-up + engine imports (run in the background, never blocks server readiness).
-    if (pyStat.available) {
-      void warmPythonQuantWorker();
-    }
+    // Background warmup is staggered below after Vite/HTTP bind so boot CPU/RAM stays lean.
 
     apiRouter.use('/', healthRouter);
     apiRouter.use('/security', securityRouter);
@@ -349,15 +345,29 @@ async function startServer() {
 
     registerNotificationSocketServer(httpServer);
 
+    const mockSnapshotFile = process.env.WEALTHRIO_DATA_DIR
+      ? path.resolve(process.env.WEALTHRIO_DATA_DIR, 'wealthterminal-mockdb.json')
+      : path.resolve(process.cwd(), '.data', 'wealthterminal-mockdb.json');
+
     const warmupTimer = setTimeout(() => {
       void (async () => {
-        try {
-          const { ensureModule2DataEnriched } = await import('./src/server/services/module2EnrichmentService.ts');
-          const summary = await ensureModule2DataEnriched();
-          logStructured('INFO', 'module2_enrichment_ready', summary as unknown as Record<string, unknown>);
-        } catch (err) {
-          logStructured('WARN', 'module2_enrichment_failed', {
-            message: err instanceof Error ? err.message : String(err),
+        const forceEagerWarmup = process.env.WEALTHRIO_EAGER_STARTUP_WARMUP === 'true';
+        const hasWarmSnapshot =
+          fs.existsSync(mockSnapshotFile) && fs.statSync(mockSnapshotFile).size > 100_000;
+
+        if (forceEagerWarmup || !hasWarmSnapshot) {
+          try {
+            const { ensureModule2DataEnriched } = await import('./src/server/services/module2EnrichmentService.ts');
+            const summary = await ensureModule2DataEnriched();
+            logStructured('INFO', 'module2_enrichment_ready', summary as unknown as Record<string, unknown>);
+          } catch (err) {
+            logStructured('WARN', 'module2_enrichment_failed', {
+              message: err instanceof Error ? err.message : String(err),
+            });
+          }
+        } else {
+          logStructured('INFO', 'module2_enrichment_deferred_existing_snapshot', {
+            snapshotBytes: fs.statSync(mockSnapshotFile).size,
           });
         }
         await Promise.all([warmMarketResponseCache(), warmDailyBriefCache()]);
@@ -366,13 +376,15 @@ async function startServer() {
           message: err instanceof Error ? err.message : String(err),
         });
       });
-    }, 6_000);
+    }, 10_000);
     warmupTimer.unref?.();
 
-    const pythonWarmupTimer = setTimeout(() => {
-      void warmPythonQuantWorker();
-    }, 8_000);
-    pythonWarmupTimer.unref?.();
+    if (pyStat.available) {
+      const pythonWarmupTimer = setTimeout(() => {
+        void warmPythonQuantWorker();
+      }, 12_000);
+      pythonWarmupTimer.unref?.();
+    }
   })();
 
   backendReadyPromise.catch((err) => {

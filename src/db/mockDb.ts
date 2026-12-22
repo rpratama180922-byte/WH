@@ -147,17 +147,17 @@ const PERSISTED_TABLES = new Set([
   'corporate_intelligence_runs',
 ]);
 
-function serializeSnapshotValue(val: unknown): unknown {
-  if (val instanceof Date) return { __wtDate: val.toISOString() };
-  if (Array.isArray(val)) return val.map(serializeSnapshotValue);
-  if (val && typeof val === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
-      out[k] = serializeSnapshotValue(v);
-    }
-    return out;
-  }
-  return val;
+const TABLE_VERSIONS = new Map<string, number>();
+const SERIALIZED_TABLE_CACHE = new Map<string, { version: number; rowsRef: Row[]; json: string }>();
+
+function bumpTableVersion(tableName: string): void {
+  TABLE_VERSIONS.set(tableName, (TABLE_VERSIONS.get(tableName) ?? 0) + 1);
+}
+
+function dateAwareJsonReplacer(this: Record<string, unknown>, key: string, value: unknown): unknown {
+  const raw = this?.[key];
+  if (raw instanceof Date) return { __wtDate: raw.toISOString() };
+  return value;
 }
 
 function deserializeSnapshotValue(val: unknown): unknown {
@@ -177,20 +177,68 @@ function deserializeSnapshotValue(val: unknown): unknown {
 }
 
 let persistTimer: NodeJS.Timeout | null = null;
-let snapshotWriteQueue: Promise<void> = Promise.resolve();
+let snapshotWriteInFlight: Promise<boolean> | null = null;
+let snapshotDirtyWhileWriting = false;
 let snapshotWriteSequence = 0;
 
-function buildMockDbSnapshot(): Record<string, unknown[]> | null {
+function collectSerializedSnapshotEntries(): Array<[string, string]> | null {
   const store = global._mockSqlTables;
   if (!store) return null;
-  const payload: Record<string, unknown[]> = {};
+  const entries: Array<[string, string]> = [];
   for (const tbl of PERSISTED_TABLES) {
     const rows = store.get(tbl);
-    if (rows && rows.length > 0) {
-      payload[tbl] = rows.map((r) => serializeSnapshotValue(r));
+    if (!rows || rows.length === 0) {
+      SERIALIZED_TABLE_CACHE.delete(tbl);
+      continue;
     }
+    const version = TABLE_VERSIONS.get(tbl) ?? 0;
+    const cached = SERIALIZED_TABLE_CACHE.get(tbl);
+    if (cached && cached.version === version && cached.rowsRef === rows) {
+      entries.push([tbl, cached.json]);
+      continue;
+    }
+    const json = JSON.stringify(rows, dateAwareJsonReplacer);
+    SERIALIZED_TABLE_CACHE.set(tbl, { version, rowsRef: rows, json });
+    entries.push([tbl, json]);
   }
-  return payload;
+  return entries;
+}
+
+async function writeSerializedEntriesAtomically(
+  filePath: string,
+  entries: Array<[string, string]>
+): Promise<void> {
+  await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
+  const tmp = `${filePath}.${process.pid}.${++snapshotWriteSequence}.tmp`;
+  let handle: fs.promises.FileHandle | null = null;
+  try {
+    handle = await fs.promises.open(tmp, 'w');
+    await handle.write('{');
+    for (let i = 0; i < entries.length; i++) {
+      const [tbl, json] = entries[i];
+      if (i > 0) await handle.write(',');
+      await handle.write(`${JSON.stringify(tbl)}:`);
+      await handle.write(json);
+    }
+    await handle.write('}');
+    await handle.close();
+    handle = null;
+    await fs.promises.rename(tmp, filePath);
+  } catch (err) {
+    if (handle) {
+      try {
+        await handle.close();
+      } catch {
+        // ignore close error
+      }
+    }
+    try {
+      await fs.promises.unlink(tmp);
+    } catch (cleanupErr) {
+      if ((cleanupErr as NodeJS.ErrnoException).code !== 'ENOENT') throw cleanupErr;
+    }
+    throw err;
+  }
 }
 
 export async function writeMockDbSnapshotAtomically(
@@ -200,7 +248,7 @@ export async function writeMockDbSnapshotAtomically(
   await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
   const tmp = `${filePath}.${process.pid}.${++snapshotWriteSequence}.tmp`;
   try {
-    await fs.promises.writeFile(tmp, JSON.stringify(payload), 'utf8');
+    await fs.promises.writeFile(tmp, JSON.stringify(payload, dateAwareJsonReplacer), 'utf8');
     await fs.promises.rename(tmp, filePath);
   } catch (err) {
     try {
@@ -214,28 +262,35 @@ export async function writeMockDbSnapshotAtomically(
 
 function writeMockDbSnapshotAsync(): Promise<boolean> {
   if (IS_TEST_RUNTIME) return Promise.resolve(false);
-  const write = snapshotWriteQueue.then(
-    async () => {
-      const payload = buildMockDbSnapshot();
-      if (!payload) return false;
-      await writeMockDbSnapshotAtomically(MOCK_DB_SNAPSHOT_PATH, payload);
+  if (snapshotWriteInFlight) {
+    snapshotDirtyWhileWriting = true;
+    return snapshotWriteInFlight;
+  }
+  const run = async (): Promise<boolean> => {
+    try {
+      const entries = collectSerializedSnapshotEntries();
+      if (!entries) return false;
+      await writeSerializedEntriesAtomically(MOCK_DB_SNAPSHOT_PATH, entries);
       return true;
-    },
-    async () => {
-      const payload = buildMockDbSnapshot();
-      if (!payload) return false;
-      await writeMockDbSnapshotAtomically(MOCK_DB_SNAPSHOT_PATH, payload);
-      return true;
+    } catch (err) {
+      console.warn('mockDb snapshot save warning:', err instanceof Error ? err.message : err);
+      return false;
+    } finally {
+      snapshotWriteInFlight = null;
+      if (snapshotDirtyWhileWriting) {
+        snapshotDirtyWhileWriting = false;
+        if (!persistTimer) {
+          persistTimer = setTimeout(() => {
+            persistTimer = null;
+            void writeMockDbSnapshotAsync();
+          }, 2_000);
+          persistTimer.unref?.();
+        }
+      }
     }
-  );
-  snapshotWriteQueue = write.then(
-    () => undefined,
-    () => undefined
-  );
-  return write.catch((err) => {
-    console.warn('mockDb snapshot save warning:', err instanceof Error ? err.message : err);
-    return false;
-  });
+  };
+  snapshotWriteInFlight = run();
+  return snapshotWriteInFlight;
 }
 
 export function flushMockDbSnapshotNow(): Promise<boolean> {
@@ -249,11 +304,13 @@ export function flushMockDbSnapshotNow(): Promise<boolean> {
 function scheduleSnapshotSave(tableName: string): void {
   if (transactionStorage.getStore()) return;
   if (IS_TEST_RUNTIME || !PERSISTED_TABLES.has(tableName)) return;
+  bumpTableVersion(tableName);
   if (persistTimer) clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
     persistTimer = null;
     void writeMockDbSnapshotAsync();
-  }, 500);
+  }, 2_000);
+  persistTimer.unref?.();
 }
 
 // Persistent O(1) unique-key index cache bound to each table's active Row[] array reference.
@@ -1031,6 +1088,7 @@ class MockInsertBuilder {
       return { group, map };
     });
 
+    let insertedCount = 0;
     let updatedExisting = false;
 
     for (const raw of this.rowsToInsert) {
@@ -1078,6 +1136,7 @@ class MockInsertBuilder {
       }
 
       storeRows.push(candidate);
+      insertedCount++;
       for (const { group, map } of groupMaps) {
         const key = this.makeGroupKey(candidate, group);
         if (key !== null) map.set(key, candidate);
@@ -1091,7 +1150,7 @@ class MockInsertBuilder {
       tableRowsUniqueCache.delete(storeRows);
     }
 
-    if (this.rowsToInsert.length > 0) {
+    if (insertedCount > 0 || updatedExisting) {
       scheduleSnapshotSave(meta.tableName);
     }
     return this.shouldReturn ? affected : [];

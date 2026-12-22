@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
 import { TerminalProvider } from './context/TerminalContext.tsx';
@@ -9,37 +9,7 @@ import { DesktopProvider } from './hooks/useDesktopUpdater.tsx';
 import { TerminalShell } from './components/layout/TerminalShell.tsx';
 import { PinGate } from './components/security/PinGate.tsx';
 import { TableSkeleton } from './components/ui/TerminalPrimitives.tsx';
-
-function lazyWithRetry<T extends React.ComponentType<any>>(
-  importer: () => Promise<{ default: T }>
-): React.LazyExoticComponent<T> {
-  return lazy(async () => {
-    let lastErr: unknown;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const mod = await importer();
-        if (typeof window !== 'undefined') {
-          sessionStorage.removeItem('wt_chunk_retry');
-        }
-        return mod;
-      } catch (err) {
-        lastErr = err;
-        if (attempt < 2) {
-          await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
-        }
-      }
-    }
-    if (typeof window !== 'undefined') {
-      const retried = sessionStorage.getItem('wt_chunk_retry');
-      if (!retried) {
-        sessionStorage.setItem('wt_chunk_retry', '1');
-        window.location.reload();
-        return new Promise<{ default: T }>(() => {});
-      }
-    }
-    throw lastErr;
-  });
-}
+import { lazyWithRetry } from './lib/lazyWithRetry.ts';
 
 // 8 Unified Investment Intelligence Modules
 const MarketOpportunityModulePage = lazyWithRetry(() =>
@@ -65,6 +35,9 @@ const GovernanceCenterModulePage = lazyWithRetry(() =>
 );
 const AutonomousTradingModulePage = lazyWithRetry(() =>
   import('./pages/unified/AutonomousTradingModulePage.tsx').then((m) => ({ default: m.AutonomousTradingModulePage }))
+);
+const TheoryLearningHubPage = lazyWithRetry(() =>
+  import('./pages/TheoryLearningHubPage.tsx').then((m) => ({ default: m.TheoryLearningHubPage }))
 );
 
 interface ErrorBoundaryState {
@@ -242,6 +215,8 @@ export default function App() {
                           <Route path="/learning" element={<GovernanceCenterModulePage initialTab="knowledge" initialKnowledgeSub="learning" />} />
                           <Route path="/academy" element={<GovernanceCenterModulePage initialTab="knowledge" initialKnowledgeSub="academy" />} />
                           <Route path="/visual-legend" element={<GovernanceCenterModulePage initialTab="knowledge" initialKnowledgeSub="visual-legend" />} />
+                          <Route path="/theory-hub" element={<TheoryLearningHubPage />} />
+                          <Route path="/theory-hub/:theoryId" element={<TheoryLearningHubPage />} />
                           <Route path="/settings" element={<GovernanceCenterModulePage initialTab="settings" />} />
 
                           <Route path="*" element={<Navigate to="/portfolio-office" replace />} />

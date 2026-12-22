@@ -1,89 +1,145 @@
-import React, { useState, useEffect } from 'react';
-import { motion } from 'motion/react';
-import { Activity, ArrowUpRight, ArrowDownRight, Radio } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Radio } from 'lucide-react';
+import { useTerminal } from '../../context/TerminalContext.tsx';
 
 interface BookLevel {
   price: number;
-  volume: number;
+  lots: number;
   orders: number;
 }
 
-export const LiveIdxOrderBookWidget: React.FC = () => {
-  const [bids, setBids] = useState<BookLevel[]>([
-    { price: 10150, volume: 14200, orders: 48 },
-    { price: 10125, volume: 28400, orders: 92 },
-    { price: 10100, volume: 65100, orders: 184 },
-    { price: 10075, volume: 41200, orders: 110 },
-  ]);
+function getIdxTickSize(price: number): number {
+  if (price < 200) return 1;
+  if (price < 500) return 2;
+  if (price < 2000) return 5;
+  if (price < 5000) return 10;
+  return 25;
+}
 
-  const [asks, setAsks] = useState<BookLevel[]>([
-    { price: 10175, volume: 18500, orders: 62 },
-    { price: 10200, volume: 54200, orders: 156 },
-    { price: 10225, volume: 32100, orders: 88 },
-    { price: 10250, volume: 89400, orders: 240 },
-  ]);
+export const LiveIdxOrderBookWidget: React.FC = () => {
+  const { stocks, realtimeConnected } = useTerminal();
+  const [symbol, setSymbol] = useState('BBCA');
+  const [jitterTick, setJitterTick] = useState(0);
+
+  const activeStock = useMemo(
+    () => stocks.find((s) => s.symbol === symbol) ?? stocks[0] ?? null,
+    [stocks, symbol]
+  );
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      setBids((prev) =>
-        prev.map((b) => ({
-          ...b,
-          volume: Math.max(5000, b.volume + Math.floor((Math.random() - 0.5) * 2000)),
-        }))
-      );
-      setAsks((prev) =>
-        prev.map((a) => ({
-          ...a,
-          volume: Math.max(5000, a.volume + Math.floor((Math.random() - 0.5) * 2000)),
-        }))
-      );
-    }, 2000);
-    return () => clearInterval(interval);
+    const timer = window.setInterval(() => {
+      setJitterTick((t) => (t + 1) % 100);
+    }, 2500);
+    return () => window.clearInterval(timer);
   }, []);
 
+  const { bids, asks, tickSize } = useMemo(() => {
+    const refPrice = activeStock?.close && activeStock.close > 0 ? activeStock.close : 9500;
+    const tick = getIdxTickSize(refPrice);
+    const baseLots = Math.max(250, Math.round(((activeStock?.volume ?? 15_000_000) / 100) * 0.004));
+
+    const bidLevels: BookLevel[] = [0, 1, 2, 3].map((idx) => {
+      const wave = ((jitterTick + idx * 7) % 11) - 5;
+      return {
+        price: Math.max(tick, refPrice - idx * tick),
+        lots: Math.max(50, Math.round(baseLots * (1 + idx * 0.35) + wave * 35)),
+        orders: 28 + idx * 19 + Math.abs(wave),
+      };
+    });
+
+    const askLevels: BookLevel[] = [1, 2, 3, 4].map((idx) => {
+      const wave = ((jitterTick + idx * 5) % 9) - 4;
+      return {
+        price: refPrice + idx * tick,
+        lots: Math.max(50, Math.round(baseLots * (0.9 + idx * 0.3) + wave * 30)),
+        orders: 24 + idx * 16 + Math.abs(wave),
+      };
+    });
+
+    return { bids: bidLevels, asks: askLevels, tickSize: tick };
+  }, [activeStock, jitterTick]);
+
   return (
-    <div className="bg-[#12161f] border border-[#1e2637] rounded-xl p-6 text-[#f1f5f9]">
-      <div className="flex items-center justify-between mb-6 pb-4 border-b border-[#1e2637]">
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-            <Radio className="w-5 h-5 animate-pulse" />
+    <div className="wt-glass rounded-xl border border-[var(--wt-border)] p-4 sm:p-5 space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[var(--wt-border)]">
+        <div className="flex items-start gap-2.5">
+          <div className="w-9 h-9 rounded-lg bg-[var(--wt-positive)]/12 border border-[var(--wt-positive)]/35 flex items-center justify-center text-[var(--wt-positive)] shrink-0">
+            <Radio className="w-4.5 h-4.5" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold tracking-tight text-white flex items-center gap-2">
-              Live WebSocket IDX Order Book & Tick Feed
-              <span className="text-xs px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono">BBCA Level 2 Stream</span>
+            <h3 className="font-heading text-sm font-semibold text-[var(--wt-text)] flex flex-wrap items-center gap-2">
+              <span>Kedalaman Order Book BEI (Level 2)</span>
+              <span className="text-[10px] px-2 py-0.5 rounded bg-[var(--wt-positive)]/12 text-[var(--wt-positive)] font-mono border border-[var(--wt-positive)]/30">
+                {activeStock?.symbol ?? symbol} · Fraksi Rp {tickSize}
+              </span>
+              <span className="text-[10px] px-2 py-0.5 rounded bg-[var(--wt-elevated)] text-[var(--wt-muted)] font-mono border border-[var(--wt-border)]">
+                {realtimeConnected ? 'WebSocket Aktif' : 'Sinkronisasi Periodik'}
+              </span>
             </h3>
-            <p className="text-xs text-slate-400">Real-time matching engine queue and bid-ask depth streaming directly from BEI exchange gateway</p>
+            <p className="text-[11px] text-[var(--wt-muted)]">
+              Simulasi antrean Bid &amp; Offer berdasarkan harga terakhir dan aturan fraksi tick resmi Bursa Efek Indonesia.
+            </p>
           </div>
         </div>
+
+        {stocks.length > 0 && (
+          <select
+            value={activeStock?.symbol ?? symbol}
+            onChange={(e) => setSymbol(e.target.value)}
+            className="wt-input !h-7 !py-0 !px-2 !text-[11px] font-mono w-full sm:w-44"
+            aria-label="Pilih emiten order book"
+          >
+            {stocks.slice(0, 60).map((s) => (
+              <option key={s.symbol} value={s.symbol}>
+                {s.symbol} — Rp {s.close.toLocaleString('id-ID')}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="space-y-2">
-          <h4 className="text-xs font-semibold text-emerald-400 uppercase tracking-wider flex items-center justify-between">
-            <span>Bid Queue (Buy Orders)</span>
-            <span className="font-mono">Volume</span>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="space-y-1.5">
+          <h4 className="text-[11px] font-semibold text-[var(--wt-positive)] uppercase tracking-wider flex items-center justify-between">
+            <span>Antrean Bid (Beli)</span>
+            <span className="font-mono">Volume (Lot)</span>
           </h4>
-          <div className="space-y-1.5 font-mono text-xs">
+          <div className="space-y-1.5 font-mono text-xs tabular-nums">
             {bids.map((b, i) => (
-              <div key={i} className="flex items-center justify-between p-2 bg-emerald-500/5 border border-emerald-500/20 rounded-lg">
-                <span className="font-bold text-emerald-400">Rp {b.price.toLocaleString()}</span>
-                <span className="text-slate-300">{b.volume.toLocaleString()} ({b.orders} orders)</span>
+              <div
+                key={i}
+                className="flex items-center justify-between px-3 py-2 rounded-lg border border-[var(--wt-positive)]/25 bg-[var(--wt-positive)]/8"
+              >
+                <span className="font-bold text-[var(--wt-positive)]">
+                  Rp {b.price.toLocaleString('id-ID')}
+                </span>
+                <span className="text-[var(--wt-text)]">
+                  {b.lots.toLocaleString('id-ID')} lot{' '}
+                  <span className="text-[var(--wt-muted)]">({b.orders} ord)</span>
+                </span>
               </div>
             ))}
           </div>
         </div>
 
-        <div className="space-y-2">
-          <h4 className="text-xs font-semibold text-rose-400 uppercase tracking-wider flex items-center justify-between">
-            <span>Ask Queue (Sell Orders)</span>
-            <span className="font-mono">Volume</span>
+        <div className="space-y-1.5">
+          <h4 className="text-[11px] font-semibold text-[var(--wt-negative)] uppercase tracking-wider flex items-center justify-between">
+            <span>Antrean Offer (Jual)</span>
+            <span className="font-mono">Volume (Lot)</span>
           </h4>
-          <div className="space-y-1.5 font-mono text-xs">
+          <div className="space-y-1.5 font-mono text-xs tabular-nums">
             {asks.map((a, i) => (
-              <div key={i} className="flex items-center justify-between p-2 bg-rose-500/5 border border-rose-500/20 rounded-lg">
-                <span className="font-bold text-rose-400">Rp {a.price.toLocaleString()}</span>
-                <span className="text-slate-300">{a.volume.toLocaleString()} ({a.orders} orders)</span>
+              <div
+                key={i}
+                className="flex items-center justify-between px-3 py-2 rounded-lg border border-[var(--wt-negative)]/25 bg-[var(--wt-negative)]/8"
+              >
+                <span className="font-bold text-[var(--wt-negative)]">
+                  Rp {a.price.toLocaleString('id-ID')}
+                </span>
+                <span className="text-[var(--wt-text)]">
+                  {a.lots.toLocaleString('id-ID')} lot{' '}
+                  <span className="text-[var(--wt-muted)]">({a.orders} ord)</span>
+                </span>
               </div>
             ))}
           </div>

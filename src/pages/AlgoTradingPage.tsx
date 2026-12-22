@@ -381,13 +381,25 @@ export function AlgoTradingPage({
   );
 
   const handleCreateProposal = useCallback(
-    async (ticker: string, stratId: string, side: 'BUY' | 'SELL') => {
+    async (
+      ticker: string,
+      stratId: string,
+      side: 'BUY' | 'SELL',
+      manualTicket?: {
+        orderType: 'MARKET' | 'LIMIT';
+        lots: number;
+        limitPrice?: number;
+        stopLoss?: number | null;
+        targetPrice?: number | null;
+        note?: string;
+      }
+    ) => {
       setProposalSubmitting(true);
       try {
         const prop = await apiFetch<{ proposalId: string }>('/api/algo-trading/paper/proposals', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ticker, strategyId: stratId, side }),
+          body: JSON.stringify({ ticker, strategyId: stratId, side, manualTicket }),
         });
         notify('success', `Trade Proposal ${prop.proposalId} dikirim ke Human Approval Gate.`);
         await loadOverview();
@@ -425,6 +437,54 @@ export function AlgoTradingPage({
     },
     [apiFetch, loadOverview, notify]
   );
+
+  const handleBatchDecideProposals = useCallback(
+    async (decision: 'APPROVE' | 'REJECT', note?: string) => {
+      setBusyProposalId('__BATCH__');
+      try {
+        const res = await apiFetch<{ processedCount: number; errorCount: number }>(
+          '/api/algo-trading/paper/proposals/batch-decide',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ decision, note }),
+          }
+        );
+        notify(
+          res.errorCount > 0 ? 'info' : 'success',
+          `${res.processedCount} proposal diproses (${decision === 'APPROVE' ? 'disetujui' : 'ditolak'})${res.errorCount > 0 ? `, ${res.errorCount} tertahan oleh Risk Engine` : ''}.`
+        );
+        await loadOverview();
+      } catch (err) {
+        notify('error', err instanceof Error ? err.message : 'Gagal memproses proposal massal.');
+      } finally {
+        setBusyProposalId(null);
+      }
+    },
+    [apiFetch, loadOverview, notify]
+  );
+
+  const handleSimulateBrackets = useCallback(async () => {
+    try {
+      const res = await apiFetch<{ checkedCount: number; triggeredCount: number }>(
+        '/api/algo-trading/paper/simulate-brackets',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        }
+      );
+      notify(
+        'info',
+        res.triggeredCount > 0
+          ? `${res.triggeredCount} posisi menyentuh SL/TP dan proposal SELL dikirim ke Approval Gate.`
+          : `${res.checkedCount} posisi diperiksa — belum ada yang menyentuh SL/TP.`
+      );
+      await loadOverview();
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Gagal memeriksa pemicu bracket SL/TP.');
+    }
+  }, [apiFetch, loadOverview, notify]);
 
   const handleResetPaper = useCallback(async () => {
     try {
@@ -679,6 +739,8 @@ export function AlgoTradingPage({
           busyProposalId={busyProposalId}
           onCreateProposal={handleCreateProposal}
           onDecideProposal={handleDecideProposal}
+          onBatchDecideProposals={handleBatchDecideProposals}
+          onSimulateBrackets={handleSimulateBrackets}
           onResetPaper={handleResetPaper}
           onReconcilePaper={handleReconcilePaper}
         />
