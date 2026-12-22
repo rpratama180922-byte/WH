@@ -132,7 +132,8 @@ export function AlgoTradingPage({
   const loadOverview = useCallback(async () => {
     try {
       setOverviewError(null);
-      const raw = await apiFetch<AlgoOverviewResponse>('/api/algo-trading/overview');
+      const res = await apiFetch<any>('/api/algo-trading/overview');
+      const raw: AlgoOverviewResponse = (res?.data && !res?.paperTrading) ? res.data : res;
       // === Runtime validation of API envelope ===
       // 1. Verify paperTrading exists and has valid structure
       if (!raw?.paperTrading) {
@@ -161,7 +162,7 @@ export function AlgoTradingPage({
       // 6. Propagate pending count to parent via callback
       onPendingProposalsCountChange?.(pendingCount);
       // 7. Optionally sync intelligence review from overview
-      if (raw.recentIntelligenceReviews[0]) {
+      if (raw.recentIntelligenceReviews?.[0]) {
         setIntelligenceReview((current) => current ?? raw.recentIntelligenceReviews[0]);
       }
       // 7. If validation passes, also try to set kpi.execution.pendingApproval to match
@@ -183,11 +184,12 @@ export function AlgoTradingPage({
     async (cfg: Partial<AlgoScreeningConfig> & { limit?: number } = {}) => {
       setScreeningLoading(true);
       try {
-        const res = await apiFetch<AlgoScreeningResponse>('/api/algo-trading/screen', {
+        const resRaw = await apiFetch<any>('/api/algo-trading/screen', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(cfg),
         });
+        const res: AlgoScreeningResponse = (resRaw?.data && !resRaw?.items) ? resRaw.data : resRaw;
         setScreening(res);
         void loadOverview();
       } catch (err) {
@@ -203,11 +205,12 @@ export function AlgoTradingPage({
     setPaperCycleLoading(true);
     setPaperCycleError(null);
     try {
-      const cycle = await apiFetch<AlgoPaperSignalCycle>('/api/algo-trading/paper/cycle', {
+      const cycleRaw = await apiFetch<any>('/api/algo-trading/paper/cycle', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ maxCandidates: 15 }),
       });
+      const cycle: AlgoPaperSignalCycle = (cycleRaw?.data && !cycleRaw?.proposalIds) ? cycleRaw.data : cycleRaw;
       setPaperCycleResult(cycle);
       notify(
         'success',
@@ -230,11 +233,12 @@ export function AlgoTradingPage({
       setIntelligenceReviewError(null);
       setIntelligenceReview(null);
       try {
-        const review = await apiFetch<AlgoIntelligenceReview>('/api/algo-trading/intelligence/review', {
+        const reviewRaw = await apiFetch<any>('/api/algo-trading/intelligence/review', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ticker, strategyId: stratId }),
         });
+        const review: AlgoIntelligenceReview = (reviewRaw?.data && !reviewRaw?.decision) ? reviewRaw.data : reviewRaw;
         setIntelligenceReview(review);
         setSelectedTicker(ticker);
         setSelectedStrategyId(stratId);
@@ -255,11 +259,12 @@ export function AlgoTradingPage({
       setSignalLoading(true);
       setSignalError(null);
       try {
-        const res = await apiFetch<AlgoStockSignalResponse>('/api/algo-trading/signal', {
+        const resRaw = await apiFetch<any>('/api/algo-trading/signal', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ticker, strategyId: stratId }),
         });
+        const res: AlgoStockSignalResponse = (resRaw?.data && !resRaw?.ticker) ? resRaw.data : resRaw;
         setSignalData(res);
         void loadOverview();
       } catch (err) {
@@ -282,11 +287,12 @@ export function AlgoTradingPage({
       setBacktestLoading(true);
       setBacktestError(null);
       try {
-        const res = await apiFetch<AlgoBacktestResult>('/api/algo-trading/backtest', {
+        const resRaw = await apiFetch<any>('/api/algo-trading/backtest', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(params),
         });
+        const res: AlgoBacktestResult = (resRaw?.data && !resRaw?.experimentId) ? resRaw.data : resRaw;
         setBacktestResult(res);
         notify('success', `Backtest ${res.experimentId} selesai — Verdict: ${res.verdict}`);
         void loadOverview();
@@ -454,11 +460,12 @@ export function AlgoTradingPage({
       setAiLoading(true);
       setAiError(null);
       try {
-        const res = await apiFetch<AlgoAiResearchResponse>('/api/algo-trading/ai-research', {
+        const resRaw = await apiFetch<any>('/api/algo-trading/ai-research', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(params),
         });
+        const res: AlgoAiResearchResponse = (resRaw?.data && !resRaw?.markdown) ? resRaw.data : resRaw;
         setAiResult(res);
         void loadOverview();
       } catch (err) {
