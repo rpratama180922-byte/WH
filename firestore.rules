@@ -462,6 +462,101 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidTheoryProgress(data, userId, progressId) {
+      return progressId == 'default' &&
+        data.keys().hasAll([
+          'id', 'ownerId', 'masteredIdsCsv', 'bookmarkedIdsCsv',
+          'quizCorrectIdsCsv', 'streakDays', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'masteredIdsCsv', 'bookmarkedIdsCsv',
+          'quizCorrectIdsCsv', 'lastViewedId', 'activePathId',
+          'streakDays', 'lastStudyDate', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == 'default' &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.masteredIdsCsv is string && data.masteredIdsCsv.size() <= 30000 &&
+        data.masteredIdsCsv.matches('^[a-zA-Z0-9_,\\-]*$') &&
+        data.bookmarkedIdsCsv is string && data.bookmarkedIdsCsv.size() <= 15000 &&
+        data.bookmarkedIdsCsv.matches('^[a-zA-Z0-9_,\\-]*$') &&
+        data.quizCorrectIdsCsv is string && data.quizCorrectIdsCsv.size() <= 30000 &&
+        data.quizCorrectIdsCsv.matches('^[a-zA-Z0-9_,\\-]*$') &&
+        isOptString(data, 'lastViewedId', 60) &&
+        isOptString(data, 'activePathId', 60) &&
+        data.streakDays is number && data.streakDays >= 1 && data.streakDays <= 36500 &&
+        isOptString(data, 'lastStudyDate', 20) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTheoryCertificate(data, userId, certId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'scopeType', 'scopeId', 'scopeTitle',
+          'learnerName', 'scorePct', 'correctCount', 'totalQuestions',
+          'certificateCode', 'issuedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'scopeType', 'scopeId', 'scopeTitle',
+          'learnerName', 'scorePct', 'correctCount', 'totalQuestions',
+          'certificateCode', 'issuedAt'
+        ]) &&
+        data.id is string && data.id == certId && isValidId(data.id) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.scopeType in ['path', 'domain', 'library'] &&
+        data.scopeId is string && data.scopeId.size() >= 1 && data.scopeId.size() <= 80 &&
+        data.scopeTitle is string && data.scopeTitle.size() >= 1 && data.scopeTitle.size() <= 160 &&
+        data.learnerName is string && data.learnerName.size() >= 1 && data.learnerName.size() <= 100 &&
+        data.scorePct is number && data.scorePct >= 0 && data.scorePct <= 100 &&
+        data.correctCount is number && data.correctCount >= 0 && data.correctCount <= 50 &&
+        data.totalQuestions is number && data.totalQuestions >= 1 && data.totalQuestions <= 50 &&
+        data.certificateCode is string && data.certificateCode.size() >= 1 && data.certificateCode.size() <= 40 &&
+        data.certificateCode.matches('^[A-Z0-9\\-]+$') &&
+        data.issuedAt is timestamp;
+    }
+
+    function isValidTheoryTutorThread(data, userId, threadId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'theoryId', 'theoryCode', 'theoryTitle',
+          'title', 'messageCount', 'messagesJson', 'updatedAtIso',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'theoryId', 'theoryCode', 'theoryTitle',
+          'symbol', 'title', 'messageCount', 'messagesJson', 'updatedAtIso',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == threadId && isValidId(data.id) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.theoryId is string && data.theoryId.size() >= 1 && data.theoryId.size() <= 40 &&
+        data.theoryId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.theoryCode is string && data.theoryCode.size() >= 1 && data.theoryCode.size() <= 32 &&
+        data.theoryTitle is string && data.theoryTitle.size() >= 1 && data.theoryTitle.size() <= 240 &&
+        isOptString(data, 'symbol', 16) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.messageCount is number && data.messageCount >= 0 && data.messageCount <= 50 &&
+        data.messagesJson is string && data.messagesJson.size() >= 2 && data.messagesJson.size() <= 60000 &&
+        data.updatedAtIso is string && data.updatedAtIso.size() >= 8 && data.updatedAtIso.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTheoryClinicState(data, userId, clinicId) {
+      return clinicId == 'default' &&
+        data.keys().hasAll([
+          'id', 'ownerId', 'entriesJson', 'entryCount', 'updatedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'entriesJson', 'entryCount', 'updatedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == 'default' &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.entriesJson is string && data.entriesJson.size() >= 2 && data.entriesJson.size() <= 20000 &&
+        data.entryCount is number && data.entryCount >= 0 && data.entryCount <= 40 &&
+        data.updatedAtIso is string && data.updatedAtIso.size() >= 8 && data.updatedAtIso.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // ------------------------------------------------------------------
     // Portfolios & subcollections
     // ------------------------------------------------------------------
@@ -819,6 +914,116 @@ service cloud.firestore {
       allow delete: if isVerifiedOwner(userId) &&
         isValidId(userId) &&
         settingId == 'default' &&
+        existing().ownerId == request.auth.uid;
+    }
+
+    // ------------------------------------------------------------------
+    // Learning Library Progress (Canonical single document: 'default')
+    // ------------------------------------------------------------------
+    match /users/{userId}/learningProgress/{progressId} {
+      allow get: if isOwner(userId) && isValidId(userId) && progressId == 'default';
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        progressId == 'default' &&
+        isValidTheoryProgress(incoming(), userId, progressId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        progressId == 'default' &&
+        isValidTheoryProgress(incoming(), userId, progressId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'masteredIdsCsv', 'bookmarkedIdsCsv', 'quizCorrectIdsCsv',
+          'lastViewedId', 'activePathId', 'streakDays', 'lastStudyDate', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        progressId == 'default' &&
+        existing().ownerId == request.auth.uid;
+    }
+
+    // ------------------------------------------------------------------
+    // Learning Library Earned Progress Certificates
+    // ------------------------------------------------------------------
+    match /users/{userId}/learningCertificates/{certId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(certId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(certId) &&
+        isValidTheoryCertificate(incoming(), userId, certId) &&
+        incoming().issuedAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(certId) &&
+        existing().ownerId == request.auth.uid;
+    }
+
+    // ------------------------------------------------------------------
+    // Learning Library AI Tutor Threads
+    // ------------------------------------------------------------------
+    match /users/{userId}/learningTutorThreads/{threadId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(threadId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(threadId) &&
+        isValidTheoryTutorThread(incoming(), userId, threadId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(threadId) &&
+        isValidTheoryTutorThread(incoming(), userId, threadId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'theoryId', 'theoryCode', 'theoryTitle', 'symbol',
+          'title', 'messageCount', 'messagesJson', 'updatedAtIso', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(threadId) &&
+        existing().ownerId == request.auth.uid;
+    }
+
+    // ------------------------------------------------------------------
+    // Learning Library Portfolio Clinic State (Canonical single document: 'default')
+    // ------------------------------------------------------------------
+    match /users/{userId}/learningClinic/{clinicId} {
+      allow get: if isOwner(userId) && isValidId(userId) && clinicId == 'default';
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        clinicId == 'default' &&
+        isValidTheoryClinicState(incoming(), userId, clinicId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        clinicId == 'default' &&
+        isValidTheoryClinicState(incoming(), userId, clinicId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'entriesJson', 'entryCount', 'updatedAtIso', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        clinicId == 'default' &&
         existing().ownerId == request.auth.uid;
     }
   }

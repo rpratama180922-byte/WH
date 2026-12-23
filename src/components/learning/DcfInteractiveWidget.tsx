@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronUp, Minus, RotateCcw, ShieldCheck } from 'lucide-react';
 import {
   DCF_PRESETS,
   DEFAULT_DCF_INPUTS,
@@ -12,6 +12,10 @@ import {
 import { DcfSensitivityHeatmap } from './DcfSensitivityHeatmap.tsx';
 import { DcfMonteCarloWidget } from './DcfMonteCarloWidget.tsx';
 import { DcfScenarioComparisonPanel } from './DcfScenarioComparisonPanel.tsx';
+import { DcfStockFundamentalPuller } from './DcfStockFundamentalPuller.tsx';
+import { DcfValuationComparisonChart } from './DcfValuationComparisonChart.tsx';
+import { computeMarginOfSafetySummary } from '../../lib/dcfValuationMarketChart.ts';
+import type { StockFundamentalDcfProfile } from '../../lib/dcfStockFundamentals.ts';
 
 function fmtRpB(v: number): string {
   if (!Number.isFinite(v)) return '—';
@@ -67,6 +71,25 @@ export function DcfInteractiveWidget({
   const [hoveringHandle, setHoveringHandle] = useState(false);
   const [hoveredBarIdx, setHoveredBarIdx] = useState<number | null>(null);
   const [isAnimating, setIsAnimating] = useState(false);
+  const [activeStockProfile, setActiveStockProfile] = useState<StockFundamentalDcfProfile | null>(null);
+
+  const handleApplyStockProfile = useCallback((newInputs: DcfModelInputs, profile: StockFundamentalDcfProfile) => {
+    setInputs(newInputs);
+    setActiveStockProfile(profile);
+  }, []);
+
+  const handleLiveMarketPriceSync = useCallback((livePrice: number) => {
+    setInputs((prev) =>
+      Math.round(prev.marketPrice) === Math.round(livePrice)
+        ? prev
+        : { ...prev, marketPrice: livePrice }
+    );
+    setActiveStockProfile((prev) =>
+      prev && Math.round(prev.marketPrice) !== Math.round(livePrice)
+        ? { ...prev, marketPrice: livePrice }
+        : prev
+    );
+  }, []);
 
   const curveClipId = useId().replace(/:/g, '');
   const curveSvgRef = useRef<SVGSVGElement | null>(null);
@@ -302,6 +325,25 @@ export function DcfInteractiveWidget({
           ? 'text-amber-600 dark:text-amber-400'
           : 'text-rose-600 dark:text-rose-400';
 
+  const displayMos = computeMarginOfSafetySummary(
+    displayOutput.valid ? displayOutput.intrinsicPrice : null,
+    displayInputs.marketPrice
+  );
+  const targetMos = computeMarginOfSafetySummary(
+    targetOutput.valid ? targetOutput.intrinsicPrice : null,
+    inputs.marketPrice
+  );
+  const mosBadgeTone =
+    displayMos.tier === 'WIDE'
+      ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/35'
+      : displayMos.tier === 'SAFE'
+        ? 'bg-sky-500/12 text-sky-700 dark:text-sky-300 border-sky-500/35'
+        : displayMos.tier === 'THIN'
+          ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/35'
+          : displayMos.tier === 'OVERVALUED'
+            ? 'bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-500/35'
+            : 'bg-[var(--wt-elevated)] text-[var(--wt-muted)] border-[var(--wt-border)]';
+
   const handleScale = draggingWacc ? 1.28 : hoveringHandle ? 1.12 : 1;
 
   return (
@@ -345,6 +387,11 @@ export function DcfInteractiveWidget({
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
         </div>
+      </div>
+
+      {/* Real Stock Fundamental Auto-Puller */}
+      <div className="p-3 border-b border-[var(--wt-border)] bg-[var(--wt-elevated)]/20">
+        <DcfStockFundamentalPuller onApplyStockProfile={handleApplyStockProfile} />
       </div>
 
       {/* Live Equation Strip */}
@@ -502,7 +549,7 @@ export function DcfInteractiveWidget({
       )}
 
       {/* Key Readouts Strip (Smoothly interpolated in lockstep with charts) */}
-      <div className="grid grid-cols-2 md:grid-cols-5 divide-x divide-[var(--wt-border)] border-b border-[var(--wt-border)] bg-[var(--wt-surface)]/40">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-x divide-y lg:divide-y-0 divide-[var(--wt-border)] border-b border-[var(--wt-border)] bg-[var(--wt-surface)]/40">
         <div className="px-3 py-2">
           <div className="text-[10px] text-[var(--wt-muted)]">Harga Wajar / Lbr</div>
           <div
@@ -528,6 +575,40 @@ export function DcfInteractiveWidget({
               : `${displayOutput.upsidePct >= 0 ? '+' : ''}${displayOutput.upsidePct.toFixed(1)}%`}
           </div>
         </div>
+        <div
+          className="px-3 py-2 flex flex-col justify-center gap-0.5"
+          title="Margin of Safety = (Nilai Wajar − Harga Pasar) ÷ Nilai Wajar"
+        >
+          <div className="text-[10px] text-[var(--wt-muted)]">Margin of Safety</div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              data-testid="dcf-mos-badge"
+              data-mos-tier={targetMos.tier}
+              data-target-mos={targetMos.pct !== null ? targetMos.pct.toFixed(1) : ''}
+              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[11px] font-semibold tabular-nums whitespace-nowrap transition-colors duration-200 ${mosBadgeTone} ${
+                !targetOutput.valid ? 'opacity-45' : 'opacity-100'
+              }`}
+            >
+              {displayMos.tier === 'WIDE' || displayMos.tier === 'SAFE' ? (
+                <ShieldCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
+              ) : displayMos.tier === 'OVERVALUED' ? (
+                <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
+              ) : (
+                <Minus className="w-3 h-3 shrink-0" aria-hidden="true" />
+              )}
+              <span>
+                {displayMos.pct === null
+                  ? '—'
+                  : `${displayMos.pct >= 0 ? '+' : ''}${displayMos.pct.toFixed(1)}%`}
+              </span>
+            </span>
+            {displayMos.tier !== 'INVALID' && (
+              <span className="text-[10px] font-medium text-[var(--wt-muted)] whitespace-nowrap">
+                {displayMos.label}
+              </span>
+            )}
+          </div>
+        </div>
         <div className="px-3 py-2">
           <div className="text-[10px] text-[var(--wt-muted)]">Enterprise Value</div>
           <div
@@ -548,7 +629,7 @@ export function DcfInteractiveWidget({
             {displayOutput.valid ? fmtRpB(displayOutput.sumPvFcfB) : '—'}
           </div>
         </div>
-        <div className="px-3 py-2 col-span-2 md:col-span-1">
+        <div className="px-3 py-2">
           <div className="text-[10px] text-[var(--wt-muted)]">Porsi Terminal Value</div>
           <div
             className={`text-[13px] font-semibold tabular-nums text-amber-600 dark:text-amber-400 transition-opacity duration-150 ${
@@ -559,6 +640,14 @@ export function DcfInteractiveWidget({
           </div>
         </div>
       </div>
+
+      {/* Real-Time Valuation vs Actual Market Price Comparison Chart */}
+      <DcfValuationComparisonChart
+        inputs={inputs}
+        output={targetOutput}
+        activeStockProfile={activeStockProfile}
+        onMarketPriceSync={handleLiveMarketPriceSync}
+      />
 
       {/* Dual Interactive EconGraphs SVG Visualizations */}
       <div className="p-3 grid grid-cols-1 xl:grid-cols-2 gap-3">
@@ -1030,6 +1119,9 @@ export function DcfInteractiveWidget({
           <DcfScenarioComparisonPanel
             inputs={inputs}
             onApplyScenario={(scenarioInputs) => setInputs(scenarioInputs)}
+            activeStockTicker={activeStockProfile?.symbol}
+            activeStockName={activeStockProfile?.name}
+            activeSector={activeStockProfile?.sector}
           />
         )}
       </div>

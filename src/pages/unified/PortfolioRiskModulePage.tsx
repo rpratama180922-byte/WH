@@ -19,15 +19,46 @@ import { ModuleWorkspaceShell } from '../../components/unified/ModuleWorkspaceSh
 import { TableSkeleton } from '../../components/ui/TerminalPrimitives.tsx';
 import { StockOpportunityPanel } from '../../components/unified/StockOpportunityPanel.tsx';
 import { IssuerIntelligenceFeedPanel } from '../../components/unified/IssuerIntelligenceFeedPanel.tsx';
-import { MonthlyPerformanceSummaryPanel } from '../../components/portfolio/MonthlyPerformanceSummaryPanel.tsx';
-import { DashboardPage } from '../DashboardPage.tsx';
 import { buildPortfolioRiskDeckContext } from '../../lib/deckIntelligence/moduleContexts.ts';
-import { AiPortfolioRiskDoctor } from '../../components/portfolio/AiPortfolioRiskDoctor.tsx';
-import { BrokerImportModal } from '../../components/portfolio/BrokerImportModal.tsx';
-import { MonteCarloStressSimulator } from '../../components/portfolio/MonteCarloStressSimulator.tsx';
-import { GoogleSheetsSyncModal } from '../../components/portfolio/GoogleSheetsSyncModal.tsx';
-import { RebalancingTaxEstimatorCard } from '../../components/portfolio/RebalancingTaxEstimatorCard.tsx';
-import { PortfolioBenchmarkComparisonPanel } from '../../components/portfolio/PortfolioBenchmarkComparisonPanel.tsx';
+
+const MonthlyPerformanceSummaryPanel = lazyWithRetry(() =>
+  import('../../components/portfolio/MonthlyPerformanceSummaryPanel.tsx').then((m) => ({
+    default: m.MonthlyPerformanceSummaryPanel,
+  }))
+);
+const DashboardPage = lazyWithRetry(() =>
+  import('../DashboardPage.tsx').then((m) => ({ default: m.DashboardPage }))
+);
+const AiPortfolioRiskDoctor = lazyWithRetry(() =>
+  import('../../components/portfolio/AiPortfolioRiskDoctor.tsx').then((m) => ({
+    default: m.AiPortfolioRiskDoctor,
+  }))
+);
+const BrokerImportModal = lazyWithRetry(() =>
+  import('../../components/portfolio/BrokerImportModal.tsx').then((m) => ({
+    default: m.BrokerImportModal,
+  }))
+);
+const MonteCarloStressSimulator = lazyWithRetry(() =>
+  import('../../components/portfolio/MonteCarloStressSimulator.tsx').then((m) => ({
+    default: m.MonteCarloStressSimulator,
+  }))
+);
+const GoogleSheetsSyncModal = lazyWithRetry(() =>
+  import('../../components/portfolio/GoogleSheetsSyncModal.tsx').then((m) => ({
+    default: m.GoogleSheetsSyncModal,
+  }))
+);
+const RebalancingTaxEstimatorCard = lazyWithRetry(() =>
+  import('../../components/portfolio/RebalancingTaxEstimatorCard.tsx').then((m) => ({
+    default: m.RebalancingTaxEstimatorCard,
+  }))
+);
+const PortfolioBenchmarkComparisonPanel = lazyWithRetry(() =>
+  import('../../components/portfolio/PortfolioBenchmarkComparisonPanel.tsx').then((m) => ({
+    default: m.PortfolioBenchmarkComparisonPanel,
+  }))
+);
 import {
   CustomizableWidgets,
   DEFAULT_PORTFOLIO_WIDGETS,
@@ -210,9 +241,17 @@ export function PortfolioRiskModulePage({
   const renderOverviewWidget = (widgetId: PortfolioWidgetId) => {
     switch (widgetId) {
       case 'executive_dashboard':
-        return <DashboardPage key={widgetId} />;
+        return (
+          <Suspense key={widgetId} fallback={<TableSkeleton rows={4} cols={4} />}>
+            <DashboardPage />
+          </Suspense>
+        );
       case 'portfolio_comparison':
-        return <PortfolioBenchmarkComparisonPanel key={widgetId} />;
+        return (
+          <Suspense key={widgetId} fallback={<TableSkeleton rows={3} cols={3} />}>
+            <PortfolioBenchmarkComparisonPanel />
+          </Suspense>
+        );
       case 'mandate_evaluator':
         return (
           <div key={widgetId} className="wt-glass rounded-xl border border-[var(--wt-border)] p-3 space-y-2.5">
@@ -335,11 +374,23 @@ export function PortfolioRiskModulePage({
           </div>
         );
       case 'ai_risk_doctor':
-        return <AiPortfolioRiskDoctor key={widgetId} />;
+        return (
+          <Suspense key={widgetId} fallback={<TableSkeleton rows={3} cols={3} />}>
+            <AiPortfolioRiskDoctor />
+          </Suspense>
+        );
       case 'monte_carlo_stress':
-        return <MonteCarloStressSimulator key={widgetId} />;
+        return (
+          <Suspense key={widgetId} fallback={<TableSkeleton rows={3} cols={3} />}>
+            <MonteCarloStressSimulator />
+          </Suspense>
+        );
       case 'monthly_performance':
-        return <MonthlyPerformanceSummaryPanel key={widgetId} />;
+        return (
+          <Suspense key={widgetId} fallback={<TableSkeleton rows={3} cols={3} />}>
+            <MonthlyPerformanceSummaryPanel />
+          </Suspense>
+        );
       case 'suitability_candidates':
         return (
           <StockOpportunityPanel
@@ -398,17 +449,27 @@ export function PortfolioRiskModulePage({
             </div>
           )}
 
-          <RebalancingTaxEstimatorCard />
+          <Suspense fallback={<TableSkeleton rows={2} cols={3} />}>
+            <RebalancingTaxEstimatorCard />
+          </Suspense>
 
-          <BrokerImportModal
-            isOpen={isBrokerModalOpen}
-            onClose={() => setIsBrokerModalOpen(false)}
-          />
+          {isBrokerModalOpen && (
+            <Suspense fallback={null}>
+              <BrokerImportModal
+                isOpen={isBrokerModalOpen}
+                onClose={() => setIsBrokerModalOpen(false)}
+              />
+            </Suspense>
+          )}
 
-          <GoogleSheetsSyncModal
-            isOpen={isSheetsModalOpen}
-            onClose={() => setIsSheetsModalOpen(false)}
-          />
+          {isSheetsModalOpen && (
+            <Suspense fallback={null}>
+              <GoogleSheetsSyncModal
+                isOpen={isSheetsModalOpen}
+                onClose={() => setIsSheetsModalOpen(false)}
+              />
+            </Suspense>
+          )}
         </div>
       )}
 

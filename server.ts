@@ -212,6 +212,7 @@ async function startServer() {
       { portfolioRouter },
       { simulationRouter },
       { quantRouter, warmDailyBriefCache },
+      { theoryTutorRouter },
       { quantV1Router },
       { intelligenceRouter },
       { smartMoneyRouter },
@@ -243,6 +244,7 @@ async function startServer() {
       import('./src/server/routes/portfolio.ts'),
       import('./src/server/routes/simulation.ts'),
       import('./src/server/routes/quant.ts'),
+      import('./src/server/routes/theoryTutor.ts'),
       import('./src/server/routes/quantV1.ts'),
       import('./src/server/routes/intelligence.ts'),
       import('./src/server/routes/smartMoney.ts'),
@@ -312,6 +314,7 @@ async function startServer() {
     apiRouter.use('/', portfolioRouter);
     apiRouter.use('/', simulationRouter);
     apiRouter.use('/', quantRouter);
+    apiRouter.use('/', theoryTutorRouter);
     apiRouter.use('/deck', deckRouter);
     apiRouter.use('/', phase3Router);
 

@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import { ArrowRight, BarChart3, Bookmark, Sliders, Trash2, TrendingUp } from 'lucide-react';
+import { ArrowRight, BarChart3, Bookmark, History, Sliders, Trash2, TrendingUp } from 'lucide-react';
 import {
   buildDcfScenarios,
   type DcfModelInputs,
@@ -8,6 +8,8 @@ import {
 } from '../../lib/dcfModelMath.ts';
 import { DcfAiAnalysisPanel } from './DcfAiAnalysisPanel.tsx';
 import { DcfScenarioHistoryPanel, recordDcfHistory } from './DcfScenarioHistoryPanel.tsx';
+import { DcfPortfolioMosAllocator } from './DcfPortfolioMosAllocator.tsx';
+import { DcfResearchReportModal } from './DcfResearchReportModal.tsx';
 
 export interface SavedDcfPreset {
   id: string;
@@ -49,9 +51,15 @@ const SCENARIO_COLORS: Record<DcfScenarioType, { stroke: string; fill: string; l
 export function DcfScenarioComparisonPanel({
   inputs,
   onApplyScenario,
+  activeStockTicker = 'IDX',
+  activeStockName = 'Analisis Valuasi DCF Multi-Skenario',
+  activeSector = 'Pasar Modal Indonesia',
 }: {
   inputs: DcfModelInputs;
   onApplyScenario: (scenarioInputs: DcfModelInputs) => void;
+  activeStockTicker?: string;
+  activeStockName?: string;
+  activeSector?: string;
 }) {
   const [weights, setWeights] = useState<Record<DcfScenarioType, number>>({
     bull: 20,
@@ -269,6 +277,36 @@ export function DcfScenarioComparisonPanel({
             <Bookmark className="w-3.5 h-3.5 text-[var(--wt-blue)]" />
             Simpan Preset
           </button>
+
+          <button
+            type="button"
+            data-testid="dcf-snapshot-history-btn"
+            onClick={() => {
+              recordDcfHistory(
+                `Uji DCF ${activeStockTicker ? `${activeStockTicker} ` : ''}(WACC ${inputs.waccPct.toFixed(1)}%, g ${inputs.terminalGrowthPct.toFixed(1)}%)`,
+                inputs,
+                weights,
+                expectedPrice,
+                activeSector
+              );
+            }}
+            title="Catat hasil skenario ini ke histori pengujian"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--wt-border)] bg-[var(--wt-surface)] hover:bg-[var(--wt-elevated)] text-[11px] font-medium text-[var(--wt-text)] transition-colors"
+          >
+            <History className="w-3.5 h-3.5 text-[var(--wt-blue)]" />
+            Catat ke Histori
+          </button>
+
+          <DcfResearchReportModal
+            inputs={inputs}
+            output={scenarios.find((s) => s.id === 'base')?.output ?? scenarios[0]?.output}
+            scenarios={scenarios}
+            weights={weights}
+            expectedPrice={expectedPrice}
+            activeStockTicker={activeStockTicker}
+            activeStockName={activeStockName}
+            activeSector={activeSector}
+          />
 
           <div className="flex items-center gap-3 bg-[var(--wt-surface)] px-3 py-1.5 rounded-md border border-[var(--wt-border)] tabular-nums">
             <div>
@@ -608,6 +646,14 @@ export function DcfScenarioComparisonPanel({
         </div>
       )}
 
+      {/* Tactical Portfolio MOS Allocation Widget */}
+      <DcfPortfolioMosAllocator
+        inputs={inputs}
+        scenarios={scenarios}
+        weights={weights}
+        expectedPrice={expectedPrice}
+      />
+
       {/* AI Valuation Analysis Panel */}
       <DcfAiAnalysisPanel
         inputs={inputs}
@@ -616,8 +662,11 @@ export function DcfScenarioComparisonPanel({
         expectedPrice={expectedPrice}
       />
 
-      {/* Scenario Test Run History Panel */}
-      <DcfScenarioHistoryPanel onLoadHistory={handleLoadHistory} />
+      {/* Scenario Test Run History Panel with Interactive Scatter Chart */}
+      <DcfScenarioHistoryPanel
+        currentMarketPrice={inputs.marketPrice}
+        onLoadHistory={handleLoadHistory}
+      />
     </div>
   );
 }

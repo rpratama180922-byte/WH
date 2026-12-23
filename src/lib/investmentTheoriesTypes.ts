@@ -18,7 +18,27 @@ export type TheoryDomainId =
   | 'alternatives-commodities'
   | 'reits-realassets'
   | 'esg-sustainable'
-  | 'tax-wealth';
+  | 'tax-wealth'
+  | 'ai-ml-finance'
+  | 'credit-distressed'
+  | 'ma-event-driven'
+  | 'fx-global-macro'
+  | 'digital-assets-defi'
+  | 'actuarial-pension'
+  | 'banking-basel'
+  | 'private-equity-vc'
+  | 'hedge-fund-strategies'
+  | 'secular-demographics'
+  | 'forensic-accounting'
+  | 'game-theory-markets'
+  | 'emerging-markets'
+  | 'corporate-governance'
+  | 'econometrics-timeseries'
+  | 'islamic-finance-advanced'
+  | 'personal-finance-lifecycle'
+  | 'geopolitics-energy'
+  | 'etf-structured-products'
+  | 'competitive-moat-strategy';
 
 export type TheoryDifficulty = 'PEMULA' | 'MENENGAH' | 'LANJUTAN';
 

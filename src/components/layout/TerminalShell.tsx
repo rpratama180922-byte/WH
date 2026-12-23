@@ -6,7 +6,7 @@ import {
   Globe,
   ShieldAlert,
   BookOpenCheck,
-  GraduationCap,
+  Library,
   Database,
   Settings,
   Search,
@@ -116,8 +116,8 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       {
         to: '/theory-hub',
-        label: 'Hub 2.000 Teori',
-        icon: GraduationCap,
+        label: 'Pustaka 4.000 Teori',
+        icon: Library,
         matchPrefixes: ['/theory-hub'],
       },
       {
@@ -626,6 +626,7 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
                             to={item.to}
                             title={collapsed ? item.label : undefined}
                             onMouseEnter={() => prefetchRouteChunk(item.to)}
+                            onFocus={() => prefetchRouteChunk(item.to)}
                             onPointerDown={() => prefetchRouteChunk(item.to)}
                             className={() =>
                               `relative flex items-center ${collapsed ? 'justify-center px-1.5' : 'gap-2 px-2'} min-h-[34px] lg:min-h-0 lg:h-[26px] rounded-md text-[11.5px] transition-colors duration-150 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wt-blue)]/40 wt-press ${

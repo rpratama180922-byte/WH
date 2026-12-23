@@ -1136,7 +1136,7 @@ export async function warmDailyBriefCache(): Promise<void> {
 }
 
 // Helper: Load verified PostgreSQL stock snapshot for grounded AI Multi-Perspective & Copilot
-async function loadVerifiedStockSnapshotForAI(rawSymbol: string) {
+export async function loadVerifiedStockSnapshotForAI(rawSymbol: string) {
   await ensureMarketMasterSeeded();
   const symbol = rawSymbol.toUpperCase().replace(/\.JK$/i, '').trim();
   const [asset] = await db.select().from(assets).where(eq(assets.symbol, symbol)).limit(1);

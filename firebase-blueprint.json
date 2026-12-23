@@ -315,6 +315,120 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "TheoryProgress": {
+      "title": "TheoryProgress",
+      "description": "Synced learning library reading progress stored in canonical document users/{userId}/learningProgress/default.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^default$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "masteredIdsCsv": { "type": "string", "maxLength": 30000, "pattern": "^[a-zA-Z0-9_,\\-]*$" },
+        "bookmarkedIdsCsv": { "type": "string", "maxLength": 15000, "pattern": "^[a-zA-Z0-9_,\\-]*$" },
+        "quizCorrectIdsCsv": { "type": "string", "maxLength": 30000, "pattern": "^[a-zA-Z0-9_,\\-]*$" },
+        "lastViewedId": { "type": "string", "maxLength": 60 },
+        "activePathId": { "type": "string", "maxLength": 60 },
+        "streakDays": { "type": "number" },
+        "lastStudyDate": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "masteredIdsCsv",
+        "bookmarkedIdsCsv",
+        "quizCorrectIdsCsv",
+        "streakDays",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TheoryCertificate": {
+      "title": "TheoryCertificate",
+      "description": "Earned self-study progress exam certificate in users/{userId}/learningCertificates/{certId}.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scopeType": { "type": "string", "enum": ["path", "domain", "library"] },
+        "scopeId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "scopeTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "learnerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "scorePct": { "type": "number" },
+        "correctCount": { "type": "number" },
+        "totalQuestions": { "type": "number" },
+        "certificateCode": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "issuedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "scopeType",
+        "scopeId",
+        "scopeTitle",
+        "learnerName",
+        "scorePct",
+        "correctCount",
+        "totalQuestions",
+        "certificateCode",
+        "issuedAt"
+      ]
+    },
+    "TheoryTutorThread": {
+      "title": "TheoryTutorThread",
+      "description": "Saved AI Theory Tutor conversation thread grounded on an active theory and optional IDX stock ticker.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "theoryId": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "theoryCode": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "theoryTitle": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "symbol": { "type": "string", "maxLength": 16 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "messageCount": { "type": "number" },
+        "messagesJson": { "type": "string", "minLength": 2, "maxLength": 60000 },
+        "updatedAtIso": { "type": "string", "minLength": 8, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "theoryId",
+        "theoryCode",
+        "theoryTitle",
+        "title",
+        "messageCount",
+        "messagesJson",
+        "updatedAtIso",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TheoryClinicState": {
+      "title": "TheoryClinicState",
+      "description": "Synced Portfolio Clinic triage statuses and reflection notes stored in canonical document users/{userId}/learningClinic/default.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^default$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entriesJson": { "type": "string", "minLength": 2, "maxLength": 20000 },
+        "entryCount": { "type": "number" },
+        "updatedAtIso": { "type": "string", "minLength": 8, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "entriesJson",
+        "entryCount",
+        "updatedAtIso",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -365,6 +479,22 @@
     "/users/{userId}/settings/{settingId}": {
       "schema": { "$ref": "#/entities/UserSettings" },
       "description": "Canonical user settings and terminal UI preferences (document ID 'default')."
+    },
+    "/users/{userId}/learningProgress/{progressId}": {
+      "schema": { "$ref": "#/entities/TheoryProgress" },
+      "description": "Canonical synced learning library progress (document ID 'default')."
+    },
+    "/users/{userId}/learningCertificates/{certId}": {
+      "schema": { "$ref": "#/entities/TheoryCertificate" },
+      "description": "Earned progress exam certificates per learning path or domain."
+    },
+    "/users/{userId}/learningTutorThreads/{threadId}": {
+      "schema": { "$ref": "#/entities/TheoryTutorThread" },
+      "description": "Saved AI Theory Tutor threads grounded in theory and IDX issuer data."
+    },
+    "/users/{userId}/learningClinic/{clinicId}": {
+      "schema": { "$ref": "#/entities/TheoryClinicState" },
+      "description": "Canonical synced Portfolio Clinic triage and reflection notes (document ID 'default')."
     }
   }
 }

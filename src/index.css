@@ -662,6 +662,166 @@
   transform: translateY(-1px);
 }
 
+/* Theory Library interactive material cards with diagonal sheen sweep */
+.wt-library-card {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.wt-library-card::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    112deg,
+    transparent 24%,
+    rgba(255, 255, 255, 0.5) 45%,
+    color-mix(in srgb, var(--card-accent, var(--wt-gold)) 20%, rgba(255, 255, 255, 0.25)) 52%,
+    transparent 70%
+  );
+  transform: translateX(-135%) skewX(-12deg);
+  transition: transform 720ms cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 0;
+}
+
+.dark .wt-library-card::before {
+  background: linear-gradient(
+    112deg,
+    transparent 24%,
+    rgba(242, 214, 155, 0.14) 46%,
+    color-mix(in srgb, var(--card-accent, var(--wt-gold)) 22%, rgba(255, 255, 255, 0.08)) 53%,
+    transparent 72%
+  );
+}
+
+.wt-library-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    280px circle at 88% 0%,
+    color-mix(in srgb, var(--card-accent, var(--wt-gold)) 13%, transparent),
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wt-library-card > * {
+  position: relative;
+  z-index: 2;
+}
+
+.wt-library-card:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--card-accent, var(--wt-border-active)) 58%, var(--wt-border));
+  box-shadow:
+    0 12px 26px -14px rgba(23, 25, 29, 0.18),
+    0 4px 12px -6px color-mix(in srgb, var(--card-accent, var(--wt-gold)) 24%, transparent);
+}
+
+.dark .wt-library-card:hover {
+  box-shadow:
+    0 14px 30px -14px rgba(0, 0, 0, 0.72),
+    0 0 0 1px color-mix(in srgb, var(--card-accent, var(--wt-gold)) 26%, transparent),
+    0 6px 20px -10px color-mix(in srgb, var(--card-accent, var(--wt-gold)) 28%, transparent);
+}
+
+.wt-library-card:hover::before {
+  opacity: 1;
+  transform: translateX(135%) skewX(-12deg);
+}
+
+.wt-library-card:hover::after {
+  opacity: 1;
+}
+
+.wt-library-card:active {
+  transform: translateY(-1px) scale(0.994);
+}
+
+.wt-library-spine {
+  height: 3px;
+  transition: filter 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 0.85;
+}
+
+.group:hover .wt-library-spine,
+.wt-library-card:hover .wt-library-spine {
+  opacity: 1;
+  filter: brightness(1.08) saturate(1.12);
+}
+
+.wt-library-progress-bar {
+  transition: width 460ms cubic-bezier(0.22, 1, 0.36, 1), filter 260ms ease;
+}
+
+.group:hover .wt-library-progress-bar,
+.wt-library-card:hover .wt-library-progress-bar {
+  filter: brightness(1.1);
+}
+
+/* Smooth hover glide + subtle sheen for Reading Room TOC items */
+.wt-library-toc-item {
+  position: relative;
+  overflow: hidden;
+  transition:
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    padding-left 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wt-library-toc-item::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--wt-gold) 12%, transparent) 0%,
+    transparent 65%
+  );
+  opacity: 0;
+  transform: translateX(-16px);
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wt-library-toc-item:hover::before,
+.wt-library-toc-item[data-active="true"]::before {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.wt-library-toc-item:hover {
+  padding-left: 1.25rem;
+}
+
+@keyframes wt-chapter-turn {
+  from {
+    opacity: 0.4;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.wt-library-chapter-enter {
+  animation: wt-chapter-turn 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .wt-chart-enter,
   .wt-ticker-swap,
@@ -673,15 +833,26 @@
   .wt-soft-pulse,
   .wt-skeleton-shimmer,
   .wt-price-flash-up,
-  .wt-price-flash-down {
+  .wt-price-flash-down,
+  .wt-library-chapter-enter {
     animation: none;
   }
   .wt-scroll-progress-bar {
     display: none;
   }
   .wt-card-interactive:hover,
-  .wt-press:active:not(:disabled) {
+  .wt-press:active:not(:disabled),
+  .wt-library-card:hover,
+  .wt-library-card:active {
     transform: none;
+  }
+  .wt-library-card::before,
+  .wt-library-card::after,
+  .wt-library-toc-item::before {
+    display: none;
+  }
+  .wt-library-toc-item:hover {
+    padding-left: 1rem;
   }
 }
 

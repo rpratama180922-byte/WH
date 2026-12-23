@@ -13,6 +13,7 @@ const MODULE_05 = () => import('../pages/unified/PortfolioRiskModulePage.tsx');
 const MODULE_06 = () => import('../pages/unified/DecisionCommandModulePage.tsx');
 const MODULE_07 = () => import('../pages/unified/GovernanceCenterModulePage.tsx');
 const MODULE_08 = () => import('../pages/unified/AutonomousTradingModulePage.tsx');
+const THEORY_HUB = () => import('../pages/TheoryLearningHubPage.tsx');
 
 const ROUTE_IMPORTERS: Record<string, () => Promise<unknown>> = {
   '/market-opportunity': MODULE_01,
@@ -73,6 +74,8 @@ const ROUTE_IMPORTERS: Record<string, () => Promise<unknown>> = {
   '/academy': MODULE_07,
   '/visual-legend': MODULE_07,
   '/settings': MODULE_07,
+
+  '/theory-hub': THEORY_HUB,
 };
 
 export function prefetchRouteChunk(to: string): void {
