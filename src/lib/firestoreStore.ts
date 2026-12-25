@@ -109,10 +109,8 @@ export async function testFirestoreConnection(): Promise<void> {
   connectionTested = true;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
+  } catch {
+    // Safely ignore connection test failures (e.g. offline or unprovisioned database)
   }
 }
 

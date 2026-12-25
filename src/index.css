@@ -1273,6 +1273,175 @@
   }
 }
 
+/* Lab Arbitrase BEI — Step-by-step causal map glow & smooth transitions */
+@keyframes wt-causal-glow-pulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--wt-blue-fill) 55%, transparent),
+      0 0 12px -2px color-mix(in srgb, var(--wt-blue-fill) 32%, transparent),
+      0 6px 18px -8px color-mix(in srgb, var(--wt-blue-fill) 38%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1.5px color-mix(in srgb, var(--wt-blue-fill) 80%, transparent),
+      0 0 22px 0px color-mix(in srgb, var(--wt-blue-fill) 48%, transparent),
+      0 8px 26px -6px color-mix(in srgb, var(--wt-blue-fill) 45%, transparent);
+  }
+}
+
+@keyframes wt-causal-beacon-ring {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.75;
+  }
+  70% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
+
+@keyframes wt-causal-flow-beam {
+  0% {
+    transform: translateX(-110%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(130%);
+    opacity: 0;
+  }
+}
+
+@keyframes wt-causal-detail-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes wt-causal-arrow-nudge {
+  0%, 100% {
+    transform: translateX(0);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translateX(3px);
+    opacity: 1;
+  }
+}
+
+@keyframes wt-causal-band-pulse {
+  0%, 100% {
+    opacity: 0.78;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.wt-causal-node {
+  transition:
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 260ms ease;
+}
+
+.wt-causal-node:hover {
+  transform: translateY(-1.5px);
+}
+
+.wt-causal-node-active {
+  transform: translateY(-2px);
+  border-color: var(--wt-blue-fill);
+  animation: wt-causal-glow-pulse 2.2s ease-in-out infinite;
+}
+
+.wt-causal-node-completed {
+  border-color: color-mix(in srgb, var(--wt-blue-fill) 42%, var(--wt-border));
+}
+
+.wt-causal-beacon {
+  position: relative;
+}
+
+.wt-causal-beacon::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 1.5px solid var(--wt-blue-fill);
+  animation: wt-causal-beacon-ring 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  pointer-events: none;
+}
+
+.wt-causal-connector-beam {
+  position: relative;
+  overflow: hidden;
+}
+
+.wt-causal-connector-beam::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.78) 50%,
+    transparent 100%
+  );
+  animation: wt-causal-flow-beam 1.9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.wt-causal-detail-enter {
+  animation: wt-causal-detail-enter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.wt-causal-subcard-1 {
+  animation: wt-causal-detail-enter 340ms cubic-bezier(0.22, 1, 0.36, 1) 50ms both;
+}
+
+.wt-causal-subcard-2 {
+  animation: wt-causal-detail-enter 340ms cubic-bezier(0.22, 1, 0.36, 1) 110ms both;
+}
+
+.wt-causal-subcard-3 {
+  animation: wt-causal-detail-enter 340ms cubic-bezier(0.22, 1, 0.36, 1) 170ms both;
+}
+
+.wt-causal-arrow-active {
+  animation: wt-causal-arrow-nudge 1.35s ease-in-out infinite;
+}
+
+.wt-causal-band-transition {
+  transition:
+    x 440ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 440ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wt-causal-band-label {
+  transition: x 440ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wt-causal-band-glow {
+  animation: wt-causal-band-pulse 2.4s ease-in-out infinite;
+}
+
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;

@@ -4,9 +4,6 @@ import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
-import { shutdownPythonQuantWorkers, warmPythonQuantWorker } from './src/server/services/pythonQuantRunner.ts';
-import { marketAutoRefreshScheduler } from './src/services/marketData/autoRefreshScheduler.ts';
-import { flushMockDbSnapshotNow } from './src/db/mockDb.ts';
 
 const COMPRESSIBLE_CT_RE = /^(text\/|application\/(json|javascript|xml|xhtml\+xml)|image\/svg\+xml)/i;
 
@@ -201,9 +198,23 @@ async function startServer() {
     res.json({ ok: true, ts: new Date().toISOString() });
   });
 
-  const apiRouter = express.Router();
+  app.get('/api/health', (_req, res) => {
+    res.json({
+      status: 'ok',
+      service: 'WealthRio',
+      timestamp: new Date().toISOString(),
+    });
+  });
 
-  const backendReadyPromise = (async () => {
+  const apiRouter = express.Router();
+  let backendReadyPromise: Promise<void> | null = null;
+  let loadedMarketScheduler: { initialize: () => Promise<void>; dispose: () => void } | null = null;
+  let loadedShutdownPython: (() => void) | null = null;
+  let loadedFlushMockDb: (() => Promise<boolean>) | null = null;
+
+  const ensureBackendReady = (): Promise<void> => {
+    if (backendReadyPromise) return backendReadyPromise;
+    backendReadyPromise = (async () => {
     const [
       { resolveDatabaseBackend, getDatabaseRuntimeStatus },
       { rateLimit },
@@ -235,7 +246,9 @@ async function startServer() {
       { deckRouter },
       { ensureLivePricesFresh },
       { registerNotificationSocketServer },
-      { checkPythonQuantHealth },
+      { checkPythonQuantHealth, shutdownPythonQuantWorkers, warmPythonQuantWorker },
+      { marketAutoRefreshScheduler },
+      { flushMockDbSnapshotNow },
     ] = await Promise.all([
       import('./src/db/index.ts'),
       import('./src/middleware/auth.ts'),
@@ -268,7 +281,13 @@ async function startServer() {
       import('./src/services/marketData/syncService.ts'),
       import('./src/server/services/portfolioAlertEngine.ts'),
       import('./src/server/services/pythonQuantRunner.ts'),
+      import('./src/services/marketData/autoRefreshScheduler.ts'),
+      import('./src/db/mockDb.ts'),
     ]);
+
+    loadedMarketScheduler = marketAutoRefreshScheduler;
+    loadedShutdownPython = shutdownPythonQuantWorkers;
+    loadedFlushMockDb = flushMockDbSnapshotNow;
 
     await resolveDatabaseBackend();
     try {
@@ -348,17 +367,10 @@ async function startServer() {
 
     registerNotificationSocketServer(httpServer);
 
-    const mockSnapshotFile = process.env.WEALTHRIO_DATA_DIR
-      ? path.resolve(process.env.WEALTHRIO_DATA_DIR, 'wealthterminal-mockdb.json')
-      : path.resolve(process.cwd(), '.data', 'wealthterminal-mockdb.json');
-
     const warmupTimer = setTimeout(() => {
       void (async () => {
         const forceEagerWarmup = process.env.WEALTHRIO_EAGER_STARTUP_WARMUP === 'true';
-        const hasWarmSnapshot =
-          fs.existsSync(mockSnapshotFile) && fs.statSync(mockSnapshotFile).size > 100_000;
-
-        if (forceEagerWarmup || !hasWarmSnapshot) {
+        if (forceEagerWarmup) {
           try {
             const { ensureModule2DataEnriched } = await import('./src/server/services/module2EnrichmentService.ts');
             const summary = await ensureModule2DataEnriched();
@@ -368,12 +380,10 @@ async function startServer() {
               message: err instanceof Error ? err.message : String(err),
             });
           }
+          await Promise.all([warmMarketResponseCache(), warmDailyBriefCache()]);
         } else {
-          logStructured('INFO', 'module2_enrichment_deferred_existing_snapshot', {
-            snapshotBytes: fs.statSync(mockSnapshotFile).size,
-          });
+          await warmMarketResponseCache();
         }
-        await Promise.all([warmMarketResponseCache(), warmDailyBriefCache()]);
       })().catch((err) => {
         logStructured('WARN', 'initial_market_warmup_failed', {
           message: err instanceof Error ? err.message : String(err),
@@ -388,17 +398,18 @@ async function startServer() {
       }, 12_000);
       pythonWarmupTimer.unref?.();
     }
-  })();
-
-  backendReadyPromise.catch((err) => {
-    logStructured('ERROR', 'backend_init_failed', {
-      message: err instanceof Error ? err.message : String(err),
+    })().catch((err) => {
+      logStructured('ERROR', 'backend_init_failed', {
+        message: err instanceof Error ? err.message : String(err),
+      });
+      throw err;
     });
-  });
+    return backendReadyPromise;
+  };
 
   app.use('/api', async (req, res, next) => {
     try {
-      await backendReadyPromise;
+      await ensureBackendReady();
       return apiRouter(req, res, next);
     } catch (err) {
       if (res.headersSent) return;
@@ -468,9 +479,15 @@ async function startServer() {
   });
 
   if (!isProd) {
+    const isHmrDisabled =
+      process.env.DISABLE_HMR === 'true' ||
+      Boolean(process.env.APPLET_ID || process.env.CONTROL_PLANE_PORT);
     const vitePromise = import('vite').then(({ createServer }) =>
       createServer({
-        server: { middlewareMode: true },
+        server: {
+          middlewareMode: true,
+          ...(isHmrDisabled ? { hmr: false, watch: null } : {}),
+        },
         appType: 'spa',
       })
     );
@@ -532,6 +549,9 @@ async function startServer() {
       host: HOST,
       mode: isProd ? 'production' : 'development',
     });
+    setImmediate(() => {
+      void ensureBackendReady().catch(() => {});
+    });
   });
 
   const gracefulShutdown = (signal: string) => {
@@ -539,14 +559,15 @@ async function startServer() {
     // Keep workers alive until in-flight requests finish, then stop them so no orphan Python
     // processes remain (the `exit` hook is a final safety net).
     httpServer.close(() => {
-      void flushMockDbSnapshotNow().finally(() => {
-        marketAutoRefreshScheduler.dispose();
-        shutdownPythonQuantWorkers();
+      const flushPromise = loadedFlushMockDb ? loadedFlushMockDb() : Promise.resolve(false);
+      void flushPromise.finally(() => {
+        loadedMarketScheduler?.dispose();
+        loadedShutdownPython?.();
         process.exit(0);
       });
     });
     setTimeout(() => {
-      shutdownPythonQuantWorkers();
+      loadedShutdownPython?.();
       process.exit(0);
     }, 3000).unref();
   };
