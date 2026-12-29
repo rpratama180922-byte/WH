@@ -1,7 +1,8 @@
+import { loadJsPdf } from './pdfLoader.ts';
 import type { TheoryCertificateRecord } from './theoryLearningPaths.ts';
 
 export async function exportTheoryCertificatePdf(cert: TheoryCertificateRecord): Promise<void> {
-  const { jsPDF } = await import('jspdf');
+  const { jsPDF } = await loadJsPdf();
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const w = 297;
   const h = 210;

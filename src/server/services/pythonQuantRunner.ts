@@ -634,6 +634,10 @@ async function probeModulesViaSubprocess(
   return Array.isArray(parsed.missing) ? parsed.missing.map((entry) => String(entry)) : [];
 }
 
+export function getCachedPythonQuantHealth(): PythonHealthStatus | null {
+  return cachedHealth?.status ?? null;
+}
+
 export function checkPythonQuantHealth(forceRefresh = false): Promise<PythonHealthStatus> {
   if (healthProbeInFlight) return healthProbeInFlight;
   const probe = checkPythonQuantHealthUncached(forceRefresh);
@@ -647,8 +651,14 @@ export function checkPythonQuantHealth(forceRefresh = false): Promise<PythonHeal
 async function checkPythonQuantHealthUncached(forceRefresh: boolean): Promise<PythonHealthStatus> {
   const startedAt = performance.now();
   const now = Date.now();
-  if (!forceRefresh && cachedHealth && now - cachedHealth.checkedAt < 30_000) {
-    return cachedHealth.status;
+  if (!forceRefresh && cachedHealth) {
+    const ttlMs =
+      cachedHealth.status.available && cachedHealth.status.modulesAvailable
+        ? 5 * 60_000
+        : 30_000;
+    if (now - cachedHealth.checkedAt < ttlMs) {
+      return cachedHealth.status;
+    }
   }
   const previousStatus = cachedHealth?.status ?? null;
   const workerStats = getPythonWorkerStats();

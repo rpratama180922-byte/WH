@@ -7,6 +7,7 @@ import { fmtSignedPct } from '../../lib/wnie/metricEngine.ts';
 import { WNIE_TEMPLATES, templateByKind } from '../../lib/wnie/templates.ts';
 import type { InfographicKind, WnieSpec } from '../../lib/wnie/types.ts';
 import { InfographicCanvas, type InfographicHandle } from './InfographicCanvas.tsx';
+import { loadJsPdf } from '../../lib/pdfLoader.ts';
 import { NarrativeMetricChart } from './NarrativeMetricChart.tsx';
 
 function kindAvailable(kind: InfographicKind, spec: WnieSpec): boolean {
@@ -92,7 +93,7 @@ export function NarrativeInfographicPanel({ spec }: { spec: WnieSpec }) {
   const handleExportPdf = async () => {
     if (!handle) return flash('Renderer belum siap.');
     try {
-      const { jsPDF } = await import('jspdf');
+      const { jsPDF } = await loadJsPdf();
       const pngUrl = await handle.toDataURL({ type: 'png', dpr: 2 });
       const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
       const pageWidth = doc.internal.pageSize.getWidth();

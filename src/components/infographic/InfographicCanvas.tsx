@@ -1,9 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ExportOptions, Infographic } from '@antv/infographic';
+import { loadCdnLibrary } from '../../lib/cdnLoader.ts';
+
+export interface InfographicExportOptions {
+  type?: 'png' | 'svg';
+  dpr?: number;
+  backgroundColor?: string;
+  [key: string]: unknown;
+}
+
+interface InfographicInstance {
+  render: (syntax: string) => void;
+  toDataURL: (options?: InfographicExportOptions) => Promise<string>;
+  destroy: () => void;
+}
+
+type InfographicConstructor = new (options: {
+  container: HTMLElement;
+  width?: string | number;
+  height?: string | number;
+  editable?: boolean;
+}) => InfographicInstance;
 
 /** Minimal handle the WNIE panel needs for export actions. */
 export interface InfographicHandle {
-  toDataURL: (options?: ExportOptions) => Promise<string>;
+  toDataURL: (options?: InfographicExportOptions) => Promise<string>;
   getSvgString: () => string | null;
 }
 
@@ -16,8 +36,8 @@ export interface InfographicCanvasProps {
 }
 
 /**
- * Lazy-loaded AntV Infographic renderer (§15: never blocks first paint,
- * never duplicates the existing ECharts engine — DSL in, SVG out).
+ * Lazy-loaded AntV Infographic renderer (on-demand from pinned dual-CDN,
+ * never blocks first paint and never bloats local node_modules/bundle).
  * Re-renders via the streaming-safe `render(syntax)` API on syntax changes.
  */
 export function InfographicCanvas({
@@ -28,7 +48,7 @@ export function InfographicCanvas({
   testId,
 }: InfographicCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const instanceRef = useRef<Infographic | null>(null);
+  const instanceRef = useRef<InfographicInstance | null>(null);
   const syntaxRef = useRef(syntax);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -45,8 +65,12 @@ export function InfographicCanvas({
     setLoading(true);
     setError(null);
 
-    import('@antv/infographic')
-      .then(({ Infographic }) => {
+    loadCdnLibrary<{ Infographic?: InfographicConstructor; default?: { Infographic?: InfographicConstructor } }>('antvInfographic')
+      .then((mod) => {
+        const Infographic = mod.Infographic ?? mod.default?.Infographic;
+        if (!Infographic) {
+          throw new Error('Modul AntV Infographic dari CDN tidak valid.');
+        }
         if (cancelled || !containerRef.current) return;
         const ig = new Infographic({
           container: containerRef.current,

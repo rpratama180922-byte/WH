@@ -7,9 +7,39 @@ import { resolveGeminiPrimaryModel, resolveGeminiThinkingLevel } from '../servic
 import { generateTextWithActiveAI, getPublicAiStatus } from '../services/aiProviderService.ts';
 import { YahooFinanceIDXProvider, EconomicDataProvider } from '../../services/marketData/providers.ts';
 import { getRealtimeClientCount } from '../services/portfolioAlertEngine.ts';
-import { checkPythonQuantHealth, execPythonJsonScript } from '../services/pythonQuantRunner.ts';
+import { checkPythonQuantHealth, execPythonJsonScript, getCachedPythonQuantHealth } from '../services/pythonQuantRunner.ts';
 
 export const healthRouter = Router();
+
+const SYSTEM_HEALTH_CACHE_TTL_MS = 5_000;
+let cachedSystemHealth: { payload: Record<string, unknown>; expiresAt: number } | null = null;
+
+async function getPythonStatusBounded(timeoutMs = 2_500) {
+  const cached = getCachedPythonQuantHealth();
+  if (cached && cached.available && cached.modulesAvailable) {
+    return cached;
+  }
+  const probePromise = checkPythonQuantHealth().catch(() => null);
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), timeoutMs);
+    timer.unref?.();
+  });
+  try {
+    const result = await Promise.race([probePromise, timeoutPromise]);
+    if (result) return result;
+    return (
+      cached ?? {
+        available: false,
+        version: null,
+        executable: 'python3',
+        modulesAvailable: false,
+      }
+    );
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 function getValidGeminiKey(): string | null {
   const raw = process.env.GEMINI_API_KEY?.trim();
@@ -224,7 +254,12 @@ healthRouter.get('/quant/health', async (req, res) => {
   }
 });
 
-healthRouter.get('/health/system', async (_req, res) => {
+healthRouter.get('/health/system', async (req, res) => {
+  const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+  if (!forceRefresh && cachedSystemHealth && Date.now() < cachedSystemHealth.expiresAt) {
+    res.json(cachedSystemHealth.payload);
+    return;
+  }
   const startedAt = performance.now();
   try {
     const [
@@ -236,7 +271,7 @@ healthRouter.get('/health/system', async (_req, res) => {
       dbPingRes,
     ] = await Promise.allSettled([
       getDatabaseRuntimeStatus(),
-      checkPythonQuantHealth(),
+      getPythonStatusBounded(2_500),
       db.execute(sql`SELECT MAX(price_date) AS latest_date FROM market_prices`),
       db.select().from(dataSyncJobs).orderBy(desc(dataSyncJobs.startedAt)).limit(5),
       db.select().from(dataProviders),
@@ -297,7 +332,7 @@ healthRouter.get('/health/system', async (_req, res) => {
     const aiStatus = getPublicAiStatus();
     const wsClients = getRealtimeClientCount();
 
-    res.json({
+    const payload = {
       checkedAt: new Date().toISOString(),
       overallStatus: !dbConnected
         ? 'ERROR'
@@ -354,7 +389,12 @@ healthRouter.get('/health/system', async (_req, res) => {
         executable: pythonStatus.executable,
         modulesAvailable: pythonStatus.modulesAvailable,
       },
-    });
+    };
+    cachedSystemHealth = {
+      payload,
+      expiresAt: Date.now() + SYSTEM_HEALTH_CACHE_TTL_MS,
+    };
+    res.json(payload);
   } catch (err) {
     console.error('System health check failed:', err instanceof Error ? err.message : err);
     res.status(500).json({

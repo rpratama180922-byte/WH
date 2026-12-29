@@ -1,15 +1,35 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { Data, Layout, Config, PlotlyHTMLElement } from 'plotly.js-dist-min';
+import type { Data, Layout, Config, PlotlyHTMLElement } from 'plotly.js';
 import { useTerminal } from '../../context/TerminalContext.tsx';
 import { getChartThemeTokens, downloadSvgString } from '../../lib/chartEngine.ts';
+import { loadCdnLibrary } from '../../lib/cdnLoader.ts';
 import { ChartShell } from './ChartShell.tsx';
 
-type PlotlyModule = typeof import('plotly.js-dist-min');
+interface PlotlyModule {
+  react: (el: HTMLElement, data: Data[], layout?: Partial<Layout>, config?: Partial<Config>) => Promise<PlotlyHTMLElement>;
+  purge: (el: HTMLElement) => void;
+  downloadImage: (el: HTMLElement, opts: Record<string, unknown>) => Promise<string>;
+  toImage: (el: HTMLElement, opts: Record<string, unknown>) => Promise<string>;
+  Plots: {
+    resize: (el: HTMLElement) => void;
+  };
+}
 
 let plotlyLoader: Promise<PlotlyModule> | null = null;
 function loadPlotly(): Promise<PlotlyModule> {
   if (!plotlyLoader) {
-    plotlyLoader = import('plotly.js-dist-min');
+    plotlyLoader = loadCdnLibrary<{ default?: PlotlyModule } & Partial<PlotlyModule>>('plotly')
+      .then((mod) => {
+        const api = mod.default ?? (typeof window !== 'undefined' ? (window as unknown as { Plotly?: PlotlyModule }).Plotly : undefined) ?? (mod as PlotlyModule);
+        if (typeof api?.react !== 'function') {
+          throw new Error('Modul Plotly dari CDN tidak valid.');
+        }
+        return api;
+      })
+      .catch((err) => {
+        plotlyLoader = null;
+        throw err;
+      });
   }
   return plotlyLoader;
 }

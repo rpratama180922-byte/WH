@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { Data, Layout } from 'plotly.js-dist-min';
+import type { Data, Layout } from 'plotly.js';
 import { SemanticLegendBar } from '../components/ui/SemanticLegend.tsx';
 import {
   Activity,

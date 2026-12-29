@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Sliders, AlertTriangle } from 'lucide-react';
-import type { Data, Layout } from 'plotly.js-dist-min';
+import type { Data, Layout } from 'plotly.js';
 import {
   Panel,
   SectionHeader,
@@ -126,7 +126,7 @@ export function PortfolioOptimizerPanel({
 
     const strategiesTrace: Data = {
       type: 'scatter',
-      mode: 'markers+text',
+      mode: 'text+markers',
       name: 'Strategi Alokasi',
       x: optimization.strategies.map((s) => Number(s.annualVolatilityPct.toFixed(2))),
       y: optimization.strategies.map((s) => Number(s.expectedReturnPct.toFixed(2))),

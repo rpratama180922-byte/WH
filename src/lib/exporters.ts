@@ -1,4 +1,5 @@
 import { downloadXlsxWorkbook } from './xlsxWriter.ts';
+import { loadPdfWithAutoTable } from './pdfLoader.ts';
 import type { PortfolioRecord } from '../context/TerminalContext.tsx';
 import { formatIDR, formatPct } from './finance.ts';
 
@@ -107,10 +108,7 @@ export async function exportPortfolioPDF(
   },
   latestPriceDate: string | null
 ): Promise<void> {
-  const [{ jsPDF }, { default: autoTable }] = await Promise.all([
-    import('jspdf'),
-    import('jspdf-autotable'),
-  ]);
+  const { jsPDF, autoTable } = await loadPdfWithAutoTable();
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const cf = analyzePortfolioCashFlowAndLiquidity(portfolio.transactions, portfolio.summary);
 
@@ -210,10 +208,7 @@ export async function exportInstitutionalReportPDF(payload: {
   warnings: string[];
   sections: Array<{ heading: string; source: string; body: string; metrics?: Array<{ label: string; value: string }> }>;
 }): Promise<void> {
-  const [{ jsPDF }, { default: autoTable }] = await Promise.all([
-    import('jspdf'),
-    import('jspdf-autotable'),
-  ]);
+  const { jsPDF, autoTable } = await loadPdfWithAutoTable();
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   doc.setFillColor(16, 34, 56);
   doc.rect(0, 0, 210, 26, 'F');

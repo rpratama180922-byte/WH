@@ -56,6 +56,9 @@ export function SystemHealthControl() {
   const [backendAlive, setBackendAlive] = useState<boolean | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const activeControllerRef = useRef<AbortController | null>(null);
+  const retryTimerRef = useRef<number | null>(null);
+  const retryAttemptRef = useRef(0);
+  const inFlightRef = useRef(false);
   const healthRef = useRef<SystemHealthSnapshot | null>(null);
   const mountedRef = useRef(true);
 
@@ -67,14 +70,28 @@ export function SystemHealthControl() {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
       activeControllerRef.current?.abort();
     };
   }, []);
 
-  const fetchSystemHealth = useCallback(async () => {
+  const clearScheduledRetry = useCallback(() => {
+    if (retryTimerRef.current !== null) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+  }, []);
+
+  const fetchSystemHealth = useCallback(async (force = false) => {
+    if (inFlightRef.current && !force) return;
+    clearScheduledRetry();
     activeControllerRef.current?.abort();
     const controller = new AbortController();
     activeControllerRef.current = controller;
+    inFlightRef.current = true;
 
     if (mountedRef.current) {
       setLoading(true);
@@ -82,11 +99,12 @@ export function SystemHealthControl() {
 
     try {
       const data = await fetchJson<SystemHealthSnapshot>(
-        '/api/health/system',
+        force ? '/api/health/system?refresh=1' : '/api/health/system',
         { signal: controller.signal },
-        { retries: 3, retryDelayMs: 500, timeoutMs: 8_000 }
+        { retries: 2, retryDelayMs: 600, timeoutMs: 15_000 }
       );
       if (!mountedRef.current || controller.signal.aborted) return;
+      retryAttemptRef.current = 0;
       setHealth(data);
       setLastError(null);
       setBackendAlive(true);
@@ -116,18 +134,32 @@ export function SystemHealthControl() {
           setBackendAlive(false);
         }
       }
+
+      // Auto-recover quickly instead of waiting a full 60s poll interval after a cold-start hiccup.
+      const attempt = retryAttemptRef.current;
+      retryAttemptRef.current = attempt + 1;
+      const delayMs = Math.min(30_000, 4_000 * Math.pow(2, Math.min(attempt, 3)));
+      retryTimerRef.current = window.setTimeout(() => {
+        retryTimerRef.current = null;
+        if (mountedRef.current && document.visibilityState === 'visible') {
+          void fetchSystemHealth(false);
+        }
+      }, delayMs);
     } finally {
+      if (activeControllerRef.current === controller) {
+        inFlightRef.current = false;
+      }
       if (mountedRef.current && activeControllerRef.current === controller) {
         setLoading(false);
       }
     }
-  }, []);
+  }, [clearScheduledRetry]);
 
   useEffect(() => {
-    void fetchSystemHealth();
+    void fetchSystemHealth(false);
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
-        void fetchSystemHealth();
+        void fetchSystemHealth(false);
       }
     }, 60_000);
     return () => {
@@ -148,8 +180,8 @@ export function SystemHealthControl() {
   const handleToggleOpen = () => {
     setOpen((prev) => {
       const next = !prev;
-      if (next && (!health || lastError)) {
-        void fetchSystemHealth();
+      if (next && (!health || lastError) && !inFlightRef.current) {
+        void fetchSystemHealth(false);
       }
       return next;
     });
@@ -232,7 +264,7 @@ export function SystemHealthControl() {
             </div>
             <button
               type="button"
-              onClick={() => void fetchSystemHealth()}
+              onClick={() => void fetchSystemHealth(true)}
               disabled={loading}
               className="wt-btn-secondary !h-7 !px-2"
               title="Uji ulang semua subsistem"
@@ -250,7 +282,7 @@ export function SystemHealthControl() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => void fetchSystemHealth()}
+                    onClick={() => void fetchSystemHealth(true)}
                     disabled={loading}
                     className="shrink-0 font-semibold underline hover:opacity-80"
                   >
@@ -342,9 +374,14 @@ export function SystemHealthControl() {
               <div>
                 Server backend aktif, namun diagnostik sistem masih inisialisasi atau mengalami gangguan sementara.
               </div>
+              {lastError && (
+                <div className="font-mono text-[10px] opacity-85 break-words">
+                  Detail: {lastError}
+                </div>
+              )}
               <button
                 type="button"
-                onClick={() => void fetchSystemHealth()}
+                onClick={() => void fetchSystemHealth(true)}
                 className="wt-btn-secondary !h-7 !text-[11px]"
               >
                 <RefreshCw className="w-3 h-3" />
@@ -358,7 +395,7 @@ export function SystemHealthControl() {
               </div>
               <button
                 type="button"
-                onClick={() => void fetchSystemHealth()}
+                onClick={() => void fetchSystemHealth(true)}
                 className="wt-btn-secondary !h-7 !text-[11px]"
               >
                 <RefreshCw className="w-3 h-3" />

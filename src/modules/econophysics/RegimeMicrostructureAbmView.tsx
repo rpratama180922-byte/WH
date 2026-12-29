@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import type * as echarts from 'echarts';
+import type * as echarts from '../../lib/echartsLoader.ts';
 import { Calculator, Play, RefreshCw } from 'lucide-react';
 import { Panel, MetricCard } from '../../components/ui/TerminalPrimitives.tsx';
 import type {

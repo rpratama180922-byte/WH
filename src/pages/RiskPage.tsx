@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import type { Data, Layout } from 'plotly.js-dist-min';
+import type { Data, Layout } from 'plotly.js';
 import { ShieldAlert, CheckCircle2, Save, Download } from 'lucide-react';
 import { SemanticLegendBar } from '../components/ui/SemanticLegend.tsx';
 import { useTerminal } from '../context/TerminalContext.tsx';

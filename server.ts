@@ -221,36 +221,58 @@ async function startServer() {
     if (backendReadyPromise) return backendReadyPromise;
     const initStartedAt = performance.now();
     backendReadyPromise = (async () => {
+    const createLazyRouter = (
+      label: string,
+      loader: () => Promise<express.Router>
+    ): express.RequestHandler => {
+      let cachedPromise: Promise<express.Router> | null = null;
+      return (req, res, next) => {
+        if (!cachedPromise) {
+          const startedAt = performance.now();
+          cachedPromise = loader()
+            .then((router) => {
+              logStructured('INFO', 'lazy_router_loaded', {
+                router: label,
+                durationMs: Math.round(performance.now() - startedAt),
+              });
+              return router;
+            })
+            .catch((err) => {
+              cachedPromise = null;
+              throw err;
+            });
+        }
+        cachedPromise
+          .then((router) => router(req, res, next))
+          .catch((err) => next(err));
+      };
+    };
+
+    const createLazyPathRouter = (
+      label: string,
+      prefixes: readonly string[],
+      loader: () => Promise<express.Router>
+    ): express.RequestHandler => {
+      const lazyHandler = createLazyRouter(label, loader);
+      return (req, res, next) => {
+        const reqPath = req.path;
+        const matched = prefixes.some(
+          (prefix) => reqPath === prefix || reqPath.startsWith(`${prefix}/`)
+        );
+        if (!matched) {
+          return next();
+        }
+        return lazyHandler(req, res, next);
+      };
+    };
+
     const [
       { resolveDatabaseBackend, getDatabaseRuntimeStatus },
       { rateLimit },
       { healthRouter },
+      { securityRouter },
       { marketRouter, warmMarketResponseCache },
       { portfolioRouter },
-      { simulationRouter },
-      { quantRouter, warmDailyBriefCache },
-      { theoryTutorRouter },
-      { quantV1Router },
-      { intelligenceRouter },
-      { smartMoneyRouter },
-      { physicsRouter },
-      { qlibRouter },
-      { algoTradingRouter },
-      { econophysicsRouter },
-      { auditRouter },
-      { systemAtlasRouter },
-      { architectureRouter },
-      { dataIntelligenceRouter },
-      { researchWorkbenchRouter },
-      { accountabilityRouter },
-      { financialDnaRouter },
-      { corporateIntelligenceRouter },
-      { phase2Router, experimentsRouter },
-      { phase3Router },
-      { securityRouter },
-      { unifiedCoreRouter },
-      { deckRouter },
-      { ensureLivePricesFresh },
       { registerNotificationSocketServer },
       { checkPythonQuantHealth, shutdownPythonQuantWorkers, warmPythonQuantWorker },
       { marketAutoRefreshScheduler },
@@ -259,32 +281,9 @@ async function startServer() {
       import('./src/db/index.ts'),
       import('./src/middleware/auth.ts'),
       import('./src/server/routes/health.ts'),
+      import('./src/server/routes/security.ts'),
       import('./src/server/routes/market.ts'),
       import('./src/server/routes/portfolio.ts'),
-      import('./src/server/routes/simulation.ts'),
-      import('./src/server/routes/quant.ts'),
-      import('./src/server/routes/theoryTutor.ts'),
-      import('./src/server/routes/quantV1.ts'),
-      import('./src/server/routes/intelligence.ts'),
-      import('./src/server/routes/smartMoney.ts'),
-      import('./src/server/routes/physics.ts'),
-      import('./src/server/routes/qlib.ts'),
-      import('./src/server/routes/algoTrading.ts'),
-      import('./src/server/routes/econophysics.ts'),
-      import('./src/server/routes/audit.ts'),
-      import('./src/server/routes/systemAtlas.ts'),
-      import('./src/server/routes/architecture.ts'),
-      import('./src/server/routes/dataIntelligence.ts'),
-      import('./src/server/routes/researchWorkbench.ts'),
-      import('./src/server/routes/accountability.ts'),
-      import('./src/server/routes/financialDna.ts'),
-      import('./src/server/routes/corporateIntelligence.ts'),
-      import('./src/server/routes/phase2.ts'),
-      import('./src/server/routes/phase3.ts'),
-      import('./src/server/routes/security.ts'),
-      import('./src/server/routes/unifiedCore.ts'),
-      import('./src/server/routes/deck.ts'),
-      import('./src/services/marketData/syncService.ts'),
       import('./src/server/services/portfolioAlertEngine.ts'),
       import('./src/server/services/pythonQuantRunner.ts'),
       import('./src/services/marketData/autoRefreshScheduler.ts'),
@@ -303,46 +302,69 @@ async function startServer() {
         message: err instanceof Error ? err.message : String(err),
       });
     }
-    const [dbStat, pyStat] = await Promise.all([getDatabaseRuntimeStatus(), checkPythonQuantHealth()]);
+    const dbStat = await getDatabaseRuntimeStatus();
     logStructured('INFO', 'backend_initialized', {
       env: process.env.NODE_ENV || 'development',
       dbMode: dbStat.mode,
-      pythonAvailable: pyStat.available,
-      pythonModulesOk: pyStat.modulesAvailable,
       aiActive: true,
+      lazyRouters: 23,
       durationMs: Math.round(performance.now() - initStartedAt),
     });
 
-    // Background warmup is staggered below after Vite/HTTP bind so boot CPU/RAM stays lean.
+    // Share one module promise for phase2.ts (exports both phase2Router and experimentsRouter).
+    let phase2ModulePromise: Promise<typeof import('./src/server/routes/phase2.ts')> | null = null;
+    const loadPhase2Module = () => {
+      if (!phase2ModulePromise) {
+        phase2ModulePromise = import('./src/server/routes/phase2.ts').catch((err) => {
+          phase2ModulePromise = null;
+          throw err;
+        });
+      }
+      return phase2ModulePromise;
+    };
 
+    // Core eager routers
     apiRouter.use('/', healthRouter);
     apiRouter.use('/security', securityRouter);
     apiRouter.use('/', rateLimit(360, 60_000));
-    apiRouter.use('/v1/core', unifiedCoreRouter);
-    apiRouter.use('/v1/intelligence', intelligenceRouter);
-    apiRouter.use('/v1/data-center', dataIntelligenceRouter);
-    apiRouter.use('/v1/research-workbench', researchWorkbenchRouter);
-    apiRouter.use('/v1/accountability', accountabilityRouter);
-    apiRouter.use('/v1/financial-dna', financialDnaRouter);
-    apiRouter.use('/v1/corporate-intelligence', corporateIntelligenceRouter);
-    apiRouter.use('/v1/phase2', phase2Router);
-    apiRouter.use('/v1/experiments', experimentsRouter);
-    apiRouter.use('/v1', quantV1Router);
-    apiRouter.use('/smart-money', smartMoneyRouter);
-    apiRouter.use('/physics', physicsRouter);
-    apiRouter.use('/qlib', qlibRouter);
-    apiRouter.use('/algo-trading', algoTradingRouter);
-    apiRouter.use('/econophysics', econophysicsRouter);
-    apiRouter.use('/audit', auditRouter);
-    apiRouter.use('/system-atlas', systemAtlasRouter);
-    apiRouter.use('/architecture', architectureRouter);
+
+    // Lazy-loaded prefix routers (loaded only on first hit to each module)
+    apiRouter.use('/v1/core', createLazyRouter('unifiedCore', async () => (await import('./src/server/routes/unifiedCore.ts')).unifiedCoreRouter));
+    apiRouter.use('/v1/intelligence', createLazyRouter('intelligence', async () => (await import('./src/server/routes/intelligence.ts')).intelligenceRouter));
+    apiRouter.use('/v1/data-center', createLazyRouter('dataIntelligence', async () => (await import('./src/server/routes/dataIntelligence.ts')).dataIntelligenceRouter));
+    apiRouter.use('/v1/research-workbench', createLazyRouter('researchWorkbench', async () => (await import('./src/server/routes/researchWorkbench.ts')).researchWorkbenchRouter));
+    apiRouter.use('/v1/accountability', createLazyRouter('accountability', async () => (await import('./src/server/routes/accountability.ts')).accountabilityRouter));
+    apiRouter.use('/v1/financial-dna', createLazyRouter('financialDna', async () => (await import('./src/server/routes/financialDna.ts')).financialDnaRouter));
+    apiRouter.use('/v1/corporate-intelligence', createLazyRouter('corporateIntelligence', async () => (await import('./src/server/routes/corporateIntelligence.ts')).corporateIntelligenceRouter));
+    apiRouter.use('/v1/phase2', createLazyRouter('phase2', async () => (await loadPhase2Module()).phase2Router));
+    apiRouter.use('/v1/experiments', createLazyRouter('experiments', async () => (await loadPhase2Module()).experimentsRouter));
+    apiRouter.use('/v1', createLazyRouter('quantV1', async () => (await import('./src/server/routes/quantV1.ts')).quantV1Router));
+    apiRouter.use('/smart-money', createLazyRouter('smartMoney', async () => (await import('./src/server/routes/smartMoney.ts')).smartMoneyRouter));
+    apiRouter.use('/physics', createLazyRouter('physics', async () => (await import('./src/server/routes/physics.ts')).physicsRouter));
+    apiRouter.use('/qlib', createLazyRouter('qlib', async () => (await import('./src/server/routes/qlib.ts')).qlibRouter));
+    apiRouter.use('/algo-trading', createLazyRouter('algoTrading', async () => (await import('./src/server/routes/algoTrading.ts')).algoTradingRouter));
+    apiRouter.use('/econophysics', createLazyRouter('econophysics', async () => (await import('./src/server/routes/econophysics.ts')).econophysicsRouter));
+    apiRouter.use('/audit', createLazyRouter('audit', async () => (await import('./src/server/routes/audit.ts')).auditRouter));
+    apiRouter.use('/system-atlas', createLazyRouter('systemAtlas', async () => (await import('./src/server/routes/systemAtlas.ts')).systemAtlasRouter));
+    apiRouter.use('/architecture', createLazyRouter('architecture', async () => (await import('./src/server/routes/architecture.ts')).architectureRouter));
     apiRouter.use('/market', marketRouter);
     apiRouter.use('/', portfolioRouter);
-    apiRouter.use('/', simulationRouter);
-    apiRouter.use('/', quantRouter);
-    apiRouter.use('/', theoryTutorRouter);
-    apiRouter.use('/deck', deckRouter);
-    apiRouter.use('/', phase3Router);
+    apiRouter.use('/', createLazyPathRouter('simulation', ['/portfolio-simulation'], async () => (await import('./src/server/routes/simulation.ts')).simulationRouter));
+    apiRouter.use('/', createLazyPathRouter('theoryTutor', ['/ai/theory-tutor'], async () => (await import('./src/server/routes/theoryTutor.ts')).theoryTutorRouter));
+    apiRouter.use('/', createLazyPathRouter('quant', ['/backtest', '/backtests', '/ai'], async () => (await import('./src/server/routes/quant.ts')).quantRouter));
+    apiRouter.use('/deck', createLazyRouter('deck', async () => (await import('./src/server/routes/deck.ts')).deckRouter));
+    apiRouter.use('/', createLazyPathRouter('phase3', [
+      '/digital-twin',
+      '/knowledge-graph',
+      '/research-workflows',
+      '/research-assistant',
+      '/decision-attribution',
+      '/risk-surveillance',
+      '/model-registry',
+      '/institutional-reports',
+      '/learning-feedback',
+      '/intelligence/orchestrate',
+    ], async () => (await import('./src/server/routes/phase3.ts')).phase3Router));
 
     // Structured JSON 404 for unknown API routes
     apiRouter.use((_req, res) => {
@@ -387,6 +409,7 @@ async function startServer() {
               message: err instanceof Error ? err.message : String(err),
             });
           }
+          const { warmDailyBriefCache } = await import('./src/server/routes/quant.ts');
           await Promise.all([warmMarketResponseCache(), warmDailyBriefCache()]);
         })().catch((err) => {
           logStructured('WARN', 'initial_market_warmup_failed', {
@@ -397,12 +420,30 @@ async function startServer() {
       warmupTimer.unref?.();
     }
 
-    if (pyStat.available && process.env.WEALTHRIO_EAGER_PYTHON_WARMUP === 'true') {
-      const pythonWarmupTimer = setTimeout(() => {
-        void warmPythonQuantWorker();
-      }, 12_000);
-      pythonWarmupTimer.unref?.();
-    }
+    // Probe Python quant runtime in the background so cold-start API/health routes never wait on subprocess boot.
+    const pythonProbeTimer = setTimeout(() => {
+      void checkPythonQuantHealth()
+        .then((pyStat) => {
+          logStructured('INFO', 'python_runtime_probed', {
+            pythonAvailable: pyStat.available,
+            pythonModulesOk: pyStat.modulesAvailable,
+            version: pyStat.version,
+            latencyMs: pyStat.latencyMs,
+          });
+          if (pyStat.available && process.env.WEALTHRIO_EAGER_PYTHON_WARMUP === 'true') {
+            const pythonWarmupTimer = setTimeout(() => {
+              void warmPythonQuantWorker();
+            }, 5_000);
+            pythonWarmupTimer.unref?.();
+          }
+        })
+        .catch((err) => {
+          logStructured('WARN', 'python_runtime_probe_failed', {
+            message: err instanceof Error ? err.message : String(err),
+          });
+        });
+    }, 800);
+    pythonProbeTimer.unref?.();
     })().catch((err) => {
       backendReadyPromise = null;
       logStructured('ERROR', 'backend_init_failed', {

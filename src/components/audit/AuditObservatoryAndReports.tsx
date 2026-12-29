@@ -1,8 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { Download, FileText, GitCompare, Network } from 'lucide-react';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import { loadPdfWithAutoTable } from '../../lib/pdfLoader.ts';
 import {
   EChartBox,
   MetricStrip,
@@ -294,8 +293,9 @@ export function AuditReportsAndHistory({
   const [openSec, setOpenSec] = useState<number | null>(1);
   const sections = detail?.run.report?.sections ?? [];
 
-  const handleExportPdf = () => {
+  const handleExportPdf = async () => {
     if (!detail) return;
+    const { jsPDF, autoTable } = await loadPdfWithAutoTable();
     const doc = new jsPDF();
     doc.setFontSize(14);
     doc.text('UNIVERSAL WEB SYSTEM AUDIT ENGINE (UWSAE)', 14, 16);

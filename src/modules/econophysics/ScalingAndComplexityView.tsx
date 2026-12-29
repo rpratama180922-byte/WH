@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import type * as echarts from 'echarts';
+import type * as echarts from '../../lib/echartsLoader.ts';
 import { Panel, MetricCard } from '../../components/ui/TerminalPrimitives.tsx';
 import type { EconoSingleStockReport } from '../../lib/econophysicsTypes.ts';
 import { EconoEChart, formatNum, getEconoChartPalette, useIsDarkTheme } from './econoUiTypes.ts';

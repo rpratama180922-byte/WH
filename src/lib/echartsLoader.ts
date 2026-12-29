@@ -1,6 +1,27 @@
-import type { ECharts, EChartsCoreOption } from 'echarts/core';
+import { loadCdnLibrary } from './cdnLoader.ts';
 
 export type EChartsRendererType = 'canvas' | 'svg';
+
+export type EChartsCoreOption = Record<string, unknown>;
+
+export interface ECharts {
+  setOption: (option: EChartsCoreOption, notMerge?: boolean | Record<string, unknown>, lazyUpdate?: boolean) => void;
+  resize: (opts?: { width?: number | 'auto'; height?: number | 'auto'; silent?: boolean }) => void;
+  dispose: () => void;
+  isDisposed: () => boolean;
+  clear: () => void;
+  on: (eventName: string, handler: (params: any) => void) => void;
+  off: (eventName: string, handler?: (params: any) => void) => void;
+  getDataURL: (opts?: {
+    type?: 'png' | 'jpeg' | 'svg';
+    pixelRatio?: number;
+    backgroundColor?: string;
+    excludeComponents?: string[];
+  }) => string;
+  getDom: () => HTMLElement;
+  getOption: () => EChartsCoreOption;
+  [key: string]: unknown;
+}
 
 export interface EChartsCoreRuntime {
   init: (
@@ -18,57 +39,23 @@ export interface EChartsCoreRuntime {
 let loaderPromise: Promise<EChartsCoreRuntime> | null = null;
 
 /**
- * Dynamically loads modular ECharts core and registers only the chart types,
- * components, and renderers (Canvas + SVG) needed across WealthTerminal.
- * Keeps initial bundle splitting clean while avoiding full monolithic echarts imports.
+ * Dynamically loads ECharts 6.1.0 from pinned dual-CDN on first chart mount.
+ * Caches in memory and via Workbox runtime cache for instant subsequent/offline renders.
  */
 export function loadEChartsCore(): Promise<EChartsCoreRuntime> {
   if (!loaderPromise) {
-    loaderPromise = Promise.all([
-      import('echarts/core'),
-      import('echarts/charts'),
-      import('echarts/components'),
-      import('echarts/renderers'),
-    ]).then(([core, charts, components, renderers]) => {
-      core.use([
-        // Charts
-        charts.LineChart,
-        charts.BarChart,
-        charts.PieChart,
-        charts.ScatterChart,
-        charts.EffectScatterChart,
-        charts.HeatmapChart,
-        charts.TreemapChart,
-        charts.RadarChart,
-        charts.CandlestickChart,
-        charts.SankeyChart,
-        charts.GraphChart,
-        charts.BoxplotChart,
-        charts.GaugeChart,
-        // Components
-        components.GridComponent,
-        components.TooltipComponent,
-        components.LegendComponent,
-        components.TitleComponent,
-        components.DataZoomComponent,
-        components.VisualMapComponent,
-        components.MarkLineComponent,
-        components.MarkPointComponent,
-        components.MarkAreaComponent,
-        components.ToolboxComponent,
-        components.RadarComponent,
-        components.AxisPointerComponent,
-        components.DatasetComponent,
-        // Renderers
-        renderers.CanvasRenderer,
-        renderers.SVGRenderer,
-      ]);
-      return {
-        init: core.init as unknown as EChartsCoreRuntime['init'],
-      };
-    });
+    loaderPromise = loadCdnLibrary<{ init?: EChartsCoreRuntime['init']; default?: { init?: EChartsCoreRuntime['init'] } }>('echarts')
+      .then((mod) => {
+        const init = mod.init ?? mod.default?.init;
+        if (typeof init !== 'function') {
+          throw new Error('Modul ECharts dari CDN tidak menyediakan fungsi init().');
+        }
+        return { init };
+      })
+      .catch((err) => {
+        loaderPromise = null;
+        throw err;
+      });
   }
   return loaderPromise;
 }
-
-export type { ECharts, EChartsCoreOption };

@@ -1,4 +1,5 @@
 import { downloadXlsxWorkbook } from './xlsxWriter.ts';
+import { loadPdfWithAutoTable } from './pdfLoader.ts';
 import type { BacktestResultV2 } from '../context/QuantLabContext.tsx';
 import type { StrategyDslDefinition } from './strategyTemplates.ts';
 import { formatIDR, formatPct } from './finance.ts';
@@ -384,10 +385,7 @@ export async function exportQuantReportPDF(
   bt: BacktestResultV2,
   strategy?: StrategyDslDefinition | null
 ): Promise<void> {
-  const [{ jsPDF }, { default: autoTable }] = await Promise.all([
-    import('jspdf'),
-    import('jspdf-autotable'),
-  ]);
+  const { jsPDF, autoTable } = await loadPdfWithAutoTable();
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const sections = build20SectionResearchReport(bt, strategy);
 

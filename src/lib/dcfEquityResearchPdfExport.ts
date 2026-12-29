@@ -1,3 +1,4 @@
+import { loadPdfWithAutoTable } from './pdfLoader.ts';
 import type { DcfModelInputs, DcfModelOutput, DcfScenarioDefinition } from './dcfModelMath.ts';
 import type { DcfPortfolioAllocationAdvice } from './dcfPortfolioAllocationMath.ts';
 
@@ -15,10 +16,7 @@ export interface DcfResearchReportPayload {
 }
 
 export async function exportDcfResearchReportPdf(payload: DcfResearchReportPayload): Promise<void> {
-  const [{ jsPDF }, { default: autoTable }] = await Promise.all([
-    import('jspdf'),
-    import('jspdf-autotable'),
-  ]);
+  const { jsPDF, autoTable } = await loadPdfWithAutoTable();
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageWidth = 210;

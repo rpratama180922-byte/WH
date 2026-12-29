@@ -105,36 +105,37 @@ import {
 } from '../lib/theoryCloudSync.ts';
 import { googleCloudSignIn, subscribeToGoogleIdentity } from '../lib/firebase.ts';
 import { TheoryInteractiveChart } from '../components/learning/TheoryInteractiveChart.tsx';
-import { DcfInteractiveWidget } from '../components/learning/DcfInteractiveWidget.tsx';
-import { TheoryLearningPathsView } from '../components/learning/TheoryLearningPathsView.tsx';
-import { TheoryExamModal } from '../components/learning/TheoryExamModal.tsx';
 import { TheoryPracticeBridgeBar } from '../components/learning/TheoryPracticeBridgeBar.tsx';
-import { TheoryFormulaCheatSheetView } from '../components/learning/TheoryFormulaCheatSheetView.tsx';
-import { TheoryBeiCaseStudiesView } from '../components/learning/TheoryBeiCaseStudiesView.tsx';
-import { TheoryDecisionSimulatorView } from '../components/learning/TheoryDecisionSimulatorView.tsx';
-import { TheoryTutorView } from '../components/learning/TheoryTutorView.tsx';
-import { TheoryPortfolioClinicView } from '../components/learning/TheoryPortfolioClinicView.tsx';
-import { TheoryConceptMapView } from '../components/learning/TheoryConceptMapView.tsx';
-import { TheoryPhenomenonLabView } from '../components/learning/TheoryPhenomenonLabView.tsx';
-import { TheoryPatternBiasLabView } from '../components/learning/TheoryPatternBiasLabView.tsx';
-import { TheoryBubbleCycleLabView } from '../components/learning/TheoryBubbleCycleLabView.tsx';
-import { TheoryAnatomyLabView } from '../components/learning/TheoryAnatomyLabView.tsx';
-import { TheoryEarningsAnomalyLabView } from '../components/learning/TheoryEarningsAnomalyLabView.tsx';
-import { TheorySectorRotationLabView } from '../components/learning/TheorySectorRotationLabView.tsx';
-import { TheoryValueTrapLabView } from '../components/learning/TheoryValueTrapLabView.tsx';
-import { TheoryCorrelationCrisisLabView } from '../components/learning/TheoryCorrelationCrisisLabView.tsx';
-import { TheoryCorporateActionLabView } from '../components/learning/TheoryCorporateActionLabView.tsx';
-import { TheoryOvertradingLabView } from '../components/learning/TheoryOvertradingLabView.tsx';
-import { TheoryOrderbookLabView } from '../components/learning/TheoryOrderbookLabView.tsx';
-import { TheorySentimentBandarLabView } from '../components/learning/TheorySentimentBandarLabView.tsx';
-import { TheoryArbitrageLabView } from '../components/learning/TheoryArbitrageLabView.tsx';
-import { TheoryAccumulationLabView } from '../components/learning/TheoryAccumulationLabView.tsx';
-import { TheoryIpoLockupLabView } from '../components/learning/TheoryIpoLockupLabView.tsx';
-import { TheoryCyclicalValuationLabView } from '../components/learning/TheoryCyclicalValuationLabView.tsx';
-import { TheoryMarginCallLabView } from '../components/learning/TheoryMarginCallLabView.tsx';
-import { TheoryCrossLiquidityLabView } from '../components/learning/TheoryCrossLiquidityLabView.tsx';
-import { BEI_DECISION_SCENARIOS } from '../lib/theoryDecisionScenarios.ts';
-import { extractIdxTickerFromTheory } from '../lib/theoryPracticeAndCases.ts';
+import {
+  LazyAccumulationLab,
+  LazyAnatomyLab,
+  LazyArbitrageLab,
+  LazyBubbleCycleLab,
+  LazyConceptMapContainer,
+  LazyCorporateActionLab,
+  LazyCorrelationCrisisLab,
+  LazyCrossLiquidityLab,
+  LazyCyclicalValuationLab,
+  LazyDcfInteractiveWidget,
+  LazyEarningsAnomalyLab,
+  LazyIpoLockupLab,
+  LazyMarginCallLab,
+  LazyOrderbookLab,
+  LazyOvertradingLab,
+  LazyPatternBiasLab,
+  LazyPhenomenonLab,
+  LazySectorRotationLab,
+  LazySentimentBandarLab,
+  LazyTheoryBeiCaseStudiesView,
+  LazyTheoryDecisionSimulatorView,
+  LazyTheoryExamModal,
+  LazyTheoryFormulaCheatSheetView,
+  LazyTheoryLearningPathsView,
+  LazyTheoryPortfolioClinicView,
+  LazyTheoryTutorView,
+  LazyValueTrapLab,
+  withLabSuspense,
+} from '../components/learning/TheoryLabLazyContainers.tsx';
 import {
   loadLocalTutorThreads,
   mergeTutorThreads,
@@ -149,204 +150,6 @@ import {
   updateClinicEntry,
   type TheoryClinicState,
 } from '../lib/theoryPortfolioClinic.ts';
-import {
-  CONCEPT_ANCHOR_CATALOG,
-  createDefaultConceptMapState,
-  loadLocalConceptMapState,
-  saveLocalConceptMapState,
-  togglePinnedConceptEdge,
-  updateConceptSynthesisNote,
-  type ConceptMapLocalState,
-} from '../lib/theoryConceptMap.ts';
-import {
-  loadPhenomenonLabState,
-  recordPhenomenonDecision,
-  resetPhenomenonScenario,
-  savePhenomenonLabState,
-  updatePhenomenonReflection,
-  updatePhenomenonSandboxParams,
-  type PhenomenonLabLocalState,
-} from '../lib/theoryPhenomenonLab.ts';
-import {
-  loadPatternLabState,
-  recordPatternGuess,
-  resetPatternCase,
-  savePatternLabState,
-  togglePatternRevealOnly,
-  updatePatternReflection,
-  updatePatternSliderParams,
-  type PatternLabLocalState,
-} from '../lib/theoryPatternBiasLab.ts';
-import {
-  loadBubbleLabState,
-  recordBubbleDecision,
-  resetBubbleScenario,
-  saveBubbleLabState,
-  updateBubblePlayhead,
-  updateBubbleReflection,
-  updateBubbleSandboxParams,
-  type BubbleCycleLabLocalState,
-} from '../lib/theoryBubbleCycleLab.ts';
-import {
-  loadAnatomyLabState,
-  recordAnatomyActionChoice,
-  resetAnatomyCase,
-  saveAnatomyLabState,
-  setAnatomyActiveCausalStep,
-  toggleAnatomyPlaybookItem,
-  updateAnatomyImpactParams,
-  updateAnatomyReflection,
-  type AnatomyLabLocalState,
-} from '../lib/theoryAnatomyLab.ts';
-import {
-  loadEarningsLabState,
-  recordEarningsActionChoice,
-  resetEarningsCase,
-  saveEarningsLabState,
-  updateEarningsParams,
-  updateEarningsPlayhead,
-  updateEarningsReflection,
-  type EarningsAnomalyLabLocalState,
-} from '../lib/theoryEarningsAnomalyLab.ts';
-import {
-  loadSectorRotationLabState,
-  recordRotationActionChoice,
-  resetRotationScenario,
-  saveSectorRotationLabState,
-  updateRotationFocusedSector,
-  updateRotationParams,
-  updateRotationPlayhead,
-  updateRotationReflection,
-  type SectorRotationLabLocalState,
-} from '../lib/theorySectorRotationLab.ts';
-import {
-  loadValueTrapLabState,
-  recordValueTrapActionChoice,
-  resetValueTrapCase,
-  saveValueTrapLabState,
-  setValueTrapCausalStep,
-  updateValueTrapParams,
-  updateValueTrapReflection,
-  type ValueTrapLabLocalState,
-} from '../lib/theoryValueTrapLab.ts';
-import {
-  loadCorrelationCrisisLabState,
-  recordCorrelationActionChoice,
-  resetCorrelationScenario,
-  saveCorrelationCrisisLabState,
-  setCorrelationMatrixMode,
-  setCorrelationTransmissionStep,
-  updateCorrelationParams,
-  updateCorrelationReflection,
-  type CorrelationCrisisLabLocalState,
-} from '../lib/theoryCorrelationCrisisLab.ts';
-import {
-  loadCorporateActionLabState,
-  recordCorporateActionDecision,
-  resetCorporateActionScenario,
-  saveCorporateActionLabState,
-  updateCorporateActionParams,
-  updateCorporateActionPlayhead,
-  updateCorporateActionReflection,
-  type CorporateActionLabLocalState,
-} from '../lib/theoryCorporateActionLab.ts';
-import {
-  loadOvertradingLabState,
-  recordOvertradingActionChoice,
-  resetOvertradingScenario,
-  saveOvertradingLabState,
-  setOvertradingCascadeStep,
-  updateOvertradingParams,
-  updateOvertradingReflection,
-  type OvertradingLabLocalState,
-} from '../lib/theoryOvertradingLab.ts';
-import {
-  loadOrderbookLabState,
-  recordOrderbookActionChoice,
-  resetOrderbookScenario,
-  saveOrderbookLabState,
-  setOrderbookCausalStep,
-  updateOrderbookParams,
-  updateOrderbookReflection,
-  type OrderbookLabLocalState,
-} from '../lib/theoryOrderbookLab.ts';
-import {
-  loadSentimentBandarLabState,
-  recordSentimentBandarDecision,
-  resetSentimentBandarScenario,
-  saveSentimentBandarLabState,
-  setSentimentBandarCausalStep,
-  setSentimentBandarPlayhead,
-  updateSentimentBandarParams,
-  updateSentimentBandarReflection,
-  type SentimentBandarLabLocalState,
-} from '../lib/theorySentimentBandarLab.ts';
-import {
-  loadArbitrageLabState,
-  recordArbitrageDecision,
-  resetArbitrageScenario,
-  saveArbitrageLabState,
-  setArbitrageCausalStep,
-  setArbitragePlayhead,
-  updateArbitrageParams,
-  updateArbitrageReflection,
-  type ArbitrageLabLocalState,
-} from '../lib/theoryArbitrageLab.ts';
-import {
-  loadAccumulationLabState,
-  recordAccumulationDecision,
-  resetAccumulationScenario,
-  saveAccumulationLabState,
-  setAccumulationCausalStep,
-  setAccumulationPlayhead,
-  updateAccumulationParams,
-  updateAccumulationReflection,
-  type AccumulationLabLocalState,
-} from '../lib/theoryAccumulationLab.ts';
-import {
-  loadIpoLockupLabState,
-  recordIpoLockupDecision,
-  resetIpoLockupScenario,
-  saveIpoLockupLabState,
-  setIpoLockupCausalStep,
-  setIpoLockupPlayhead,
-  updateIpoLockupParams,
-  updateIpoLockupReflection,
-  type IpoLockupLabLocalState,
-} from '../lib/theoryIpoLockupLab.ts';
-import {
-  loadCyclicalValuationLabState,
-  recordCyclicalDecision,
-  resetCyclicalScenario,
-  saveCyclicalValuationLabState,
-  setCyclicalCausalStep,
-  setCyclicalPlayhead,
-  updateCyclicalParams,
-  updateCyclicalReflection,
-  type CyclicalValuationLabLocalState,
-} from '../lib/theoryCyclicalValuationLab.ts';
-import {
-  loadMarginCallLabState,
-  recordMarginDecision,
-  resetMarginScenario,
-  saveMarginCallLabState,
-  setMarginCausalStep,
-  setMarginPlayhead,
-  updateMarginParams,
-  updateMarginReflection,
-  type MarginCallLabLocalState,
-} from '../lib/theoryMarginCallLab.ts';
-import {
-  loadCrossLiquidityLabState,
-  recordCrossLiquidityDecision,
-  resetCrossLiquidityScenario,
-  saveCrossLiquidityLabState,
-  setCrossLiquidityCausalStep,
-  setCrossLiquidityPlayhead,
-  updateCrossLiquidityParams,
-  updateCrossLiquidityReflection,
-  type CrossLiquidityLabLocalState,
-} from '../lib/theoryCrossLiquidityLab.ts';
 
 type DetailTab = 'intuition' | 'assumptions' | 'references' | 'quiz';
 type StatusFilter = 'all' | 'mastered' | 'unmastered' | 'bookmarked';
@@ -421,61 +224,13 @@ export function TheoryLearningHubPage({ embedded = false }: { embedded?: boolean
   );
   const [libraryView, setLibraryView] = useState<LibraryView>('reader');
   const [activePathId, setActivePathId] = useState<string | null>(null);
-  const [selectedScenarioId, setSelectedScenarioId] = useState<string>(
-    BEI_DECISION_SCENARIOS[0].id
-  );
+  const [selectedScenarioId, setSelectedScenarioId] = useState<string | null>(null);
   const [focusedCaseId, setFocusedCaseId] = useState<string | null>(null);
   const [tutorThreads, setTutorThreads] = useState<TheoryTutorThread[]>(() =>
     loadLocalTutorThreads()
   );
   const [tutorInitialSymbol, setTutorInitialSymbol] = useState<string | null>(null);
   const [clinicState, setClinicState] = useState<TheoryClinicState>(() => loadLocalClinicState());
-  const [conceptMapState, setConceptMapState] = useState<ConceptMapLocalState>(() =>
-    loadLocalConceptMapState()
-  );
-  const [phenomenonLabState, setPhenomenonLabState] = useState<PhenomenonLabLocalState>(() =>
-    loadPhenomenonLabState()
-  );
-  const [patternLabState, setPatternLabState] = useState<PatternLabLocalState>(() =>
-    loadPatternLabState()
-  );
-  const [bubbleLabState, setBubbleLabState] = useState<BubbleCycleLabLocalState>(() =>
-    loadBubbleLabState()
-  );
-  const [anatomyLabState, setAnatomyLabState] = useState<AnatomyLabLocalState>(() =>
-    loadAnatomyLabState()
-  );
-  const [earningsLabState, setEarningsLabState] = useState<EarningsAnomalyLabLocalState>(() =>
-    loadEarningsLabState()
-  );
-  const [rotationLabState, setRotationLabState] = useState<SectorRotationLabLocalState>(() =>
-    loadSectorRotationLabState()
-  );
-  const [valueTrapLabState, setValueTrapLabState] = useState<ValueTrapLabLocalState>(() =>
-    loadValueTrapLabState()
-  );
-  const [correlationLabState, setCorrelationLabState] =
-    useState<CorrelationCrisisLabLocalState>(() => loadCorrelationCrisisLabState());
-  const [corporateLabState, setCorporateLabState] =
-    useState<CorporateActionLabLocalState>(() => loadCorporateActionLabState());
-  const [overtradingLabState, setOvertradingLabState] =
-    useState<OvertradingLabLocalState>(() => loadOvertradingLabState());
-  const [orderbookLabState, setOrderbookLabState] =
-    useState<OrderbookLabLocalState>(() => loadOrderbookLabState());
-  const [sentimentBandarLabState, setSentimentBandarLabState] =
-    useState<SentimentBandarLabLocalState>(() => loadSentimentBandarLabState());
-  const [arbitrageLabState, setArbitrageLabState] =
-    useState<ArbitrageLabLocalState>(() => loadArbitrageLabState());
-  const [accumulationLabState, setAccumulationLabState] =
-    useState<AccumulationLabLocalState>(() => loadAccumulationLabState());
-  const [ipoLockupLabState, setIpoLockupLabState] =
-    useState<IpoLockupLabLocalState>(() => loadIpoLockupLabState());
-  const [cyclicalValuationLabState, setCyclicalValuationLabState] =
-    useState<CyclicalValuationLabLocalState>(() => loadCyclicalValuationLabState());
-  const [marginCallLabState, setMarginCallLabState] =
-    useState<MarginCallLabLocalState>(() => loadMarginCallLabState());
-  const [crossLiquidityLabState, setCrossLiquidityLabState] =
-    useState<CrossLiquidityLabLocalState>(() => loadCrossLiquidityLabState());
   const [focusMode, setFocusMode] = useState(false);
   const [fontScale, setFontScale] = useState<FontScale>('md');
 
@@ -562,10 +317,6 @@ export function TheoryLearningHubPage({ embedded = false }: { embedded?: boolean
   useEffect(() => {
     saveLocalClinicState(clinicState);
   }, [clinicState]);
-
-  useEffect(() => {
-    saveLocalConceptMapState(conceptMapState);
-  }, [conceptMapState]);
 
   // Subscribe to Firebase Auth & hydrate merged cloud progress once per login
   useEffect(() => {
@@ -1193,12 +944,14 @@ export function TheoryLearningHubPage({ embedded = false }: { embedded?: boolean
               <button
                 type="button"
                 data-testid="theory-open-tutor-btn"
-                onClick={() =>
-                  handleLaunchTutorForTheory(
-                    selectedTheory.id,
-                    extractIdxTickerFromTheory(selectedTheory)
-                  )
-                }
+                onClick={() => {
+                  const targetTheory = selectedTheory;
+                  handleLaunchTutorForTheory(targetTheory.id);
+                  void import('../lib/theoryPracticeAndCases.ts').then(({ extractIdxTickerFromTheory }) => {
+                    const symbol = extractIdxTickerFromTheory(targetTheory);
+                    if (symbol) setTutorInitialSymbol(symbol);
+                  });
+                }}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium border border-[var(--wt-blue)]/40 bg-[var(--wt-blue)]/10 text-[var(--wt-blue)] hover:bg-[var(--wt-blue)]/15 transition-colors whitespace-nowrap shrink-0"
                 title="Bedah rumus dan penerapannya pada emiten BEI bersama Tutor AI"
               >
@@ -1520,7 +1273,7 @@ export function TheoryLearningHubPage({ embedded = false }: { embedded?: boolean
           </div>
           {dcfExpanded && (
             <div className="border-t border-[var(--wt-border)] p-3 bg-[var(--wt-elevated)]/15">
-              <DcfInteractiveWidget />
+              {withLabSuspense('Praktikum Valuasi DCF', <LazyDcfInteractiveWidget />)}
             </div>
           )}
         </section>
@@ -2058,1030 +1811,374 @@ export function TheoryLearningHubPage({ embedded = false }: { embedded?: boolean
       )}
 
       {/* VIEW: Glosarium & Kalkulator Rumus Cepat */}
-      {libraryView === 'formulas' && (
-        <TheoryFormulaCheatSheetView
-          searchQuery={query}
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-        />
-      )}
+      {libraryView === 'formulas' &&
+        withLabSuspense(
+          'Glosarium Rumus',
+          <LazyTheoryFormulaCheatSheetView
+            searchQuery={query}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+          />
+        )}
 
       {/* VIEW: Studi Kasus Historis BEI */}
-      {libraryView === 'cases' && (
-        <TheoryBeiCaseStudiesView
-          searchQuery={query}
-          focusedCaseId={focusedCaseId}
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-          onStartScenario={handleStartScenario}
-        />
-      )}
+      {libraryView === 'cases' &&
+        withLabSuspense(
+          'Studi Kasus BEI',
+          <LazyTheoryBeiCaseStudiesView
+            searchQuery={query}
+            focusedCaseId={focusedCaseId}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onStartScenario={handleStartScenario}
+          />
+        )}
 
       {/* VIEW: Mode Simulasi Keputusan Pasar BEI */}
-      {libraryView === 'simulator' && (
-        <TheoryDecisionSimulatorView
-          searchQuery={query}
-          selectedScenarioId={selectedScenarioId}
-          onSelectScenario={setSelectedScenarioId}
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-          onCreditTheoryMastery={(theoryId, isOptimal) =>
-            setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isOptimal))
-          }
-        />
-      )}
+      {libraryView === 'simulator' &&
+        withLabSuspense(
+          'Simulator Keputusan BEI',
+          <LazyTheoryDecisionSimulatorView
+            searchQuery={query}
+            selectedScenarioId={selectedScenarioId}
+            onSelectScenario={setSelectedScenarioId}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onCreditTheoryMastery={(theoryId, isOptimal) =>
+              setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isOptimal))
+            }
+          />
+        )}
 
       {/* VIEW: Lab Fenomena Pasar (Regulasi BEI, Bandar & Arus Dana Asing) */}
-      {libraryView === 'phenomenon-lab' && (
-        <TheoryPhenomenonLabView
-          localState={phenomenonLabState}
-          searchQuery={query}
-          onSelectScenario={(scenarioId) =>
-            setPhenomenonLabState((prev) => {
-              const next: PhenomenonLabLocalState = {
-                ...prev,
-                activeScenarioId: scenarioId,
-                updatedAtIso: new Date().toISOString(),
-              };
-              savePhenomenonLabState(next);
-              return next;
-            })
-          }
-          onChangePlayhead={(scenarioId, playheadIndex) =>
-            setPhenomenonLabState((prev) => {
-              const exp = prev.experiments[scenarioId];
-              if (!exp) return prev;
-              const next: PhenomenonLabLocalState = {
-                ...prev,
-                experiments: {
-                  ...prev.experiments,
-                  [scenarioId]: {
-                    ...exp,
-                    playheadIndex,
-                    updatedAtIso: new Date().toISOString(),
-                  },
-                },
-                updatedAtIso: new Date().toISOString(),
-              };
-              savePhenomenonLabState(next);
-              return next;
-            })
-          }
-          onSelectDecision={(scenarioId, checkpointId, optionId, theoryId, isOptimal) => {
-            setPhenomenonLabState((prev) =>
-              recordPhenomenonDecision(prev, scenarioId, checkpointId, optionId)
-            );
-            setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isOptimal));
-          }}
-          onUpdateSandboxParams={(scenarioId, patch) =>
-            setPhenomenonLabState((prev) =>
-              updatePhenomenonSandboxParams(prev, scenarioId, patch)
-            )
-          }
-          onChangeReflection={(scenarioId, note) =>
-            setPhenomenonLabState((prev) =>
-              updatePhenomenonReflection(prev, scenarioId, note)
-            )
-          }
-          onResetScenario={(scenarioId) =>
-            setPhenomenonLabState((prev) => resetPhenomenonScenario(prev, scenarioId))
-          }
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-        />
-      )}
+      {libraryView === 'phenomenon-lab' &&
+        withLabSuspense(
+          'Lab Fenomena Pasar',
+          <LazyPhenomenonLab
+            searchQuery={query}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onCreditQuiz={(theoryId, isOptimal) =>
+              setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isOptimal))
+            }
+          />
+        )}
 
       {/* VIEW: Lab Pola & Bias (Tebak Pola Grafik & Simulasi Monte Carlo Perilaku) */}
-      {libraryView === 'pattern-lab' && (
-        <TheoryPatternBiasLabView
-          localState={patternLabState}
-          searchQuery={query}
-          onSelectCase={(caseId) =>
-            setPatternLabState((prev) => {
-              const next: PatternLabLocalState = {
-                ...prev,
-                activeCaseId: caseId,
-                updatedAtIso: new Date().toISOString(),
-              };
-              savePatternLabState(next);
-              return next;
-            })
-          }
-          onSubmitGuess={(caseId, optionId, theoryId, isCorrect) => {
-            setPatternLabState((prev) => recordPatternGuess(prev, caseId, optionId));
-            setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isCorrect));
-          }}
-          onToggleReveal={(caseId, revealed) =>
-            setPatternLabState((prev) => togglePatternRevealOnly(prev, caseId, revealed))
-          }
-          onChangeSliders={(caseId, patch) =>
-            setPatternLabState((prev) => updatePatternSliderParams(prev, caseId, patch))
-          }
-          onChangeReflection={(caseId, note) =>
-            setPatternLabState((prev) => updatePatternReflection(prev, caseId, note))
-          }
-          onResetCase={(caseId) =>
-            setPatternLabState((prev) => resetPatternCase(prev, caseId))
-          }
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-        />
-      )}
+      {libraryView === 'pattern-lab' &&
+        withLabSuspense(
+          'Lab Pola & Bias',
+          <LazyPatternBiasLab
+            searchQuery={query}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onCreditQuiz={(theoryId, isCorrect) =>
+              setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isCorrect))
+            }
+          />
+        )}
 
       {/* VIEW: Lab Siklus Bubble, Euforia & Panic Selling (Duel Kontrarian vs Ikut Arus) */}
-      {libraryView === 'bubble-lab' && (
-        <TheoryBubbleCycleLabView
-          localState={bubbleLabState}
-          searchQuery={query}
-          onSelectScenario={(scenarioId) =>
-            setBubbleLabState((prev) => {
-              const next: BubbleCycleLabLocalState = {
-                ...prev,
-                activeScenarioId: scenarioId,
-                updatedAtIso: new Date().toISOString(),
-              };
-              saveBubbleLabState(next);
-              return next;
-            })
-          }
-          onChangePlayhead={(scenarioId, playheadIndex) =>
-            setBubbleLabState((prev) =>
-              updateBubblePlayhead(prev, scenarioId, playheadIndex)
-            )
-          }
-          onSelectDecision={(scenarioId, checkpointId, optionId, theoryId, isOptimal) => {
-            setBubbleLabState((prev) =>
-              recordBubbleDecision(prev, scenarioId, checkpointId, optionId)
-            );
-            setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isOptimal));
-          }}
-          onUpdateSandboxParams={(scenarioId, patch) =>
-            setBubbleLabState((prev) =>
-              updateBubbleSandboxParams(prev, scenarioId, patch)
-            )
-          }
-          onChangeReflection={(scenarioId, note) =>
-            setBubbleLabState((prev) =>
-              updateBubbleReflection(prev, scenarioId, note)
-            )
-          }
-          onResetScenario={(scenarioId) =>
-            setBubbleLabState((prev) => resetBubbleScenario(prev, scenarioId))
-          }
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-        />
-      )}
+      {libraryView === 'bubble-lab' &&
+        withLabSuspense(
+          'Lab Siklus Bubble',
+          <LazyBubbleCycleLab
+            searchQuery={query}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onCreditQuiz={(theoryId, isOptimal) =>
+              setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isOptimal))
+            }
+          />
+        )}
 
       {/* VIEW: Lab Anatomi Fenomena (Peta Sebab-Akibat, Dampak Pilihan Aksi & Playbook) */}
-      {libraryView === 'anatomy-lab' && (
-        <TheoryAnatomyLabView
-          localState={anatomyLabState}
-          searchQuery={query}
-          onSelectCase={(caseId) =>
-            setAnatomyLabState((prev) => {
-              const next: AnatomyLabLocalState = {
-                ...prev,
-                activeCaseId: caseId,
-                updatedAtIso: new Date().toISOString(),
-              };
-              saveAnatomyLabState(next);
-              return next;
-            })
-          }
-          onSelectCausalStep={(caseId, stepOrder) =>
-            setAnatomyLabState((prev) =>
-              setAnatomyActiveCausalStep(prev, caseId, stepOrder)
-            )
-          }
-          onSelectAction={(caseId, actionId, theoryId, isOptimalOrPrudent) => {
-            setAnatomyLabState((prev) =>
-              recordAnatomyActionChoice(prev, caseId, actionId)
-            );
-            setProgress((prev) =>
-              recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent)
-            );
-          }}
-          onChangeImpactParams={(caseId, patch) =>
-            setAnatomyLabState((prev) =>
-              updateAnatomyImpactParams(prev, caseId, patch)
-            )
-          }
-          onTogglePlaybookItem={(caseId, itemId) =>
-            setAnatomyLabState((prev) =>
-              toggleAnatomyPlaybookItem(prev, caseId, itemId)
-            )
-          }
-          onChangeReflection={(caseId, note) =>
-            setAnatomyLabState((prev) =>
-              updateAnatomyReflection(prev, caseId, note)
-            )
-          }
-          onResetCase={(caseId) =>
-            setAnatomyLabState((prev) => resetAnatomyCase(prev, caseId))
-          }
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-        />
-      )}
+      {libraryView === 'anatomy-lab' &&
+        withLabSuspense(
+          'Lab Anatomi Fenomena',
+          <LazyAnatomyLab
+            searchQuery={query}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onCreditQuiz={(theoryId, isOptimalOrPrudent) =>
+              setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent))
+            }
+          />
+        )}
 
       {/* VIEW: Lab Anomali Laba (Sell on News, PEAD & Overreaksi Berita) */}
-      {libraryView === 'earnings-lab' && (
-        <TheoryEarningsAnomalyLabView
-          localState={earningsLabState}
-          searchQuery={query}
-          onSelectCase={(caseId) =>
-            setEarningsLabState((prev) => {
-              const next: EarningsAnomalyLabLocalState = {
-                ...prev,
-                activeCaseId: caseId,
-                updatedAtIso: new Date().toISOString(),
-              };
-              saveEarningsLabState(next);
-              return next;
-            })
-          }
-          onChangePlayhead={(caseId, playheadIndex) =>
-            setEarningsLabState((prev) =>
-              updateEarningsPlayhead(prev, caseId, playheadIndex)
-            )
-          }
-          onSelectAction={(caseId, actionId, theoryId, isOptimalOrPrudent) => {
-            setEarningsLabState((prev) =>
-              recordEarningsActionChoice(prev, caseId, actionId)
-            );
-            setProgress((prev) =>
-              recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent)
-            );
-          }}
-          onChangeParams={(caseId, patch) =>
-            setEarningsLabState((prev) =>
-              updateEarningsParams(prev, caseId, patch)
-            )
-          }
-          onChangeReflection={(caseId, note) =>
-            setEarningsLabState((prev) =>
-              updateEarningsReflection(prev, caseId, note)
-            )
-          }
-          onResetCase={(caseId) =>
-            setEarningsLabState((prev) => resetEarningsCase(prev, caseId))
-          }
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-        />
-      )}
+      {libraryView === 'earnings-lab' &&
+        withLabSuspense(
+          'Lab Anomali Laba',
+          <LazyEarningsAnomalyLab
+            searchQuery={query}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onCreditQuiz={(theoryId, isOptimalOrPrudent) =>
+              setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent))
+            }
+          />
+        )}
 
       {/* VIEW: Lab Rotasi Sektor & Arus Dana Asing vs Ritel */}
-      {libraryView === 'rotation-lab' && (
-        <TheorySectorRotationLabView
-          localState={rotationLabState}
-          searchQuery={query}
-          onSelectScenario={(scenarioId) =>
-            setRotationLabState((prev) => {
-              const next: SectorRotationLabLocalState = {
-                ...prev,
-                activeScenarioId: scenarioId,
-                updatedAtIso: new Date().toISOString(),
-              };
-              saveSectorRotationLabState(next);
-              return next;
-            })
-          }
-          onChangePlayhead={(scenarioId, playheadIndex) =>
-            setRotationLabState((prev) =>
-              updateRotationPlayhead(prev, scenarioId, playheadIndex)
-            )
-          }
-          onFocusSector={(scenarioId, sectorId) =>
-            setRotationLabState((prev) =>
-              updateRotationFocusedSector(prev, scenarioId, sectorId)
-            )
-          }
-          onSelectAction={(scenarioId, actionId, theoryId, isOptimalOrPrudent) => {
-            setRotationLabState((prev) =>
-              recordRotationActionChoice(prev, scenarioId, actionId)
-            );
-            setProgress((prev) =>
-              recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent)
-            );
-          }}
-          onChangeParams={(scenarioId, patch) =>
-            setRotationLabState((prev) =>
-              updateRotationParams(prev, scenarioId, patch)
-            )
-          }
-          onChangeReflection={(scenarioId, note) =>
-            setRotationLabState((prev) =>
-              updateRotationReflection(prev, scenarioId, note)
-            )
-          }
-          onResetScenario={(scenarioId) =>
-            setRotationLabState((prev) => resetRotationScenario(prev, scenarioId))
-          }
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-        />
-      )}
+      {libraryView === 'rotation-lab' &&
+        withLabSuspense(
+          'Lab Rotasi Sektor',
+          <LazySectorRotationLab
+            searchQuery={query}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onCreditQuiz={(theoryId, isOptimalOrPrudent) =>
+              setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent))
+            }
+          />
+        )}
 
       {/* VIEW: Lab Jebakan Valuasi (Value Trap) vs Pertumbuhan Semu */}
-      {libraryView === 'value-trap-lab' && (
-        <TheoryValueTrapLabView
-          localState={valueTrapLabState}
-          searchQuery={query}
-          onSelectCase={(caseId) =>
-            setValueTrapLabState((prev) => {
-              const next: ValueTrapLabLocalState = {
-                ...prev,
-                activeCaseId: caseId,
-                updatedAtIso: new Date().toISOString(),
-              };
-              saveValueTrapLabState(next);
-              return next;
-            })
-          }
-          onSelectCausalStep={(caseId, stepOrder) =>
-            setValueTrapLabState((prev) =>
-              setValueTrapCausalStep(prev, caseId, stepOrder)
-            )
-          }
-          onSelectAction={(caseId, actionId, theoryId, isOptimalOrPrudent) => {
-            setValueTrapLabState((prev) =>
-              recordValueTrapActionChoice(prev, caseId, actionId)
-            );
-            setProgress((prev) =>
-              recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent)
-            );
-          }}
-          onChangeParams={(caseId, patch) =>
-            setValueTrapLabState((prev) =>
-              updateValueTrapParams(prev, caseId, patch)
-            )
-          }
-          onChangeReflection={(caseId, note) =>
-            setValueTrapLabState((prev) =>
-              updateValueTrapReflection(prev, caseId, note)
-            )
-          }
-          onResetCase={(caseId) =>
-            setValueTrapLabState((prev) => resetValueTrapCase(prev, caseId))
-          }
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-        />
-      )}
+      {libraryView === 'value-trap-lab' &&
+        withLabSuspense(
+          'Lab Value Trap',
+          <LazyValueTrapLab
+            searchQuery={query}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onCreditQuiz={(theoryId, isOptimalOrPrudent) =>
+              setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent))
+            }
+          />
+        )}
 
       {/* VIEW: Lab Ilusi Diversifikasi & Korelasi Saat Krisis */}
-      {libraryView === 'correlation-lab' && (
-        <TheoryCorrelationCrisisLabView
-          localState={correlationLabState}
-          searchQuery={query}
-          onSelectScenario={(scenarioId) =>
-            setCorrelationLabState((prev) => {
-              const next: CorrelationCrisisLabLocalState = {
-                ...prev,
-                activeScenarioId: scenarioId,
-                updatedAtIso: new Date().toISOString(),
-              };
-              saveCorrelationCrisisLabState(next);
-              return next;
-            })
-          }
-          onSelectStep={(scenarioId, stepOrder) =>
-            setCorrelationLabState((prev) =>
-              setCorrelationTransmissionStep(prev, scenarioId, stepOrder)
-            )
-          }
-          onChangeMatrixMode={(scenarioId, mode) =>
-            setCorrelationLabState((prev) =>
-              setCorrelationMatrixMode(prev, scenarioId, mode)
-            )
-          }
-          onSelectAction={(scenarioId, actionId, theoryId, isOptimalOrPrudent) => {
-            setCorrelationLabState((prev) =>
-              recordCorrelationActionChoice(prev, scenarioId, actionId)
-            );
-            setProgress((prev) =>
-              recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent)
-            );
-          }}
-          onChangeParams={(scenarioId, patch) =>
-            setCorrelationLabState((prev) =>
-              updateCorrelationParams(prev, scenarioId, patch)
-            )
-          }
-          onChangeReflection={(scenarioId, note) =>
-            setCorrelationLabState((prev) =>
-              updateCorrelationReflection(prev, scenarioId, note)
-            )
-          }
-          onResetScenario={(scenarioId) =>
-            setCorrelationLabState((prev) => resetCorrelationScenario(prev, scenarioId))
-          }
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-        />
-      )}
+      {libraryView === 'correlation-lab' &&
+        withLabSuspense(
+          'Lab Korelasi Krisis',
+          <LazyCorrelationCrisisLab
+            searchQuery={query}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onCreditQuiz={(theoryId, isOptimalOrPrudent) =>
+              setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent))
+            }
+          />
+        )}
 
       {/* VIEW: Lab Jebakan Aksi Korporasi & Likuiditas Tipis */}
-      {libraryView === 'corporate-lab' && (
-        <TheoryCorporateActionLabView
-          localState={corporateLabState}
-          searchQuery={query}
-          onSelectScenario={(scenarioId) =>
-            setCorporateLabState((prev) => {
-              const next: CorporateActionLabLocalState = {
-                ...prev,
-                activeScenarioId: scenarioId,
-                updatedAtIso: new Date().toISOString(),
-              };
-              saveCorporateActionLabState(next);
-              return next;
-            })
-          }
-          onChangePlayhead={(scenarioId, playheadIndex) =>
-            setCorporateLabState((prev) =>
-              updateCorporateActionPlayhead(prev, scenarioId, playheadIndex)
-            )
-          }
-          onSelectDecision={(scenarioId, checkpointId, optionId, theoryId, isOptimalOrPrudent) => {
-            setCorporateLabState((prev) =>
-              recordCorporateActionDecision(prev, scenarioId, checkpointId, optionId)
-            );
-            setProgress((prev) =>
-              recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent)
-            );
-          }}
-          onChangeParams={(scenarioId, patch) =>
-            setCorporateLabState((prev) =>
-              updateCorporateActionParams(prev, scenarioId, patch)
-            )
-          }
-          onChangeReflection={(scenarioId, note) =>
-            setCorporateLabState((prev) =>
-              updateCorporateActionReflection(prev, scenarioId, note)
-            )
-          }
-          onResetScenario={(scenarioId) =>
-            setCorporateLabState((prev) => resetCorporateActionScenario(prev, scenarioId))
-          }
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-        />
-      )}
+      {libraryView === 'corporate-lab' &&
+        withLabSuspense(
+          'Lab Aksi Korporasi',
+          <LazyCorporateActionLab
+            searchQuery={query}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onCreditQuiz={(theoryId, isOptimalOrPrudent) =>
+              setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent))
+            }
+          />
+        )}
 
       {/* VIEW: Lab Erosi Overtrading & Bias Eksekusi Investor */}
-      {libraryView === 'overtrading-lab' && (
-        <TheoryOvertradingLabView
-          localState={overtradingLabState}
-          searchQuery={query}
-          onSelectScenario={(scenarioId) =>
-            setOvertradingLabState((prev) => {
-              const next: OvertradingLabLocalState = {
-                ...prev,
-                activeScenarioId: scenarioId,
-                updatedAtIso: new Date().toISOString(),
-              };
-              saveOvertradingLabState(next);
-              return next;
-            })
-          }
-          onSelectStep={(scenarioId, stepOrder) =>
-            setOvertradingLabState((prev) =>
-              setOvertradingCascadeStep(prev, scenarioId, stepOrder)
-            )
-          }
-          onSelectAction={(scenarioId, actionId, theoryId, isOptimalOrPrudent) => {
-            setOvertradingLabState((prev) =>
-              recordOvertradingActionChoice(prev, scenarioId, actionId)
-            );
-            setProgress((prev) =>
-              recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent)
-            );
-          }}
-          onChangeParams={(scenarioId, patch) =>
-            setOvertradingLabState((prev) =>
-              updateOvertradingParams(prev, scenarioId, patch)
-            )
-          }
-          onChangeReflection={(scenarioId, note) =>
-            setOvertradingLabState((prev) =>
-              updateOvertradingReflection(prev, scenarioId, note)
-            )
-          }
-          onResetScenario={(scenarioId) =>
-            setOvertradingLabState((prev) => resetOvertradingScenario(prev, scenarioId))
-          }
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-        />
-      )}
+      {libraryView === 'overtrading-lab' &&
+        withLabSuspense(
+          'Lab Overtrading',
+          <LazyOvertradingLab
+            searchQuery={query}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onCreditQuiz={(theoryId, isOptimalOrPrudent) =>
+              setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent))
+            }
+          />
+        )}
 
       {/* VIEW: Lab Manipulasi Orderbook & Fake Breakout */}
-      {libraryView === 'orderbook-lab' && (
-        <TheoryOrderbookLabView
-          localState={orderbookLabState}
-          searchQuery={query}
-          onSelectScenario={(scenarioId) =>
-            setOrderbookLabState((prev) => {
-              const next: OrderbookLabLocalState = {
-                ...prev,
-                activeScenarioId: scenarioId,
-                updatedAtIso: new Date().toISOString(),
-              };
-              saveOrderbookLabState(next);
-              return next;
-            })
-          }
-          onSelectStep={(scenarioId, stepOrder) =>
-            setOrderbookLabState((prev) =>
-              setOrderbookCausalStep(prev, scenarioId, stepOrder)
-            )
-          }
-          onSelectAction={(scenarioId, actionId, theoryId, isOptimalOrPrudent) => {
-            setOrderbookLabState((prev) =>
-              recordOrderbookActionChoice(prev, scenarioId, actionId)
-            );
-            setProgress((prev) =>
-              recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent)
-            );
-          }}
-          onChangeParams={(scenarioId, patch) =>
-            setOrderbookLabState((prev) =>
-              updateOrderbookParams(prev, scenarioId, patch)
-            )
-          }
-          onChangeReflection={(scenarioId, note) =>
-            setOrderbookLabState((prev) =>
-              updateOrderbookReflection(prev, scenarioId, note)
-            )
-          }
-          onResetScenario={(scenarioId) =>
-            setOrderbookLabState((prev) => resetOrderbookScenario(prev, scenarioId))
-          }
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-        />
-      )}
+      {libraryView === 'orderbook-lab' &&
+        withLabSuspense(
+          'Lab Orderbook',
+          <LazyOrderbookLab
+            searchQuery={query}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onCreditQuiz={(theoryId, isOptimalOrPrudent) =>
+              setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent))
+            }
+          />
+        )}
 
       {/* VIEW: Lab Sentimen Media & Akumulasi Bandar (Bandarmologi) */}
-      {libraryView === 'sentiment-bandar-lab' && (
-        <TheorySentimentBandarLabView
-          localState={sentimentBandarLabState}
-          searchQuery={query}
-          onSelectScenario={(scenarioId) =>
-            setSentimentBandarLabState((prev) => {
-              const next: SentimentBandarLabLocalState = {
-                ...prev,
-                activeScenarioId: scenarioId,
-                updatedAtIso: new Date().toISOString(),
-              };
-              saveSentimentBandarLabState(next);
-              return next;
-            })
-          }
-          onChangePlayhead={(scenarioId, playheadIndex) =>
-            setSentimentBandarLabState((prev) =>
-              setSentimentBandarPlayhead(prev, scenarioId, playheadIndex)
-            )
-          }
-          onSelectStep={(scenarioId, stepOrder) =>
-            setSentimentBandarLabState((prev) =>
-              setSentimentBandarCausalStep(prev, scenarioId, stepOrder)
-            )
-          }
-          onSelectDecision={(scenarioId, checkpointId, optionId, theoryId, isOptimalOrPrudent) => {
-            setSentimentBandarLabState((prev) =>
-              recordSentimentBandarDecision(prev, scenarioId, checkpointId, optionId)
-            );
-            setProgress((prev) =>
-              recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent)
-            );
-          }}
-          onChangeParams={(scenarioId, patch) =>
-            setSentimentBandarLabState((prev) =>
-              updateSentimentBandarParams(prev, scenarioId, patch)
-            )
-          }
-          onChangeReflection={(scenarioId, note) =>
-            setSentimentBandarLabState((prev) =>
-              updateSentimentBandarReflection(prev, scenarioId, note)
-            )
-          }
-          onResetScenario={(scenarioId) =>
-            setSentimentBandarLabState((prev) =>
-              resetSentimentBandarScenario(prev, scenarioId)
-            )
-          }
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-        />
-      )}
+      {libraryView === 'sentiment-bandar-lab' &&
+        withLabSuspense(
+          'Lab Sentimen & Bandar',
+          <LazySentimentBandarLab
+            searchQuery={query}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onCreditQuiz={(theoryId, isOptimalOrPrudent) =>
+              setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent))
+            }
+          />
+        )}
 
       {/* VIEW: Lab Arbitrase & Efisiensi Pasar BEI */}
-      {libraryView === 'arbitrage-lab' && (
-        <TheoryArbitrageLabView
-          localState={arbitrageLabState}
-          searchQuery={query}
-          onSelectScenario={(scenarioId) =>
-            setArbitrageLabState((prev) => {
-              const next: ArbitrageLabLocalState = {
-                ...prev,
-                activeScenarioId: scenarioId,
-                updatedAtIso: new Date().toISOString(),
-              };
-              saveArbitrageLabState(next);
-              return next;
-            })
-          }
-          onChangePlayhead={(scenarioId, playheadIndex) =>
-            setArbitrageLabState((prev) =>
-              setArbitragePlayhead(prev, scenarioId, playheadIndex)
-            )
-          }
-          onSelectStep={(scenarioId, stepOrder) =>
-            setArbitrageLabState((prev) =>
-              setArbitrageCausalStep(prev, scenarioId, stepOrder)
-            )
-          }
-          onSelectDecision={(scenarioId, checkpointId, optionId, theoryId, isOptimalOrPrudent) => {
-            setArbitrageLabState((prev) =>
-              recordArbitrageDecision(prev, scenarioId, checkpointId, optionId)
-            );
-            setProgress((prev) =>
-              recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent)
-            );
-          }}
-          onChangeParams={(scenarioId, patch) =>
-            setArbitrageLabState((prev) =>
-              updateArbitrageParams(prev, scenarioId, patch)
-            )
-          }
-          onChangeReflection={(scenarioId, note) =>
-            setArbitrageLabState((prev) =>
-              updateArbitrageReflection(prev, scenarioId, note)
-            )
-          }
-          onResetScenario={(scenarioId) =>
-            setArbitrageLabState((prev) => resetArbitrageScenario(prev, scenarioId))
-          }
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-        />
-      )}
+      {libraryView === 'arbitrage-lab' &&
+        withLabSuspense(
+          'Lab Arbitrase',
+          <LazyArbitrageLab
+            searchQuery={query}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onCreditQuiz={(theoryId, isOptimalOrPrudent) =>
+              setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent))
+            }
+          />
+        )}
 
       {/* VIEW: Lab Akumulasi Bandar & Distribusi Tersembunyi */}
-      {libraryView === 'accumulation-lab' && (
-        <TheoryAccumulationLabView
-          localState={accumulationLabState}
-          searchQuery={query}
-          onSelectScenario={(scenarioId) =>
-            setAccumulationLabState((prev) => {
-              const next: AccumulationLabLocalState = {
-                ...prev,
-                activeScenarioId: scenarioId,
-                updatedAtIso: new Date().toISOString(),
-              };
-              saveAccumulationLabState(next);
-              return next;
-            })
-          }
-          onChangePlayhead={(scenarioId, playheadIndex) =>
-            setAccumulationLabState((prev) =>
-              setAccumulationPlayhead(prev, scenarioId, playheadIndex)
-            )
-          }
-          onSelectStep={(scenarioId, stepOrder) =>
-            setAccumulationLabState((prev) =>
-              setAccumulationCausalStep(prev, scenarioId, stepOrder)
-            )
-          }
-          onSelectDecision={(scenarioId, checkpointId, optionId, theoryId, isOptimalOrPrudent) => {
-            setAccumulationLabState((prev) =>
-              recordAccumulationDecision(prev, scenarioId, checkpointId, optionId)
-            );
-            setProgress((prev) =>
-              recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent)
-            );
-          }}
-          onChangeParams={(scenarioId, patch) =>
-            setAccumulationLabState((prev) =>
-              updateAccumulationParams(prev, scenarioId, patch)
-            )
-          }
-          onChangeReflection={(scenarioId, note) =>
-            setAccumulationLabState((prev) =>
-              updateAccumulationReflection(prev, scenarioId, note)
-            )
-          }
-          onResetScenario={(scenarioId) =>
-            setAccumulationLabState((prev) => resetAccumulationScenario(prev, scenarioId))
-          }
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-        />
-      )}
+      {libraryView === 'accumulation-lab' &&
+        withLabSuspense(
+          'Lab Akumulasi Bandar',
+          <LazyAccumulationLab
+            searchQuery={query}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onCreditQuiz={(theoryId, isOptimalOrPrudent) =>
+              setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent))
+            }
+          />
+        )}
 
       {/* VIEW: Lab Jebakan IPO, Lock-Up & Hype Saham Baru */}
-      {libraryView === 'ipo-lockup-lab' && (
-        <TheoryIpoLockupLabView
-          localState={ipoLockupLabState}
-          searchQuery={query}
-          onSelectScenario={(scenarioId) =>
-            setIpoLockupLabState((prev) => {
-              const next: IpoLockupLabLocalState = {
-                ...prev,
-                activeScenarioId: scenarioId,
-                updatedAtIso: new Date().toISOString(),
-              };
-              saveIpoLockupLabState(next);
-              return next;
-            })
-          }
-          onChangePlayhead={(scenarioId, playheadIndex) =>
-            setIpoLockupLabState((prev) =>
-              setIpoLockupPlayhead(prev, scenarioId, playheadIndex)
-            )
-          }
-          onSelectStep={(scenarioId, stepOrder) =>
-            setIpoLockupLabState((prev) =>
-              setIpoLockupCausalStep(prev, scenarioId, stepOrder)
-            )
-          }
-          onSelectDecision={(scenarioId, checkpointId, optionId, theoryId, isOptimalOrPrudent) => {
-            setIpoLockupLabState((prev) =>
-              recordIpoLockupDecision(prev, scenarioId, checkpointId, optionId)
-            );
-            setProgress((prev) =>
-              recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent)
-            );
-          }}
-          onChangeParams={(scenarioId, patch) =>
-            setIpoLockupLabState((prev) =>
-              updateIpoLockupParams(prev, scenarioId, patch)
-            )
-          }
-          onChangeReflection={(scenarioId, note) =>
-            setIpoLockupLabState((prev) =>
-              updateIpoLockupReflection(prev, scenarioId, note)
-            )
-          }
-          onResetScenario={(scenarioId) =>
-            setIpoLockupLabState((prev) => resetIpoLockupScenario(prev, scenarioId))
-          }
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-        />
-      )}
+      {libraryView === 'ipo-lockup-lab' &&
+        withLabSuspense(
+          'Lab IPO & Lock-Up',
+          <LazyIpoLockupLab
+            searchQuery={query}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onCreditQuiz={(theoryId, isOptimalOrPrudent) =>
+              setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent))
+            }
+          />
+        )}
 
       {/* VIEW: Lab Valuasi Siklikal & Jebakan PE vs PBV Band */}
-      {libraryView === 'cyclical-valuation-lab' && (
-        <TheoryCyclicalValuationLabView
-          localState={cyclicalValuationLabState}
-          searchQuery={query}
-          onSelectScenario={(scenarioId) =>
-            setCyclicalValuationLabState((prev) => {
-              const next: CyclicalValuationLabLocalState = {
-                ...prev,
-                activeScenarioId: scenarioId,
-                updatedAtIso: new Date().toISOString(),
-              };
-              saveCyclicalValuationLabState(next);
-              return next;
-            })
-          }
-          onChangePlayhead={(scenarioId, playheadIndex) =>
-            setCyclicalValuationLabState((prev) =>
-              setCyclicalPlayhead(prev, scenarioId, playheadIndex)
-            )
-          }
-          onSelectStep={(scenarioId, stepOrder) =>
-            setCyclicalValuationLabState((prev) =>
-              setCyclicalCausalStep(prev, scenarioId, stepOrder)
-            )
-          }
-          onSelectDecision={(scenarioId, checkpointId, optionId, theoryId, isOptimalOrPrudent) => {
-            setCyclicalValuationLabState((prev) =>
-              recordCyclicalDecision(prev, scenarioId, checkpointId, optionId)
-            );
-            setProgress((prev) =>
-              recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent)
-            );
-          }}
-          onChangeParams={(scenarioId, patch) =>
-            setCyclicalValuationLabState((prev) =>
-              updateCyclicalParams(prev, scenarioId, patch)
-            )
-          }
-          onChangeReflection={(scenarioId, note) =>
-            setCyclicalValuationLabState((prev) =>
-              updateCyclicalReflection(prev, scenarioId, note)
-            )
-          }
-          onResetScenario={(scenarioId) =>
-            setCyclicalValuationLabState((prev) => resetCyclicalScenario(prev, scenarioId))
-          }
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-        />
-      )}
+      {libraryView === 'cyclical-valuation-lab' &&
+        withLabSuspense(
+          'Lab Valuasi Siklikal',
+          <LazyCyclicalValuationLab
+            searchQuery={query}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onCreditQuiz={(theoryId, isOptimalOrPrudent) =>
+              setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent))
+            }
+          />
+        )}
 
       {/* VIEW: Lab Margin Call & Likuidasi Berantai */}
-      {libraryView === 'margin-call-lab' && (
-        <TheoryMarginCallLabView
-          localState={marginCallLabState}
-          searchQuery={query}
-          onSelectScenario={(scenarioId) =>
-            setMarginCallLabState((prev) => {
-              const next: MarginCallLabLocalState = {
-                ...prev,
-                activeScenarioId: scenarioId,
-                updatedAtIso: new Date().toISOString(),
-              };
-              saveMarginCallLabState(next);
-              return next;
-            })
-          }
-          onChangePlayhead={(scenarioId, playheadIndex) =>
-            setMarginCallLabState((prev) =>
-              setMarginPlayhead(prev, scenarioId, playheadIndex)
-            )
-          }
-          onSelectStep={(scenarioId, stepOrder) =>
-            setMarginCallLabState((prev) =>
-              setMarginCausalStep(prev, scenarioId, stepOrder)
-            )
-          }
-          onSelectDecision={(scenarioId, checkpointId, optionId, theoryId, isOptimalOrPrudent) => {
-            setMarginCallLabState((prev) =>
-              recordMarginDecision(prev, scenarioId, checkpointId, optionId)
-            );
-            setProgress((prev) =>
-              recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent)
-            );
-          }}
-          onChangeParams={(scenarioId, patch) =>
-            setMarginCallLabState((prev) =>
-              updateMarginParams(prev, scenarioId, patch)
-            )
-          }
-          onChangeReflection={(scenarioId, note) =>
-            setMarginCallLabState((prev) =>
-              updateMarginReflection(prev, scenarioId, note)
-            )
-          }
-          onResetScenario={(scenarioId) =>
-            setMarginCallLabState((prev) => resetMarginScenario(prev, scenarioId))
-          }
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-        />
-      )}
+      {libraryView === 'margin-call-lab' &&
+        withLabSuspense(
+          'Lab Margin Call',
+          <LazyMarginCallLab
+            searchQuery={query}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onCreditQuiz={(theoryId, isOptimalOrPrudent) =>
+              setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent))
+            }
+          />
+        )}
 
       {/* VIEW: Lab Likuiditas Silang & Penetrasi Blok Saham */}
-      {libraryView === 'cross-liquidity-lab' && (
-        <TheoryCrossLiquidityLabView
-          localState={crossLiquidityLabState}
-          searchQuery={query}
-          onSelectScenario={(scenarioId) =>
-            setCrossLiquidityLabState((prev) => {
-              const next: CrossLiquidityLabLocalState = {
-                ...prev,
-                activeScenarioId: scenarioId,
-                updatedAtIso: new Date().toISOString(),
-              };
-              saveCrossLiquidityLabState(next);
-              return next;
-            })
-          }
-          onChangePlayhead={(scenarioId, playheadIndex) =>
-            setCrossLiquidityLabState((prev) =>
-              setCrossLiquidityPlayhead(prev, scenarioId, playheadIndex)
-            )
-          }
-          onSelectStep={(scenarioId, stepOrder) =>
-            setCrossLiquidityLabState((prev) =>
-              setCrossLiquidityCausalStep(prev, scenarioId, stepOrder)
-            )
-          }
-          onSelectDecision={(scenarioId, checkpointId, optionId, theoryId, isOptimalOrPrudent) => {
-            setCrossLiquidityLabState((prev) =>
-              recordCrossLiquidityDecision(prev, scenarioId, checkpointId, optionId)
-            );
-            setProgress((prev) =>
-              recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent)
-            );
-          }}
-          onChangeParams={(scenarioId, patch) =>
-            setCrossLiquidityLabState((prev) =>
-              updateCrossLiquidityParams(prev, scenarioId, patch)
-            )
-          }
-          onChangeReflection={(scenarioId, note) =>
-            setCrossLiquidityLabState((prev) =>
-              updateCrossLiquidityReflection(prev, scenarioId, note)
-            )
-          }
-          onResetScenario={(scenarioId) =>
-            setCrossLiquidityLabState((prev) => resetCrossLiquidityScenario(prev, scenarioId))
-          }
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-        />
-      )}
+      {libraryView === 'cross-liquidity-lab' &&
+        withLabSuspense(
+          'Lab Likuiditas Silang',
+          <LazyCrossLiquidityLab
+            searchQuery={query}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onCreditQuiz={(theoryId, isOptimalOrPrudent) =>
+              setProgress((prev) => recordTheoryQuizResult(prev, theoryId, isOptimalOrPrudent))
+            }
+          />
+        )}
 
       {/* VIEW: Tutor AI Bedah Teori & Emiten BEI */}
-      {libraryView === 'tutor' && (
-        <TheoryTutorView
-          activeTheory={selectedTheory}
-          availableTheories={theories}
-          initialSymbol={tutorInitialSymbol}
-          threads={tutorThreads}
-          cloudSyncEnabled={Boolean(cloudUser && cloudUser.emailVerified)}
-          onSelectTheory={(tid) => setSelectedId(tid)}
-          onOpenTheoryInReader={(tid) => handleOpenTheory(tid, true)}
-          onThreadsChange={setTutorThreads}
-          onPersistCloudThread={(thread) => {
-            if (cloudUser && cloudUser.emailVerified) {
-              saveCloudTutorThread(cloudUser.uid, thread).catch(() => {
-                setSyncNote('Sesi Tutor AI tersimpan lokal (cloud tertunda)');
-              });
-            }
-          }}
-          onDeleteCloudThread={(threadId) => {
-            if (cloudUser && cloudUser.emailVerified) {
-              deleteCloudTutorThread(cloudUser.uid, threadId).catch(() => {
-                // Local delete already applied
-              });
-            }
-          }}
-        />
-      )}
+      {libraryView === 'tutor' &&
+        withLabSuspense(
+          'Tutor AI Teori',
+          <LazyTheoryTutorView
+            activeTheory={selectedTheory}
+            availableTheories={theories}
+            initialSymbol={tutorInitialSymbol}
+            threads={tutorThreads}
+            cloudSyncEnabled={Boolean(cloudUser && cloudUser.emailVerified)}
+            onSelectTheory={(tid) => setSelectedId(tid)}
+            onOpenTheoryInReader={(tid) => handleOpenTheory(tid, true)}
+            onThreadsChange={setTutorThreads}
+            onPersistCloudThread={(thread) => {
+              if (cloudUser && cloudUser.emailVerified) {
+                saveCloudTutorThread(cloudUser.uid, thread).catch(() => {
+                  setSyncNote('Sesi Tutor AI tersimpan lokal (cloud tertunda)');
+                });
+              }
+            }}
+            onDeleteCloudThread={(threadId) => {
+              if (cloudUser && cloudUser.emailVerified) {
+                deleteCloudTutorThread(cloudUser.uid, threadId).catch(() => {
+                  // Local delete already applied
+                });
+              }
+            }}
+          />
+        )}
 
       {/* VIEW: Klinik Rekomendasi Teori dari Portofolio Aktif */}
-      {libraryView === 'clinic' && (
-        <TheoryPortfolioClinicView
-          evaluation={clinicEvaluation}
-          portfolios={portfolios.map((p) => ({
-            id: p.id,
-            name: p.name,
-            holdingsCount: p.summary.holdings.filter((h) => h.units > 0).length,
-          }))}
-          activePortfolioId={activePortfolioId}
-          searchQuery={query}
-          cloudSyncEnabled={Boolean(cloudUser && cloudUser.emailVerified)}
-          syncStatus={syncStatus}
-          onSelectPortfolio={setActivePortfolioId}
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-          onToggleTheoryMastered={(tid) =>
-            setProgress((prev) => toggleTheoryMastered(prev, tid))
-          }
-          onLaunchTutor={handleLaunchTutorForTheory}
-          onStartScenario={handleStartScenario}
-          onOpenCaseStudy={(caseId) => {
-            setFocusedCaseId(caseId);
-            setLibraryView('cases');
-          }}
-          onSetTriageStatus={(ruleId, status) =>
-            setClinicState((prev) => updateClinicEntry(prev, ruleId, { status }))
-          }
-          onChangeNote={(ruleId, note) =>
-            setClinicState((prev) => updateClinicEntry(prev, ruleId, { note }))
-          }
-        />
-      )}
+      {libraryView === 'clinic' &&
+        withLabSuspense(
+          'Klinik Portofolio',
+          <LazyTheoryPortfolioClinicView
+            evaluation={clinicEvaluation}
+            portfolios={portfolios.map((p) => ({
+              id: p.id,
+              name: p.name,
+              holdingsCount: p.summary.holdings.filter((h) => h.units > 0).length,
+            }))}
+            activePortfolioId={activePortfolioId}
+            searchQuery={query}
+            cloudSyncEnabled={Boolean(cloudUser && cloudUser.emailVerified)}
+            syncStatus={syncStatus}
+            onSelectPortfolio={setActivePortfolioId}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onToggleTheoryMastered={(tid) =>
+              setProgress((prev) => toggleTheoryMastered(prev, tid))
+            }
+            onLaunchTutor={handleLaunchTutorForTheory}
+            onStartScenario={handleStartScenario}
+            onOpenCaseStudy={(caseId) => {
+              setFocusedCaseId(caseId);
+              setLibraryView('cases');
+            }}
+            onSetTriageStatus={(ruleId, status) =>
+              setClinicState((prev) => updateClinicEntry(prev, ruleId, { status }))
+            }
+            onChangeNote={(ruleId, note) =>
+              setClinicState((prev) => updateClinicEntry(prev, ruleId, { note }))
+            }
+          />
+        )}
 
       {/* VIEW: Matriks Keterkaitan & Peta Konsep Antar-Teori */}
-      {libraryView === 'concept-map' && (
-        <TheoryConceptMapView
-          localState={conceptMapState}
-          masteredSet={masteredSet}
-          searchQuery={query}
-          onChangeCenterTheory={(theoryId) => {
-            if (theoryId in CONCEPT_ANCHOR_CATALOG) {
-              setConceptMapState((prev) => ({
-                ...prev,
-                lastCenterTheoryId: theoryId,
-                updatedAtIso: new Date().toISOString(),
-              }));
+      {libraryView === 'concept-map' &&
+        withLabSuspense(
+          'Peta Konsep Teori',
+          <LazyConceptMapContainer
+            masteredSet={masteredSet}
+            searchQuery={query}
+            onOpenTheory={(tid) => handleOpenTheory(tid, true)}
+            onToggleTheoryMastered={(tid) =>
+              setProgress((prev) => toggleTheoryMastered(prev, tid))
             }
-          }}
-          onTogglePinEdge={(edgeId) =>
-            setConceptMapState((prev) => togglePinnedConceptEdge(prev, edgeId))
-          }
-          onChangeNote={(edgeId, note) =>
-            setConceptMapState((prev) => updateConceptSynthesisNote(prev, edgeId, note))
-          }
-          onResetLocalNotes={() =>
-            setConceptMapState((prev) => ({
-              ...createDefaultConceptMapState(),
-              lastCenterTheoryId: prev.lastCenterTheoryId,
-              updatedAtIso: new Date().toISOString(),
-            }))
-          }
-          onOpenTheory={(tid) => handleOpenTheory(tid, true)}
-          onToggleTheoryMastered={(tid) =>
-            setProgress((prev) => toggleTheoryMastered(prev, tid))
-          }
-          onLaunchTutor={handleLaunchTutorForTheory}
-          onOpenCaseStudy={(caseId) => {
-            setFocusedCaseId(caseId);
-            setLibraryView('cases');
-          }}
-        />
-      )}
+            onLaunchTutor={handleLaunchTutorForTheory}
+            onOpenCaseStudy={(caseId) => {
+              setFocusedCaseId(caseId);
+              setLibraryView('cases');
+            }}
+          />
+        )}
 
       {/* VIEW: Jalur Belajar Terkurasi Bertahap */}
-      {libraryView === 'paths' && (
-        <TheoryLearningPathsView
-          masteredSet={masteredSet}
-          bookmarkedSet={bookmarkedSet}
-          activePathId={activePathId}
-          certificates={certificates}
-          onStartPathStep={handleStartPathStep}
-          onToggleBookmark={handleToggleBookmarkWithFeedback}
-          onStartExam={(scopeType, scopeId) => openExam(scopeType, scopeId)}
-        />
-      )}
+      {libraryView === 'paths' &&
+        withLabSuspense(
+          'Jalur Belajar',
+          <LazyTheoryLearningPathsView
+            masteredSet={masteredSet}
+            bookmarkedSet={bookmarkedSet}
+            activePathId={activePathId}
+            certificates={certificates}
+            onStartPathStep={handleStartPathStep}
+            onToggleBookmark={handleToggleBookmarkWithFeedback}
+            onStartExam={(scopeType, scopeId) => openExam(scopeType, scopeId)}
+          />
+        )}
 
       {/* VIEW: Rak Bidang Ilmu */}
       {libraryView === 'shelves' && (
@@ -3619,14 +2716,18 @@ export function TheoryLearningHubPage({ embedded = false }: { embedded?: boolean
       )}
 
       {/* Short Exam & Certificate Modal */}
-      <TheoryExamModal
-        open={examState.open}
-        scopeType={examState.scopeType}
-        scopeId={examState.scopeId}
-        defaultLearnerName={cloudUser?.displayName ?? ''}
-        onClose={() => setExamState((prev) => ({ ...prev, open: false }))}
-        onCertificateEarned={handleCertificateEarned}
-      />
+      {examState.open &&
+        withLabSuspense(
+          'Ujian & Sertifikat',
+          <LazyTheoryExamModal
+            open={examState.open}
+            scopeType={examState.scopeType}
+            scopeId={examState.scopeId}
+            defaultLearnerName={cloudUser?.displayName ?? ''}
+            onClose={() => setExamState((prev) => ({ ...prev, open: false }))}
+            onCertificateEarned={handleCertificateEarned}
+          />
+        )}
     </div>
   );
 }

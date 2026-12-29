@@ -161,6 +161,20 @@ export default defineConfig(() => {
                 },
               },
             },
+            {
+              urlPattern: /^https:\/\/(cdn\.jsdelivr\.net|esm\.sh)\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'wealthrio-cdn-libs',
+                expiration: {
+                  maxEntries: 40,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
           ],
         },
         devOptions: {
@@ -206,15 +220,9 @@ export default defineConfig(() => {
             groups: [
               { name: 'vendor-firestore', test: /node_modules[\\/]firebase[\\/]firestore/ },
               { name: 'vendor-firebase-auth', test: /node_modules[\\/]firebase[\\/]/ },
-              { name: 'vendor-plotly', test: /node_modules[\\/]plotly\.js-dist-min[\\/]/ },
-              { name: 'vendor-echarts', test: /node_modules[\\/](echarts|zrender)[\\/]/ },
               { name: 'vendor-recharts', test: /node_modules[\\/](recharts|victory-vendor)[\\/]/ },
               { name: 'vendor-lw-charts', test: /node_modules[\\/]lightweight-charts[\\/]/ },
-              { name: 'vendor-mermaid', test: /node_modules[\\/](mermaid|cytoscape|dagre|elkjs)[\\/]/ },
-              { name: 'vendor-infographic', test: /node_modules[\\/]@antv[\\/]infographic[\\/]/ },
               { name: 'vendor-d3', test: /node_modules[\\/]d3(-[a-z]+)?[\\/]/ },
-              { name: 'vendor-pdf-export', test: /node_modules[\\/](jspdf|jspdf-autotable|html2canvas)[\\/]/ },
-              { name: 'vendor-katex', test: /node_modules[\\/]katex[\\/]/ },
               { name: 'vendor-motion', test: /node_modules[\\/](motion|framer-motion)[\\/]/ },
               { name: 'vendor-icons', test: /node_modules[\\/]lucide-react[\\/]/ },
               { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|react-router|react-router-dom)[\\/]/ },

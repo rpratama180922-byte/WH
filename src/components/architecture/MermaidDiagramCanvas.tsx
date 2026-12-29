@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import type mermaidType from 'mermaid';
+import { loadCdnLibrary } from '../../lib/cdnLoader.ts';
 import {
   Check,
   Code2,
@@ -12,13 +12,24 @@ import {
   ZoomOut,
 } from 'lucide-react';
 
-let mermaidInitializedTheme: 'light' | 'dark' | null = null;
-let cachedMermaidPromise: Promise<typeof mermaidType> | null = null;
+interface MermaidApi {
+  initialize: (config: Record<string, unknown>) => void;
+  render: (id: string, text: string) => Promise<{ svg: string }>;
+}
 
-async function getMermaidApi(): Promise<typeof mermaidType> {
+let mermaidInitializedTheme: 'light' | 'dark' | null = null;
+let cachedMermaidPromise: Promise<MermaidApi> | null = null;
+
+async function getMermaidApi(): Promise<MermaidApi> {
   if (!cachedMermaidPromise) {
-    cachedMermaidPromise = import('mermaid')
-      .then((mod) => mod.default)
+    cachedMermaidPromise = loadCdnLibrary<{ default?: MermaidApi } & Partial<MermaidApi>>('mermaid')
+      .then((mod) => {
+        const api = mod.default ?? (mod as MermaidApi);
+        if (typeof api?.initialize !== 'function' || typeof api?.render !== 'function') {
+          throw new Error('Modul Mermaid dari CDN tidak valid.');
+        }
+        return api;
+      })
       .catch((err) => {
         cachedMermaidPromise = null;
         throw err;
@@ -27,7 +38,7 @@ async function getMermaidApi(): Promise<typeof mermaidType> {
   return cachedMermaidPromise;
 }
 
-function ensureMermaidConfigured(mermaidApi: typeof mermaidType, isDark: boolean) {
+function ensureMermaidConfigured(mermaidApi: MermaidApi, isDark: boolean) {
   const mode = isDark ? 'dark' : 'light';
   if (mermaidInitializedTheme === mode) return;
   mermaidApi.initialize({
