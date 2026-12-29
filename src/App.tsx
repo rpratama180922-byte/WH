@@ -5,7 +5,6 @@ import { TerminalProvider } from './context/TerminalContext.tsx';
 import { SecurityProvider } from './context/SecurityContext.tsx';
 import { QuantLabProvider } from './context/QuantLabContext.tsx';
 import { ModuleInsightProvider } from './context/ModuleInsightContext.tsx';
-import { DesktopProvider } from './hooks/useDesktopUpdater.tsx';
 import { TerminalShell } from './components/layout/TerminalShell.tsx';
 import { PinGate } from './components/security/PinGate.tsx';
 import { TableSkeleton } from './components/ui/TerminalPrimitives.tsx';
@@ -100,8 +99,7 @@ export default function App() {
     <BrowserRouter>
       <SecurityProvider>
         <TerminalProvider>
-          <DesktopProvider>
-            <PinGate>
+          <PinGate>
               <QuantLabProvider>
                 <ModuleInsightProvider>
                   <TerminalShell>
@@ -227,7 +225,6 @@ export default function App() {
                 </ModuleInsightProvider>
               </QuantLabProvider>
             </PinGate>
-          </DesktopProvider>
         </TerminalProvider>
       </SecurityProvider>
     </BrowserRouter>

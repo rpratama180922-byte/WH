@@ -32,7 +32,6 @@ import {
   Sliders,
   ShieldCheck,
   Network,
-  Download,
   Lock,
   CloudUpload,
   Microscope,
@@ -57,8 +56,6 @@ import { SystemHealthControl } from './SystemHealthControl.tsx';
 import { CloudSyncControl } from './CloudSyncControl.tsx';
 import { EngineStatusIndicator } from './EngineStatusIndicator.tsx';
 import { useEngineStatus } from '../../hooks/useEngineStatus.ts';
-import { useDesktopUpdater } from '../../hooks/useDesktopUpdater.tsx';
-import { DesktopBridge } from '../desktop/DesktopBridge.tsx';
 import { SaveBackupModal } from '../settings/SaveBackupModal.tsx';
 import { ModuleBriefAndInsightBar } from './ModuleBriefAndInsightBar.tsx';
 import { prefetchRouteChunk } from '../../lib/routePrefetch.ts';
@@ -175,9 +172,8 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
   const engineStatus = useEngineStatus(45_000);
-  const { appVersion, updateState, openUpdateCenter } = useDesktopUpdater();
   const { status: pinStatus, lockApp } = useSecurity();
-  const hasPendingUpdate = updateState.status === 'available' || updateState.status === 'downloaded';
+  const appVersion = '1.7.17';
   const collapsed = uiPreferences.interface.sidebarCollapsed;
   const setCollapsed = (nextOrUpdater: boolean | ((prev: boolean) => boolean)) => {
     void updateUiPreferences((prev) => ({
@@ -703,20 +699,16 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
             </div>
             <button
               type="button"
-              onClick={() => openUpdateCenter('updates')}
+              onClick={() => navigate('/settings')}
               data-testid="sidebar-version-button"
-              aria-label={`WealthRio versi ${appVersion} — Buka Update Center`}
+              aria-label={`WealthRio Web versi ${appVersion} — Buka Pengaturan`}
               className="w-full px-2 py-1 rounded-md border border-[var(--wt-border)] bg-[var(--wt-surface)] hover:border-[var(--wt-blue)] flex items-center justify-between text-[10px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wt-blue)]/40"
             >
               <span className="font-mono tabular-nums font-medium text-[var(--wt-text)] truncate">
                 v{appVersion}
               </span>
-              <span
-                className={`font-mono text-[9.5px] font-semibold shrink-0 ${
-                  hasPendingUpdate ? 'text-[var(--wt-blue)]' : 'text-[var(--wt-muted)]'
-                }`}
-              >
-                {hasPendingUpdate ? 'Update' : 'Cek Update'}
+              <span className="font-mono text-[9.5px] font-semibold shrink-0 text-[var(--wt-muted)]">
+                Web App
               </span>
             </button>
           </div>
@@ -906,23 +898,6 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
               </button>
 
               <CloudSyncControl />
-
-              <button
-                type="button"
-                data-testid="update-center-trigger"
-                onClick={() => openUpdateCenter('updates')}
-                aria-label={`Update Center WealthRio v${appVersion}`}
-                title={`Update Center WealthRio v${appVersion}`}
-                className="relative wt-btn-secondary !h-9 !w-9 sm:!h-7 sm:!w-7 sm:!min-h-0 !px-0"
-              >
-                <Download className="w-3.5 h-3.5" />
-                {hasPendingUpdate && (
-                  <span
-                    className="absolute top-1 right-1 sm:top-0.5 sm:right-0.5 w-1.5 h-1.5 rounded-full bg-[var(--wt-blue-fill)]"
-                    aria-hidden="true"
-                  />
-                )}
-              </button>
 
               <button
                 type="button"
@@ -1526,7 +1501,6 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
         defaultNotes={quickTrade?.notes ?? ''}
         sourceLabel={quickTrade?.sourceLabel ?? ''}
       />
-      <DesktopBridge />
       <GoogleSheetsAutoSyncRunner />
     </div>
   );

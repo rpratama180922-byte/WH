@@ -1,7 +1,7 @@
-# Production Multi-Runtime Container for WealthTerminal (Node.js 22 + Python 3)
+# Production Multi-Runtime Container for WealthTerminal (Node.js 24 + Python 3)
 # Compatible with Google Cloud Run (PORT env var, 0.0.0.0 binding)
 
-FROM node:22-bookworm-slim AS builder
+FROM node:24-bookworm-slim AS builder
 
 WORKDIR /app
 
@@ -11,7 +11,7 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build
 
-FROM node:22-bookworm-slim AS runner
+FROM node:24-bookworm-slim AS runner
 
 WORKDIR /app
 

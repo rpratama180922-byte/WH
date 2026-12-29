@@ -1,5 +1,8 @@
 node_modules
 dist
+dist-electron
+release
+build
 .git
 .env
 .env.*
@@ -7,6 +10,11 @@ dist
 .data
 .aistudio
 *.log
+*.tmp-*
 python/__pycache__
 coverage
 tmp
+test-results
+e2e
+docs
+playwright.config.ts

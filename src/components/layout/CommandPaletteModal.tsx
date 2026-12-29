@@ -18,7 +18,6 @@ import {
   X,
 } from 'lucide-react';
 import { useTerminal } from '../../context/TerminalContext.tsx';
-import { useDesktopUpdater } from '../../hooks/useDesktopUpdater.tsx';
 import { formatIDR, formatPct } from '../../lib/finance.ts';
 import { openQuickTrade } from '../../lib/quickTrade.ts';
 import { fuzzyMatchScore, type UiDensity } from '../../lib/uiPreferences.ts';
@@ -169,7 +168,7 @@ export function CommandPaletteModal({
     updateUiPreferences,
     syncLiveMarket,
   } = useTerminal();
-  const { appVersion, openUpdateCenter, checkForUpdates } = useDesktopUpdater();
+  const appVersion = '1.7.17';
 
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -288,23 +287,12 @@ export function CommandPaletteModal({
         },
       },
       {
-        id: 'action:update-center',
-        group: 'Aksi Terminal',
-        label: `Pusat Pembaruan — Periksa Pembaruan (v${appVersion})`,
-        subtitle: 'Periksa pembaruan aplikasi desktop dari GitHub Releases',
-        keywords: 'update check pembaruan versi github release desktop',
-        onSelect: () => {
-          openUpdateCenter('updates');
-          void checkForUpdates();
-        },
-      },
-      {
         id: 'action:about-app',
         group: 'Aksi Terminal',
-        label: `Tentang WealthRio Desktop (v${appVersion})`,
-        subtitle: 'Informasi versi, runtime Electron, lokasi data lokal & catatan rilis',
-        keywords: 'about tentang versi version build changelog desktop',
-        onSelect: () => openUpdateCenter('about'),
+        label: `Tentang WealthRio Web (v${appVersion})`,
+        subtitle: 'Informasi versi aplikasi web, status server & integritas data',
+        keywords: 'about tentang versi version build settings web',
+        onSelect: () => navigate('/settings'),
       }
     );
 
@@ -349,8 +337,6 @@ export function CommandPaletteModal({
     toggleTheme,
     setActivePortfolioId,
     appVersion,
-    openUpdateCenter,
-    checkForUpdates,
   ]);
 
   const results = useMemo(() => {

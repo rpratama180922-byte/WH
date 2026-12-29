@@ -18,7 +18,6 @@ import {
   Terminal as TerminalIcon,
 } from 'lucide-react';
 import { useTerminal } from '../context/TerminalContext.tsx';
-import { useDesktopUpdater } from '../hooks/useDesktopUpdater.tsx';
 import { fetchJson } from '../lib/apiClient.ts';
 import {
   getBrowserPythonState,
@@ -1834,14 +1833,7 @@ export function SettingsPage() {
     apiFetch,
     notify,
   } = useTerminal();
-  const {
-    isDesktop,
-    appVersion,
-    appInfo,
-    updateState,
-    openUpdateCenter,
-    checkForUpdates,
-  } = useDesktopUpdater();
+  const appVersion = '1.7.17';
   const [form, setForm] = useState(settings);
   const [notifPerm, setNotifPerm] = useState<string>(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
@@ -2375,67 +2367,44 @@ export function SettingsPage() {
 
       <Panel>
         <SectionHeader
-          title="5. Aplikasi Desktop, Manajemen Versi & Auto-Update (GitHub Releases)"
-          meta={[`v${appVersion}`, isDesktop ? 'Electron Desktop' : 'Web Mode']}
-          actions={
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  openUpdateCenter('updates');
-                  if (isDesktop) void checkForUpdates();
-                }}
-                className="wt-btn-primary !h-7.5 !px-2.5 text-[11px]"
-                data-testid="settings-check-updates-btn"
-              >
-                <RefreshCw className="w-3 h-3" />
-                <span>Periksa Pembaruan</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => openUpdateCenter('about')}
-                className="wt-btn-secondary !h-7.5 !px-2.5 text-[11px]"
-              >
-                Tentang Aplikasi
-              </button>
-            </div>
-          }
+          title="5. Informasi Platform Web & Integritas Workspace"
+          meta={[`v${appVersion}`, 'Web App']}
         />
         <div className="wt-panel-pad grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
           <div className="p-2.5 rounded-lg border border-[var(--wt-border)] bg-[var(--wt-elevated)]">
             <div className="text-[10.5px] text-[var(--wt-muted)]">Aplikasi &amp; Versi Aktif</div>
             <div className="font-mono tabular-nums font-semibold text-[var(--wt-text)] mt-0.5" data-testid="settings-app-version">
-              {appInfo?.appName || 'WealthRio'} v{appVersion}
+              WealthRio Web v{appVersion}
             </div>
             <div className="text-[10.5px] text-[var(--wt-muted)] mt-0.5">
-              Created by Rio Pratama · {isDesktop ? `Electron ${appInfo?.electronVersion || ''}`.trim() : 'Web Browser'}
+              Created by Rio Pratama · Web Browser
             </div>
           </div>
           <div className="p-2.5 rounded-lg border border-[var(--wt-border)] bg-[var(--wt-elevated)]">
-            <div className="text-[10.5px] text-[var(--wt-muted)]">Versi Terbaru (GitHub)</div>
+            <div className="text-[10.5px] text-[var(--wt-muted)]">Mode Deployment</div>
             <div className="font-mono tabular-nums font-semibold text-[var(--wt-blue)] mt-0.5">
-              v{updateState.latestVersion || appVersion}
+              Pure Web Application
             </div>
             <div className="text-[10.5px] text-[var(--wt-muted)] mt-0.5 truncate">
-              Build: {appInfo?.buildNumber || updateState.buildNumber}
+              SPA + Express API + Python Quant
             </div>
           </div>
           <div className="p-2.5 rounded-lg border border-[var(--wt-border)] bg-[var(--wt-elevated)]">
-            <div className="text-[10.5px] text-[var(--wt-muted)]">Status Pembaruan</div>
+            <div className="text-[10.5px] text-[var(--wt-muted)]">Status Layanan Web</div>
             <div className="font-semibold text-[var(--wt-text)] mt-0.5 uppercase text-[11px] font-mono">
-              {updateState.status}
+              AKTIF
             </div>
             <div className="text-[10.5px] text-[var(--wt-muted)] mt-0.5 line-clamp-1">
-              {updateState.message}
+              Terhubung ke server &amp; basis data terisolasi
             </div>
           </div>
           <div className="p-2.5 rounded-lg border border-[var(--wt-border)] bg-[var(--wt-elevated)]">
-            <div className="text-[10.5px] text-[var(--wt-muted)]">Direktori Data Lokal</div>
+            <div className="text-[10.5px] text-[var(--wt-muted)]">Direktori Data Server</div>
             <div className="font-mono text-[10.5px] text-[var(--wt-text)] mt-0.5 break-all">
-              {appInfo?.dataDir || '.data (Server Workspace)'}
+              .data (Server Workspace)
             </div>
             <div className="text-[10.5px] text-[var(--wt-muted)] mt-0.5">
-              Dipertahankan otomatis saat update
+              Disinkronkan otomatis per sesi
             </div>
           </div>
         </div>
