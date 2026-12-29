@@ -1,15 +1,7 @@
-// WealthTerminal Institutional Notification Service Worker
-self.addEventListener('install', (event) => {
-  event.waitUntil(self.skipWaiting());
-});
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
-});
-
+// WealthRio Institutional Notification Click Handler (imported by Workbox SW)
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetRoute = (event.notification.data && event.notification.data.route) || '/dashboard';
+  const targetRoute = (event.notification.data && event.notification.data.route) || '/portfolio-office';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {

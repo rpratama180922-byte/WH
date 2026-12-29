@@ -69,7 +69,7 @@ let activePool: Pool =
 let resolvePromise: Promise<void> | null = null;
 
 if (!hasSqlConfig) {
-  console.warn('[AI Studio] SQL_HOST/DATABASE_URL not configured — using in-memory database fallback');
+  console.warn('[WealthRio] SQL_HOST/DATABASE_URL not configured — using in-memory database fallback');
 }
 
 export async function resolveDatabaseBackend(): Promise<void> {
@@ -94,7 +94,7 @@ export async function resolveDatabaseBackend(): Promise<void> {
         fallbackReason = null;
       } else {
         console.warn(
-          '[AI Studio] PostgreSQL connected but schema tables not initialized — using in-memory database fallback'
+          '[WealthRio] PostgreSQL connected but schema tables not initialized — using in-memory database fallback'
         );
         activeDb = mockDb as unknown as NodePgDatabase<typeof schema>;
         activePool = mockPool as unknown as Pool;
@@ -102,7 +102,7 @@ export async function resolveDatabaseBackend(): Promise<void> {
       }
     } catch (err) {
       console.warn(
-        `[AI Studio] PostgreSQL unreachable (${err instanceof Error ? err.message : String(err)}) — using in-memory database fallback`
+        `[WealthRio] PostgreSQL unreachable (${err instanceof Error ? err.message : String(err)}) — using in-memory database fallback`
       );
       activeDb = mockDb as unknown as NodePgDatabase<typeof schema>;
       activePool = mockPool as unknown as Pool;

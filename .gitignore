@@ -1,9 +1,6 @@
 node_modules/
-build/*
-!build/installer-resources/
 dist/
-dist-electron/
-release/
+dev-dist/
 coverage/
 .DS_Store
 *.log

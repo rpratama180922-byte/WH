@@ -144,7 +144,8 @@ async function executeFetchJson<T = unknown>(
   init: RequestInit = {},
   options: FetchJsonOptions = {}
 ): Promise<T> {
-  const retries = options.retries ?? 7;
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  const retries = isOffline ? 0 : (options.retries ?? 7);
   const retryDelayMs = options.retryDelayMs ?? 800;
   const timeoutMs = options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   const doFetch = options.fetchFn ?? fetch;

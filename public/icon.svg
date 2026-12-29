@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="wr-bg" x1="32" y1="32" x2="480" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#040B24" />
+      <stop offset="65%" stop-color="#072152" />
+      <stop offset="100%" stop-color="#056A75" />
+    </linearGradient>
+    <linearGradient id="wr-arc" x1="100" y1="110" x2="412" y2="390" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1D6BFF" />
+      <stop offset="55%" stop-color="#12B8FF" />
+      <stop offset="100%" stop-color="#2CE5B8" />
+    </linearGradient>
+    <linearGradient id="wr-bar" x1="160" y1="380" x2="380" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1859EA" />
+      <stop offset="100%" stop-color="#26E0F5" />
+    </linearGradient>
+    <linearGradient id="wr-arrow" x1="115" y1="330" x2="420" y2="115" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E8652B" />
+      <stop offset="55%" stop-color="#FFAE1A" />
+      <stop offset="100%" stop-color="#FFE047" />
+    </linearGradient>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#wr-bg)" />
+  <path
+    d="M126 356C92 312 84 246 112 184C144 114 228 84 316 118C228 96 154 134 128 196C106 250 112 310 138 352L126 356Z"
+    fill="url(#wr-arc)"
+  />
+  <path
+    d="M138 370C208 418 310 412 376 346C414 308 430 258 424 214C420 264 398 308 358 342C296 394 206 398 138 370Z"
+    fill="url(#wr-arc)"
+  />
+  <path d="M134 360C140 326 164 306 188 300V366H134V360Z" fill="url(#wr-bar)" />
+  <rect x="198" y="276" width="52" height="90" rx="8" fill="url(#wr-bar)" />
+  <rect x="260" y="248" width="52" height="118" rx="8" fill="url(#wr-bar)" />
+  <rect x="322" y="214" width="54" height="152" rx="10" fill="url(#wr-bar)" />
+  <path
+    d="M114 344C122 280 176 246 240 226C294 208 332 182 356 150L314 140L416 106L398 206L376 174C344 216 296 242 238 260C178 278 132 304 114 344Z"
+    fill="url(#wr-arrow)"
+  />
+</svg>

@@ -52,31 +52,85 @@ export function SystemHealthControl() {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [health, setHealth] = useState<SystemHealthSnapshot | null>(null);
+  const [lastError, setLastError] = useState<string | null>(null);
+  const [backendAlive, setBackendAlive] = useState<boolean | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const activeControllerRef = useRef<AbortController | null>(null);
+  const healthRef = useRef<SystemHealthSnapshot | null>(null);
+  const mountedRef = useRef(true);
 
-  const fetchSystemHealth = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true);
+  useEffect(() => {
+    healthRef.current = health;
+  }, [health]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      activeControllerRef.current?.abort();
+    };
+  }, []);
+
+  const fetchSystemHealth = useCallback(async () => {
+    activeControllerRef.current?.abort();
+    const controller = new AbortController();
+    activeControllerRef.current = controller;
+
+    if (mountedRef.current) {
+      setLoading(true);
+    }
+
     try {
-      const data = await fetchJson<SystemHealthSnapshot>('/api/health/system', { signal });
+      const data = await fetchJson<SystemHealthSnapshot>(
+        '/api/health/system',
+        { signal: controller.signal },
+        { retries: 3, retryDelayMs: 500, timeoutMs: 8_000 }
+      );
+      if (!mountedRef.current || controller.signal.aborted) return;
       setHealth(data);
+      setLastError(null);
+      setBackendAlive(true);
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      setHealth(null);
+      if (
+        controller.signal.aborted ||
+        (err instanceof Error && err.name === 'AbortError') ||
+        (err instanceof DOMException && err.name === 'AbortError')
+      ) {
+        return;
+      }
+      if (!mountedRef.current) return;
+      const errMsg = err instanceof Error ? err.message : 'Gagal menghubungi endpoint kesehatan sistem.';
+      setLastError(errMsg);
+
+      if (!healthRef.current) {
+        try {
+          await fetchJson<unknown>(
+            '/api/health',
+            { signal: controller.signal },
+            { retries: 1, retryDelayMs: 300, timeoutMs: 4_000 }
+          );
+          if (!mountedRef.current || controller.signal.aborted) return;
+          setBackendAlive(true);
+        } catch {
+          if (!mountedRef.current || controller.signal.aborted) return;
+          setBackendAlive(false);
+        }
+      }
     } finally {
-      setLoading(false);
+      if (mountedRef.current && activeControllerRef.current === controller) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
-    void fetchSystemHealth(controller.signal);
+    void fetchSystemHealth();
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void fetchSystemHealth();
       }
     }, 60_000);
     return () => {
-      controller.abort();
       window.clearInterval(timer);
     };
   }, [fetchSystemHealth]);
@@ -91,41 +145,59 @@ export function SystemHealthControl() {
     return () => document.removeEventListener('mousedown', onOutside);
   }, []);
 
+  const handleToggleOpen = () => {
+    setOpen((prev) => {
+      const next = !prev;
+      if (next && (!health || lastError)) {
+        void fetchSystemHealth();
+      }
+      return next;
+    });
+  };
+
   const dbStatus: SubsystemBadgeStatus = !health
     ? 'OFFLINE'
     : health.database.status;
   const dbBadgeLabel =
     !health ? 'OFFLINE' : health.database.isMock ? 'LOCAL' : health.database.status;
-  const pillLabel =
-    !health
-      ? loading
-        ? 'Checking...'
+  const pillLabel = !health
+    ? loading
+      ? 'Checking...'
+      : backendAlive === true
+        ? 'Degraded'
         : 'Offline'
+    : lastError
+      ? 'Reconnecting'
       : health.database.isMock
         ? 'In-Memory'
         : health.marketData.status === 'STALE'
           ? 'Stale Data'
           : 'Live';
 
-  const dotColor =
-    !health
-      ? 'bg-[#EF4444]'
-      : health.marketData.status !== 'LIVE'
-        ? 'bg-[var(--wt-warning)]'
-        : 'bg-[#16A34A]';
+  const dotColor = !health
+    ? loading
+      ? 'bg-[var(--wt-warning)]'
+      : 'bg-[#EF4444]'
+    : lastError || health.marketData.status !== 'LIVE'
+      ? 'bg-[var(--wt-warning)]'
+      : 'bg-[#16A34A]';
 
   return (
     <div className="relative" ref={wrapRef}>
       <button
         type="button"
         data-testid="db-status-indicator"
-        onClick={() => setOpen((v) => !v)}
+        onClick={handleToggleOpen}
         aria-expanded={open}
         aria-label={`Status Kesehatan Sistem: ${pillLabel}`}
         title={
           health
-            ? `${health.database.engine} (${health.database.latencyMs}ms) · Pasar: ${health.marketData.status}`
-            : 'Periksa kesehatan sistem & database'
+            ? lastError
+              ? `Pembaruan gagal (${lastError}) · menampilkan data terakhir (${health.database.engine})`
+              : `${health.database.engine} (${health.database.latencyMs}ms) · Pasar: ${health.marketData.status}`
+            : backendAlive === true
+              ? 'Server aktif, diagnostik subsistem sedang dimuat ulang'
+              : 'Periksa kesehatan sistem & database'
         }
         className="wt-btn-secondary !h-9 sm:!h-7 sm:!min-h-0 !px-2 gap-1.5"
       >
@@ -149,12 +221,18 @@ export function SystemHealthControl() {
                 Kesehatan Sistem &amp; Kualitas Data
               </div>
               <div className="font-mono text-[10px] text-[var(--wt-muted)]">
-                {health ? `Diperiksa ${new Date(health.checkedAt).toLocaleTimeString('id-ID')} WIB` : 'Tidak dapat menjangkau API'}
+                {health
+                  ? `Diperiksa ${new Date(health.checkedAt).toLocaleTimeString('id-ID')} WIB${lastError ? ' · gagal memperbarui' : ''}`
+                  : loading
+                    ? 'Memeriksa koneksi server...'
+                    : backendAlive === true
+                      ? 'Server aktif · diagnostik tertunda'
+                      : 'Tidak dapat menjangkau API'}
               </div>
             </div>
             <button
               type="button"
-              onClick={() => fetchSystemHealth()}
+              onClick={() => void fetchSystemHealth()}
               disabled={loading}
               className="wt-btn-secondary !h-7 !px-2"
               title="Uji ulang semua subsistem"
@@ -165,6 +243,22 @@ export function SystemHealthControl() {
 
           {health ? (
             <div className="space-y-1.5">
+              {lastError && (
+                <div className="flex items-center justify-between gap-2 p-2 rounded border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/10 text-[var(--wt-warning)] text-[10.5px]">
+                  <span className="min-w-0 truncate" title={lastError}>
+                    Menampilkan snapshot terakhir · {lastError}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void fetchSystemHealth()}
+                    disabled={loading}
+                    className="shrink-0 font-semibold underline hover:opacity-80"
+                  >
+                    Coba Ulang
+                  </button>
+                </div>
+              )}
+
               <div className="flex items-center justify-between gap-2 p-2 rounded border border-[var(--wt-border)] bg-[var(--wt-surface)]">
                 <div className="flex items-center gap-2 min-w-0">
                   <Database className="w-3.5 h-3.5 text-[var(--wt-muted)] shrink-0" />
@@ -239,9 +333,37 @@ export function SystemHealthControl() {
                 </div>
               )}
             </div>
+          ) : loading ? (
+            <div className="p-3 rounded border border-[var(--wt-border)] bg-[var(--wt-surface)] text-[var(--wt-muted)] text-[11px]">
+              Memeriksa status server dan subsistem...
+            </div>
+          ) : backendAlive === true ? (
+            <div className="p-3 rounded border border-[var(--wt-warning)]/40 bg-[var(--wt-warning)]/10 text-[var(--wt-warning)] text-[11px] space-y-2">
+              <div>
+                Server backend aktif, namun diagnostik sistem masih inisialisasi atau mengalami gangguan sementara.
+              </div>
+              <button
+                type="button"
+                onClick={() => void fetchSystemHealth()}
+                className="wt-btn-secondary !h-7 !text-[11px]"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>Coba Ulang</span>
+              </button>
+            </div>
           ) : (
-            <div className="p-3 rounded border border-[#EF4444]/40 bg-[#EF4444]/10 text-[#B91C1C] dark:text-[#F87171] text-[11px]">
-              Server kesehatan tidak merespons. Periksa apakah backend Node berjalan di port 3000.
+            <div className="p-3 rounded border border-[#EF4444]/40 bg-[#EF4444]/10 text-[#B91C1C] dark:text-[#F87171] text-[11px] space-y-2">
+              <div>
+                Tidak dapat menjangkau server kesehatan saat ini. Periksa koneksi jaringan atau coba muat ulang beberapa saat lagi.
+              </div>
+              <button
+                type="button"
+                onClick={() => void fetchSystemHealth()}
+                className="wt-btn-secondary !h-7 !text-[11px]"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>Coba Ulang</span>
+              </button>
             </div>
           )}
 

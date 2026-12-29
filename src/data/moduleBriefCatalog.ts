@@ -1570,7 +1570,7 @@ const ROUTE_BRIEFS: Record<string, ModuleBriefDefinition> = {
       summary: `Fee transaksi default saat ini Beli ${ctx.settings.defaultBuyFeePct}% / Jual ${ctx.settings.defaultSellFeePct}%. Menyesuaikan fee sesuai sekuritas Anda membuat hitungan P/L bersih dan backtest jauh lebih realistis.`,
       actionPoints: [
         'Aktifkan pencadangan data lokal/cloud berkala agar riwayat transaksi dan jurnal aman.',
-        'Periksa versi desktop terbaru pada kartu Pembaruan Aplikasi.',
+        'Periksa status sinkronisasi PWA dan koneksi engine Python pada bilah navigasi.',
       ],
     }),
   },

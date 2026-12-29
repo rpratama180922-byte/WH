@@ -213,14 +213,18 @@ async function writeSerializedEntriesAtomically(
   let handle: fs.promises.FileHandle | null = null;
   try {
     handle = await fs.promises.open(tmp, 'w');
-    await handle.write('{');
+    const CHUNK_TARGET = 512 * 1024;
+    let buffer = '{';
     for (let i = 0; i < entries.length; i++) {
       const [tbl, json] = entries[i];
-      if (i > 0) await handle.write(',');
-      await handle.write(`${JSON.stringify(tbl)}:`);
-      await handle.write(json);
+      buffer += `${i > 0 ? ',' : ''}${JSON.stringify(tbl)}:${json}`;
+      if (buffer.length >= CHUNK_TARGET) {
+        await handle.write(buffer);
+        buffer = '';
+      }
     }
-    await handle.write('}');
+    buffer += '}';
+    await handle.write(buffer);
     await handle.close();
     handle = null;
     await fs.promises.rename(tmp, filePath);
@@ -283,7 +287,7 @@ function writeMockDbSnapshotAsync(): Promise<boolean> {
           persistTimer = setTimeout(() => {
             persistTimer = null;
             void writeMockDbSnapshotAsync();
-          }, 2_000);
+          }, 8_000);
           persistTimer.unref?.();
         }
       }
@@ -309,7 +313,7 @@ function scheduleSnapshotSave(tableName: string): void {
   persistTimer = setTimeout(() => {
     persistTimer = null;
     void writeMockDbSnapshotAsync();
-  }, 2_000);
+  }, 8_000);
   persistTimer.unref?.();
 }
 
@@ -1363,6 +1367,22 @@ function executeRawSql(sqlObj: unknown): { rows: Row[] } {
       });
     }
     return { rows: out };
+  }
+
+  // 4. Fast latest market_prices date lookup for health monitoring
+  if (text.includes('MAX(price_date)') && text.includes('FROM market_prices')) {
+    const mpRows = getTableRows('market_prices');
+    let latestDate: string | null = null;
+    for (let i = 0; i < mpRows.length; i++) {
+      const d = mpRows[i].priceDate;
+      if (typeof d === 'string' && (!latestDate || d > latestDate)) {
+        latestDate = d;
+      } else if (d instanceof Date) {
+        const iso = d.toISOString().slice(0, 10);
+        if (!latestDate || iso > latestDate) latestDate = iso;
+      }
+    }
+    return { rows: [{ latest_date: latestDate }] };
   }
 
   return { rows: [] };

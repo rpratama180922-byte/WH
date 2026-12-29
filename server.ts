@@ -10,12 +10,12 @@ const COMPRESSIBLE_CT_RE = /^(text\/|application\/(json|javascript|xml|xhtml\+xm
 function compressionMiddleware(): express.RequestHandler {
   return (req, res, next) => {
     const accept = String(req.headers['accept-encoding'] || '');
-    const useBr = accept.includes('br');
+    const isProd = process.env.NODE_ENV === 'production';
+    const useBr = isProd && accept.includes('br');
     const useGzip = !useBr && accept.includes('gzip');
     if ((!useBr && !useGzip) || req.method === 'HEAD') return next();
 
     const origSend = res.send.bind(res);
-    const origJson = res.json.bind(res);
 
     const sendCompressed = (rawBuf: Buffer, contentType?: string) => {
       if (res.headersSent || rawBuf.length < 1024) {
@@ -44,11 +44,11 @@ function compressionMiddleware(): express.RequestHandler {
       if (useBr) {
         zlib.brotliCompress(
           rawBuf,
-          { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } },
+          { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 1 } },
           finish
         );
       } else {
-        zlib.gzip(rawBuf, { level: 5 }, finish);
+        zlib.gzip(rawBuf, { level: 4 }, finish);
       }
       return res;
     };
@@ -106,16 +106,21 @@ function isOriginAllowed(origin: string | undefined, hostHeader: string | undefi
   if (hostHeader) {
     try {
       const originHost = new URL(origin).host.toLowerCase();
-      if (originHost === hostHeader.toLowerCase()) return true;
+      const candidateHosts = hostHeader
+        .split(',')
+        .map((h) => h.trim().toLowerCase())
+        .filter(Boolean);
+      if (candidateHosts.includes(originHost)) return true;
     } catch {
       return false;
     }
   }
+  const normalizedOrigin = origin.trim().replace(/\/+$/, '');
   const allowList = (process.env.ALLOWED_ORIGINS || '')
     .split(',')
-    .map((s) => s.trim())
+    .map((s) => s.trim().replace(/\/+$/, ''))
     .filter(Boolean);
-  if (allowList.includes(origin)) return true;
+  if (allowList.includes(normalizedOrigin)) return true;
   return false;
 }
 
@@ -214,6 +219,7 @@ async function startServer() {
 
   const ensureBackendReady = (): Promise<void> => {
     if (backendReadyPromise) return backendReadyPromise;
+    const initStartedAt = performance.now();
     backendReadyPromise = (async () => {
     const [
       { resolveDatabaseBackend, getDatabaseRuntimeStatus },
@@ -304,6 +310,7 @@ async function startServer() {
       pythonAvailable: pyStat.available,
       pythonModulesOk: pyStat.modulesAvailable,
       aiActive: true,
+      durationMs: Math.round(performance.now() - initStartedAt),
     });
 
     // Background warmup is staggered below after Vite/HTTP bind so boot CPU/RAM stays lean.
@@ -367,10 +374,10 @@ async function startServer() {
 
     registerNotificationSocketServer(httpServer);
 
-    const warmupTimer = setTimeout(() => {
-      void (async () => {
-        const forceEagerWarmup = process.env.WEALTHRIO_EAGER_STARTUP_WARMUP === 'true';
-        if (forceEagerWarmup) {
+    // Eager startup warmups are opt-in so sandbox boot stays fast and avoids CPU/RAM spikes.
+    if (process.env.WEALTHRIO_EAGER_STARTUP_WARMUP === 'true') {
+      const warmupTimer = setTimeout(() => {
+        void (async () => {
           try {
             const { ensureModule2DataEnriched } = await import('./src/server/services/module2EnrichmentService.ts');
             const summary = await ensureModule2DataEnriched();
@@ -381,24 +388,23 @@ async function startServer() {
             });
           }
           await Promise.all([warmMarketResponseCache(), warmDailyBriefCache()]);
-        } else {
-          await warmMarketResponseCache();
-        }
-      })().catch((err) => {
-        logStructured('WARN', 'initial_market_warmup_failed', {
-          message: err instanceof Error ? err.message : String(err),
+        })().catch((err) => {
+          logStructured('WARN', 'initial_market_warmup_failed', {
+            message: err instanceof Error ? err.message : String(err),
+          });
         });
-      });
-    }, 10_000);
-    warmupTimer.unref?.();
+      }, 10_000);
+      warmupTimer.unref?.();
+    }
 
-    if (pyStat.available) {
+    if (pyStat.available && process.env.WEALTHRIO_EAGER_PYTHON_WARMUP === 'true') {
       const pythonWarmupTimer = setTimeout(() => {
         void warmPythonQuantWorker();
       }, 12_000);
       pythonWarmupTimer.unref?.();
     }
     })().catch((err) => {
+      backendReadyPromise = null;
       logStructured('ERROR', 'backend_init_failed', {
         message: err instanceof Error ? err.message : String(err),
       });
@@ -461,16 +467,20 @@ async function startServer() {
     'physics_surge_engine.py',
     'backtester.py',
   ]);
-  const pythonDir = process.env.WEALTHRIO_PYTHON_DIR
-    ? path.resolve(process.env.WEALTHRIO_PYTHON_DIR)
-    : path.resolve(process.cwd(), 'python');
+  const pythonDirCandidates = [
+    process.env.WEALTHRIO_PYTHON_DIR ? path.resolve(process.env.WEALTHRIO_PYTHON_DIR) : null,
+    path.resolve(process.cwd(), 'python'),
+    path.resolve(process.cwd(), 'dist', 'python-runtime'),
+  ].filter((dir): dir is string => Boolean(dir));
   app.get('/python-runtime/:filename', (req, res) => {
     const filename = path.basename(String(req.params.filename || ''));
     if (!BROWSER_PYTHON_MODULES.has(filename)) {
       return res.status(404).send('Python module not found.');
     }
-    const target = path.join(pythonDir, filename);
-    if (!fs.existsSync(target)) {
+    const target = pythonDirCandidates
+      .map((dir) => path.join(dir, filename))
+      .find((candidate) => fs.existsSync(candidate));
+    if (!target) {
       return res.status(404).send('Python module not found.');
     }
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -486,11 +496,70 @@ async function startServer() {
       createServer({
         server: {
           middlewareMode: true,
-          ...(isHmrDisabled ? { hmr: false, watch: null } : {}),
+          ...(isHmrDisabled ? { hmr: false, ws: false, watch: null } : {}),
         },
         appType: 'spa',
       })
     );
+    if (isHmrDisabled) {
+      const noHmrViteClientShim = `const sheetsMap = new Map();
+
+export function updateStyle(id, content) {
+  if (typeof document === 'undefined') return;
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    style.textContent = content;
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  } else {
+    style.textContent = content;
+  }
+}
+
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    style.remove();
+    sheetsMap.delete(id);
+  }
+}
+
+export function injectQuery(url) {
+  return url;
+}
+
+export function createHotContext() {
+  const noop = () => {};
+  return {
+    data: {},
+    accept: noop,
+    acceptExports: noop,
+    dispose: noop,
+    prune: noop,
+    decline: noop,
+    invalidate: noop,
+    on: noop,
+    off: noop,
+    send: noop,
+  };
+}
+
+export class ErrorOverlay {
+  constructor() {}
+}
+`;
+      app.use((req, res, next) => {
+        if (req.path === '/@vite/client') {
+          res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-cache');
+          return res.status(200).send(noHmrViteClientShim);
+        }
+        return next();
+      });
+    }
     app.use(async (req, res, next) => {
       try {
         const vite = await vitePromise;
@@ -510,7 +579,11 @@ async function startServer() {
         setHeaders(res, filePath) {
           if (filePath.includes(`${path.sep}assets${path.sep}`)) {
             res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-          } else if (filePath.endsWith('index.html')) {
+          } else if (
+            filePath.endsWith('index.html') ||
+            filePath.endsWith(`${path.sep}sw.js`) ||
+            filePath.endsWith('manifest.webmanifest')
+          ) {
             res.setHeader('Cache-Control', 'no-cache');
           }
         },
@@ -549,9 +622,10 @@ async function startServer() {
       host: HOST,
       mode: isProd ? 'production' : 'development',
     });
-    setImmediate(() => {
+    const bootTimer = setTimeout(() => {
       void ensureBackendReady().catch(() => {});
-    });
+    }, 1_500);
+    bootTimer.unref?.();
   });
 
   const gracefulShutdown = (signal: string) => {

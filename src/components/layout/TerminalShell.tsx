@@ -58,6 +58,7 @@ import { EngineStatusIndicator } from './EngineStatusIndicator.tsx';
 import { useEngineStatus } from '../../hooks/useEngineStatus.ts';
 import { SaveBackupModal } from '../settings/SaveBackupModal.tsx';
 import { ModuleBriefAndInsightBar } from './ModuleBriefAndInsightBar.tsx';
+import { PWAInstallButton, OfflineIndicator } from '../pwa/PWAControls.tsx';
 import { prefetchRouteChunk } from '../../lib/routePrefetch.ts';
 import {
   MOTION_EASE,
@@ -897,6 +898,8 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
                 <span className="hidden 2xl:inline text-[11px] font-medium">Backup</span>
               </button>
 
+              <PWAInstallButton />
+
               <CloudSyncControl />
 
               <button
@@ -1502,6 +1505,7 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
         sourceLabel={quickTrade?.sourceLabel ?? ''}
       />
       <GoogleSheetsAutoSyncRunner />
+      <OfflineIndicator />
     </div>
   );
 }

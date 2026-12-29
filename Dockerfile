@@ -8,6 +8,7 @@ WORKDIR /app
 COPY package.json bun.lock* package-lock.json* ./
 RUN npm ci --no-audit --no-fund
 
+ENV NODE_OPTIONS="--max-old-space-size=1536"
 COPY . .
 RUN npm run build
 
@@ -16,6 +17,7 @@ FROM node:24-bookworm-slim AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
+ENV NODE_OPTIONS="--max-old-space-size=1024"
 ENV PYTHON_BIN=python3
 ENV PYTHONUNBUFFERED=1
 

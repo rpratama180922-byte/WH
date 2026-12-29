@@ -181,7 +181,7 @@ function createGeminiClient(): GoogleGenAI | null {
   if (upper.startsWith('MY_') || upper.startsWith('YOUR_') || upper.includes('PLACEHOLDER')) return null;
   return new GoogleGenAI({
     apiKey: raw,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    httpOptions: { headers: { 'User-Agent': 'WealthRio-Web/1.7.17' } },
   });
 }
 

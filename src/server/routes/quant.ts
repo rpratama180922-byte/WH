@@ -893,7 +893,7 @@ export async function generateDailyBriefWithDeps(
       httpOptions: {
         timeout: timeoutMs,
         headers: {
-          'User-Agent': 'aistudio-build',
+          'User-Agent': 'WealthRio-Web/1.7.17',
         },
       },
     });
@@ -1272,7 +1272,7 @@ export async function runGeminiTextWithFallback(params: {
       apiKey: params.apiKey,
       httpOptions: {
         timeout: timeoutMs,
-        headers: { 'User-Agent': 'aistudio-build' },
+        headers: { 'User-Agent': 'WealthRio-Web/1.7.17' },
       },
     });
     return ai.models.generateContent({
@@ -1588,7 +1588,7 @@ export async function generateMarketIntelligenceSummaryWithDeps(
       httpOptions: {
         timeout: timeoutMs,
         headers: {
-          'User-Agent': 'aistudio-build',
+          'User-Agent': 'WealthRio-Web/1.7.17',
         },
       },
     });

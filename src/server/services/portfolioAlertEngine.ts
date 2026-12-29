@@ -585,6 +585,7 @@ export function registerNotificationSocketServer(httpServer: HttpServer) {
   });
 
   if (!monitorTimer) {
+    let lastWsMarketCheckMs = 0;
     monitorTimer = setInterval(() => {
       for (const [id, client] of clients.entries()) {
         if (!client.isAlive) {
@@ -598,7 +599,9 @@ export function registerNotificationSocketServer(httpServer: HttpServer) {
         }
       }
 
-      if (clients.size > 0) {
+      const now = Date.now();
+      if (clients.size > 0 && now - lastWsMarketCheckMs >= 5 * 60_000) {
+        lastWsMarketCheckMs = now;
         ensureLivePricesFresh().catch(() => {});
       }
     }, 30_000);

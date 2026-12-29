@@ -27,7 +27,12 @@ let healthProbeInFlight: Promise<PythonHealthStatus> | null = null;
 
 export function getConfiguredPythonBin(): string {
   const configured = process.env.PYTHON_BIN?.trim();
-  if (configured) return configured;
+  if (
+    configured &&
+    !/^(0|1|true|false|yes|no)$/i.test(configured)
+  ) {
+    return configured;
+  }
   return process.platform === 'win32' ? 'python' : 'python3';
 }
 
@@ -113,7 +118,7 @@ const WORKER_ENTRY_BY_SCRIPT: Record<string, WorkerEntry> = {
 };
 const WORKER_READY_TIMEOUT_MS = 20_000;
 const WORKER_COOLDOWN_MS = 60_000;
-const DEFAULT_WORKER_POOL_SIZE = 2;
+const DEFAULT_WORKER_POOL_SIZE = 1;
 
 let workerCooldownUntil = 0;
 let workerSeq = 0;
@@ -132,7 +137,7 @@ function getWorkerPoolSize(): number {
 function getWorkerIdleShutdownMs(): number {
   const raw = Number(process.env.WEALTHRIO_PYTHON_WORKER_IDLE_MS);
   if (Number.isFinite(raw) && raw >= 0) return raw;
-  return 10 * 60_000;
+  return 2 * 60_000;
 }
 
 /** Error meaning "worker infrastructure is unusable" (safe to retry via one-shot spawn). */

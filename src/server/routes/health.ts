@@ -1,8 +1,8 @@
 import { GoogleGenAI } from '@google/genai';
 import { Router } from 'express';
-import { desc } from 'drizzle-orm';
+import { desc, sql } from 'drizzle-orm';
 import { db, getDatabaseRuntimeStatus, pool } from '../../db/index.ts';
-import { dataProviders, dataSyncJobs, marketPrices } from '../../db/schema.ts';
+import { dataProviders, dataSyncJobs } from '../../db/schema.ts';
 import { resolveGeminiPrimaryModel, resolveGeminiThinkingLevel } from '../services/geminiModel.ts';
 import { generateTextWithActiveAI, getPublicAiStatus } from '../services/aiProviderService.ts';
 import { YahooFinanceIDXProvider, EconomicDataProvider } from '../../services/marketData/providers.ts';
@@ -24,7 +24,7 @@ async function probeGeminiLive(apiKey: string): Promise<{ reachable: boolean; mo
       apiKey,
       httpOptions: {
         timeout: 12_000,
-        headers: { 'User-Agent': 'aistudio-build' },
+        headers: { 'User-Agent': 'WealthRio-Web/1.7.17' },
       },
     });
     const resp = await ai.models.generateContent({
@@ -227,23 +227,57 @@ healthRouter.get('/quant/health', async (req, res) => {
 healthRouter.get('/health/system', async (_req, res) => {
   const startedAt = performance.now();
   try {
-    const [dbStatus, pythonStatus, latestPriceRows, latestJobs, providers] = await Promise.all([
+    const [
+      dbStatusRes,
+      pythonStatusRes,
+      latestDateRes,
+      latestJobsRes,
+      providersRes,
+      dbPingRes,
+    ] = await Promise.allSettled([
       getDatabaseRuntimeStatus(),
       checkPythonQuantHealth(),
-      db.select({ priceDate: marketPrices.priceDate }).from(marketPrices).orderBy(desc(marketPrices.priceDate)).limit(1),
+      db.execute(sql`SELECT MAX(price_date) AS latest_date FROM market_prices`),
       db.select().from(dataSyncJobs).orderBy(desc(dataSyncJobs.startedAt)).limit(5),
       db.select().from(dataProviders),
+      pool.query('SELECT 1 AS ok'),
     ]);
 
-    let dbConnected = true;
-    try {
-      await pool.query('SELECT 1 AS ok');
-    } catch {
-      dbConnected = false;
-    }
+    const dbStatus =
+      dbStatusRes.status === 'fulfilled'
+        ? dbStatusRes.value
+        : {
+            mode: 'MOCK_MEMORY' as const,
+            isMock: true,
+            engineLabel: 'Fallback Sementara',
+            fallbackReason: 'STATUS_UNAVAILABLE',
+          };
+    const pythonStatus =
+      pythonStatusRes.status === 'fulfilled'
+        ? pythonStatusRes.value
+        : {
+            available: false,
+            version: null,
+            executable: 'python3',
+            modulesAvailable: false,
+          };
+    const dbConnected = dbPingRes.status === 'fulfilled';
+    const rawLatestRow =
+      latestDateRes.status === 'fulfilled'
+        ? (latestDateRes.value as { rows?: Array<{ latest_date?: unknown }> })?.rows?.[0]
+        : null;
+    const rawLatestDate = rawLatestRow?.latest_date;
+    const latestDate =
+      typeof rawLatestDate === 'string' && rawLatestDate.trim()
+        ? rawLatestDate.slice(0, 10)
+        : rawLatestDate instanceof Date
+          ? rawLatestDate.toISOString().slice(0, 10)
+          : null;
+    const latestJobs = latestJobsRes.status === 'fulfilled' ? latestJobsRes.value : [];
+    const providers = providersRes.status === 'fulfilled' ? providersRes.value : [];
+
     const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
 
-    const latestDate = latestPriceRows[0]?.priceDate ?? null;
     const daysOld = latestDate
       ? Math.max(0, Math.floor((Date.now() - new Date(`${latestDate}T00:00:00Z`).getTime()) / 86_400_000))
       : 999;

@@ -1241,8 +1241,27 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
     let reconnectTimer: number | null = null;
     let attempt = 0;
 
+    const clearReconnectTimer = () => {
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+    };
+
     const connect = () => {
       if (cancelled) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setRealtimeConnected(false);
+        return;
+      }
+      if (
+        wsRef.current &&
+        (wsRef.current.readyState === WebSocket.OPEN ||
+          wsRef.current.readyState === WebSocket.CONNECTING)
+      ) {
+        return;
+      }
+      clearReconnectTimer();
       const ws = new WebSocket(resolveWsUrl('/ws/notifications'));
       wsRef.current = ws;
 
@@ -1281,9 +1300,10 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
       ws.onclose = () => {
         setRealtimeConnected(false);
         if (wsRef.current === ws) wsRef.current = null;
-        if (!cancelled) {
+        if (!cancelled && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
           const delay = Math.min(15_000, 1000 * Math.pow(2, attempt));
           attempt++;
+          clearReconnectTimer();
           reconnectTimer = window.setTimeout(connect, delay);
         }
       };
@@ -1293,11 +1313,38 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
       };
     };
 
+    const onOnline = () => {
+      attempt = 0;
+      connect();
+    };
+
+    const onOffline = () => {
+      clearReconnectTimer();
+      setRealtimeConnected(false);
+      if (wsRef.current) {
+        wsRef.current.close();
+        wsRef.current = null;
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && !wsRef.current) {
+        attempt = 0;
+        connect();
+      }
+    };
+
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     connect();
 
     return () => {
       cancelled = true;
-      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      clearReconnectTimer();
       if (wsRef.current) {
         wsRef.current.close();
         wsRef.current = null;
